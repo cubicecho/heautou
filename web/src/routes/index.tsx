@@ -4,7 +4,6 @@ import { PageLayout } from '@/components/page-layout';
 import { PropertyList, PropertyRow } from '@/components/property-list';
 import { Section } from '@/components/section';
 import { Alert } from '@/components/ui/alert';
-import { CopyButton } from '@/components/ui/copy-button';
 import { useBackupInfo } from '@/core/backup';
 import { useProviderInfo } from '@/core/provider';
 
@@ -31,8 +30,9 @@ function UrlRow({ label, url, hint }: { label: string; url: string; hint?: strin
       label={label}
       value={url}
       hint={hint}
-      valueClassName="font-mono break-all"
-      actionSlot={<CopyButton value={url} label={`Copy ${label.toLowerCase()} URL`} />}
+      code
+      copyValue={url}
+      copyLabel={`Copy ${label.toLowerCase()} URL`}
     />
   );
 }

@@ -190,13 +190,11 @@ function ConfigView({ config, secret }: { config: PresetConfig; secret?: SecretV
           label={setting.name}
           value={shown(setting.value)}
           hint={setting.note}
-          valueClassName="font-mono break-all whitespace-pre-line"
-          actionSlot={
-            <>
-              {toggleFor(setting.value)}
-              <CopyButton value={setting.value} label={`Copy ${setting.name}`} />
-            </>
-          }
+          code
+          valueClassName="whitespace-pre-line"
+          actionSlot={toggleFor(setting.value)}
+          copyValue={setting.value}
+          copyLabel={`Copy ${setting.name}`}
         />
       ))}
     />

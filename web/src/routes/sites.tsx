@@ -14,7 +14,6 @@ import { PropertyList, PropertyRow } from '@/components/property-list';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { CopyButton } from '@/components/ui/copy-button';
 import { FormElement } from '@/components/ui/form-element';
 import { Pencil, Plus, Trash2 } from '@/components/ui/icons';
 import { ExternalLink, ShieldCheck } from '@/core/app-icons';
@@ -48,8 +47,9 @@ function AddressRow({ label, value, hint }: { label: string; value: string; hint
       label={label}
       value={value}
       hint={hint}
-      valueClassName="font-mono break-all"
-      actionSlot={<CopyButton value={value} label={`Copy ${label.toLowerCase()}`} />}
+      code
+      copyValue={value}
+      copyLabel={`Copy ${label.toLowerCase()}`}
     />
   );
 }

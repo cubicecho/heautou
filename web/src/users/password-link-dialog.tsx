@@ -4,7 +4,6 @@ import { DialogLayout } from '@/components/dialog-layout';
 import { PropertyList, PropertyRow } from '@/components/property-list';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { CopyButton } from '@/components/ui/copy-button';
 import { Spinner } from '@/components/ui/spinner';
 import { Mail } from '@/core/app-icons';
 import { messageOf } from '@/core/errors';
@@ -58,22 +57,21 @@ export function PasswordLinkDialog({ user, open, onOpenChange }: PasswordLinkDia
                   key="url"
                   label="Link"
                   value={link.url}
-                  valueClassName="font-mono break-all"
+                  code
+                  copyValue={link.url}
+                  copyLabel="Copy link"
                   actionSlot={
-                    <>
-                      <CopyButton value={link.url} label="Copy link" />
-                      {canEmail && (
-                        <Button
-                          aria-label={`Send by email to ${user.email}`}
-                          hint={`Send by email to ${user.email}`}
-                          variant="ghost"
-                          size="icon-sm"
-                          iconSlot={<Mail />}
-                          loading={email.isPending}
-                          onClick={() => email.mutate(user.id)}
-                        />
-                      )}
-                    </>
+                    canEmail && (
+                      <Button
+                        aria-label={`Send by email to ${user.email}`}
+                        hint={`Send by email to ${user.email}`}
+                        variant="ghost"
+                        size="icon-sm"
+                        iconSlot={<Mail />}
+                        loading={email.isPending}
+                        onClick={() => email.mutate(user.id)}
+                      />
+                    )
                   }
                 />,
                 <PropertyRow key="expires" label="Works until" value={formatDateTime(link.expiresAt)} />,

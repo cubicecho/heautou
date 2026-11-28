@@ -4,7 +4,6 @@ import { DialogLayout } from '@/components/dialog-layout';
 import { PropertyList, PropertyRow } from '@/components/property-list';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { CopyButton } from '@/components/ui/copy-button';
 import { FormElement } from '@/components/ui/form-element';
 import { Spinner } from '@/components/ui/spinner';
 import { messageOf } from '@/core/errors';
@@ -169,12 +168,13 @@ function SetupUrl({ id, setupUrl, onPaired, onRestart }: SetupUrlProps) {
         {isLookingForOffers && <LookingForOffers name={client.name} />}
         <PropertyList
           contentSlot={[
-            <PropertyRow key="id" label="Client ID" value={client.clientId} valueClassName="font-mono break-all" />,
+            <PropertyRow key="id" label="Client ID" value={client.clientId} code />,
             <PropertyRow
               key="redirect"
               label="Redirect URIs"
               value={client.redirectUris.length === 0 ? '—' : client.redirectUris.join('\n')}
-              valueClassName="font-mono break-all whitespace-pre-line"
+              code
+              valueClassName="whitespace-pre-line"
             />,
           ]}
         />
@@ -195,8 +195,9 @@ function SetupUrl({ id, setupUrl, onPaired, onRestart }: SetupUrlProps) {
             key="url"
             label="Setup URL"
             value={setupUrl}
-            valueClassName="font-mono break-all"
-            actionSlot={<CopyButton value={setupUrl} label="Copy setup URL" />}
+            code
+            copyValue={setupUrl}
+            copyLabel="Copy setup URL"
           />,
           <PropertyRow key="expires" label="Works until" value={formatDateTime(pairing.expiresAt)} />,
         ]}
