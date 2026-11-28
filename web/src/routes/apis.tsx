@@ -12,7 +12,6 @@ import { PropertyList, PropertyRow } from '@/components/property-list';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { CopyButton } from '@/components/ui/copy-button';
 import { Pencil, Plus, Server, Trash2 } from '@/components/ui/icons';
 import { useApis, useDeleteApi } from '@/core/apis';
 import { messageOf } from '@/core/errors';
@@ -46,8 +45,9 @@ function ApiDetails({ api }: { api: ApiFieldsFragment }) {
           label="Identifier"
           hint="Apps send it as resource; its tokens carry it as aud."
           value={api.identifier}
-          valueClassName="font-mono break-all"
-          actionSlot={<CopyButton value={api.identifier} label="Copy identifier" />}
+          code
+          copyValue={api.identifier}
+          copyLabel="Copy identifier"
         />,
         <PropertyRow
           key="scopes"
@@ -61,8 +61,9 @@ function ApiDetails({ api }: { api: ApiFieldsFragment }) {
           label={isJwt ? 'JWKS' : 'Introspection'}
           hint={isJwt ? 'Where the API reads the keys its tokens are signed with.' : 'Where the API checks a token.'}
           value={checkUrl ?? '—'}
-          valueClassName="font-mono break-all"
-          actionSlot={checkUrl === null ? undefined : <CopyButton value={checkUrl} label="Copy URL" />}
+          code={checkUrl !== null}
+          copyValue={checkUrl ?? undefined}
+          copyLabel="Copy URL"
         />,
         <PropertyRow
           key="lifetime"

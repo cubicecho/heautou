@@ -2,7 +2,6 @@ import { createFileRoute, Link } from '@tanstack/react-router';
 import { CenteredCardLayout } from '@/components/centered-card-layout';
 import { PropertyList, PropertyRow } from '@/components/property-list';
 import { Button } from '@/components/ui/button';
-import { CopyButton } from '@/components/ui/copy-button';
 import { TriangleAlert } from '@/components/ui/icons';
 import { errorCopyOf } from '@/provider/error-copy';
 import { errorSearchSchema, goBack } from '@/provider/search';
@@ -27,8 +26,9 @@ function ErrorPage() {
         key="redirect"
         label="Redirect URI sent"
         value={redirectUri}
-        valueClassName="font-mono break-all"
-        actionSlot={<CopyButton value={redirectUri} label="Copy redirect URI" />}
+        code
+        copyValue={redirectUri}
+        copyLabel="Copy redirect URI"
       />
     ),
     error === undefined ? null : <PropertyRow key="code" label="Error" value={error} valueClassName="font-mono" />,

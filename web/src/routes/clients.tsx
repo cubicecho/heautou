@@ -18,7 +18,6 @@ import { Section } from '@/components/section';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { CopyButton } from '@/components/ui/copy-button';
 import { Pencil, Plug, Plus, RefreshCw, Trash2 } from '@/components/ui/icons';
 import { AppWindow } from '@/core/app-icons';
 import { useClients, useDeleteClient, useRotateClientSecret } from '@/core/clients';
@@ -144,8 +143,9 @@ function useCredentialRows(
       key="id"
       label="Client ID"
       value={client.clientId}
-      valueClassName="font-mono break-all"
-      actionSlot={<CopyButton value={client.clientId} label="Copy client ID" />}
+      code
+      copyValue={client.clientId}
+      copyLabel="Copy client ID"
     />,
     <PropertyRow
       key="secret"
@@ -153,12 +153,13 @@ function useCredentialRows(
       value={
         secret === null ? 'None. A public client proves itself with PKCE.' : maskSecret(secret, secret, isSecretShown)
       }
-      valueClassName={secret === null ? undefined : 'font-mono break-all'}
+      code={secret !== null}
+      copyValue={secret ?? undefined}
+      copyLabel="Copy client secret"
       actionSlot={
         secret === null ? undefined : (
           <>
             <SecretToggle isShown={isSecretShown} onShownChange={onSecretShownChange} />
-            <CopyButton value={secret} label="Copy client secret" />
             <ConfirmButton
               aria-label="Rotate client secret"
               hint="Rotate secret"
@@ -194,17 +195,19 @@ function GenericSetup({ client, credentialRows }: { client: ClientFieldsFragment
             key="discovery"
             label="Discovery URL"
             value={provider.discoveryUrl}
-            valueClassName="font-mono break-all"
+            code
             hint="Also called the OpenID configuration or well-known URL."
-            actionSlot={<CopyButton value={provider.discoveryUrl} label="Copy discovery URL" />}
+            copyValue={provider.discoveryUrl}
+            copyLabel="Copy discovery URL"
           />,
           <PropertyRow
             key="issuer"
             label="Issuer"
             value={provider.issuer}
-            valueClassName="font-mono break-all"
+            code
             hint="For an app that asks for the issuer or provider URL instead."
-            actionSlot={<CopyButton value={provider.issuer} label="Copy issuer" />}
+            copyValue={provider.issuer}
+            copyLabel="Copy issuer"
           />,
         ];
   const scopeRows =
@@ -215,9 +218,10 @@ function GenericSetup({ client, credentialRows }: { client: ClientFieldsFragment
             key="scopes"
             label="Scopes"
             value={scopes}
-            valueClassName="font-mono"
+            code
             hint={`Add ${REFRESH_SCOPE} for refresh tokens.`}
-            actionSlot={<CopyButton value={scopes} label="Copy scopes" />}
+            copyValue={scopes}
+            copyLabel="Copy scopes"
           />,
         ];
   const claimRows =
@@ -291,7 +295,7 @@ function detailRows(client: ClientFieldsFragment) {
         key="backchannel"
         label="Back-channel logout"
         value={backchannelUri}
-        valueClassName="font-mono break-all"
+        code
         hint={client.backchannelLogoutSessionRequired ? undefined : 'Without the session ID.'}
       />
     ),

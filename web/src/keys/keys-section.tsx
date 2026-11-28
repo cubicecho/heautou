@@ -53,7 +53,7 @@ export function KeysSection() {
                 key={key.kid}
                 label={key.isCurrent ? 'Current' : 'Previous'}
                 value={key.kid}
-                valueClassName="font-mono break-all"
+                code
                 actionSlot={key.isCurrent ? <Badge variant="positive">Signing</Badge> : undefined}
               />
             ))}
