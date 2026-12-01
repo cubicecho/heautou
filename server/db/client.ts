@@ -81,6 +81,8 @@ async function openPostgres(
     ...(mustForceSsl ? { ssl: true } : {}),
   };
   const pool = new pg.Pool(connection);
+  // The pool has already let go of a connection that drops while idle, and opens another for the next query.
+  pool.on('error', (error) => console.warn(`[db] an idle connection dropped: ${error.message}`));
   const db = drizzleNode({ client: pool, relations });
   // `host` holds the port too, when the URL names one.
   const { host, pathname } = new URL(url);
