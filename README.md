@@ -337,6 +337,11 @@ Over plain HTTP, passwords, session cookies and tokens cross your network readab
 an `http` issuer. Heautou has no TLS of its own: put a reverse proxy in front that holds the certificate,
 and point it at Heautou's port.
 
+**MCP clients and agents need HTTPS.** The MCP SDK refuses to send credentials to a token endpoint that is not
+`https://` (only `localhost`, `127.0.0.1` and `[::1]` are exempt), so Claude Code, mcp-router and other agents
+can't sign in through a plain `http://` Heautou on your network. The same goes for an app that publishes an
+OAuth Client ID Metadata Document: its URL must be `https://`.
+
 1. Set `ISSUER_URL` to the HTTPS address, for example `https://auth.example.home/oidc`. There is one issuer:
    apps, browsers and the admin UI all use this address, so stop using the plain `http://host:3000` one.
 2. Set `TRUST_PROXY=1`, so Heautou believes the proxy's `X-Forwarded-Proto` and `X-Forwarded-For`. Without
