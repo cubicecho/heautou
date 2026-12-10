@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { LinkedAccountsSection } from '@/account/linked-accounts';
 import { ProfilePictureSection } from '@/account/profile-picture';
 import { RemoveSshKeysCheckbox } from '@/account/remove-ssh-keys-checkbox';
+import { SetPassword } from '@/account/set-password';
 import { SshKeysSection } from '@/account/ssh-keys';
 import { TwoFactorSection } from '@/account/two-factor';
 import { auditTypeLabel } from '@/activity/audit-types';
@@ -29,6 +30,7 @@ import {
   useSignOutEverywhere,
 } from '@/core/account';
 import { useBrandName } from '@/core/brand';
+import type { Confirmation } from '@/core/confirmation';
 import { messageOf } from '@/core/errors';
 import { submitForm } from '@/core/save-failure';
 import { signOut } from '@/core/session';
@@ -43,8 +45,11 @@ const PASSWORD_FORM_ID = 'password-form';
 
 /**
  * Changes the signed-in user's password. The current one is asked for, so a browser left signed in is not enough.
+ *
+ * @param props - Whether the password was only just set.
+ * @param props.isFirstSet - True right after the user set their first one on this page, which it then says.
  */
-function ChangePassword() {
+function ChangePassword({ isFirstSet }: { isFirstSet: boolean }) {
   const change = useChangePassword();
   const account = useAccount();
   const { username = '', name = '', email = '' } = account.data ?? {};
@@ -85,6 +90,12 @@ function ChangePassword() {
           {change.isSuccess && (
             <Alert variant="info" description="Your password is changed. Signed-in browsers stay signed in." />
           )}
+          {isFirstSet && !change.isSuccess && (
+            <Alert
+              variant="info"
+              description="Your password is set, so you can sign in with your username and password. Signed-in browsers stay signed in."
+            />
+          )}
           <div className="flex justify-end">
             <form.AppForm>
               <form.SubmitButton variant="outline" createLabel="Change password" />
@@ -93,6 +104,22 @@ function ChangePassword() {
         </FormElement>
       }
     />
+  );
+}
+
+/**
+ * The signed-in user's password: a form to change it, or to set a first one when they have none.
+ *
+ * @param props - The user's account.
+ * @param props.hasPassword - Whether they have a password.
+ * @param props.confirmWith - How they confirm setting a first one.
+ */
+function PasswordSection({ hasPassword, confirmWith }: { hasPassword: boolean; confirmWith: Confirmation }) {
+  const [isFirstSet, setIsFirstSet] = useState(false);
+  return hasPassword ? (
+    <ChangePassword isFirstSet={isFirstSet} />
+  ) : (
+    <SetPassword confirmWith={confirmWith} onSet={() => setIsFirstSet(true)} />
   );
 }
 
@@ -235,7 +262,7 @@ function AccountPage() {
               ]}
             />
             <ProfilePictureSection isAdmin={me.isAdmin} />
-            <ChangePassword />
+            <PasswordSection hasPassword={me.hasPassword} confirmWith={me.confirmWith} />
             <TwoFactorSection />
             <LinkedAccountsSection />
             <SshKeysSection />
