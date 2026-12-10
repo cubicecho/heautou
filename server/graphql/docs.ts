@@ -20,6 +20,7 @@ export const TABLE_DOCS: Readonly<Record<string, TableDocs>> = {
     createdAt: 'When they were added.',
     pictureVersion: 'Which profile picture they have, by a hash of its bytes. Null for none.',
     upstreamLinks: 'The upstream identities they sign in with, such as a Google or GitHub account.',
+    sshKeys: 'The SSH public keys they added, which hosts read from the LDAP directory to let them log in.',
   },
   clients: {
     _: 'An application that signs its users in through this provider.',
@@ -95,6 +96,16 @@ export const TABLE_DOCS: Readonly<Record<string, TableDocs>> = {
     lastUsedAt: 'When it last signed in. Null when it never has.',
     provider: 'The provider it is at.',
     user: 'The user it signs in as.',
+  },
+  userSshKeys: {
+    _: 'An SSH public key a user added on their account page. Heautou never holds a private key.',
+    id: 'Names the key, to remove it.',
+    userId: 'The user it logs in as.',
+    type: 'The key type, such as ssh-ed25519.',
+    key: 'The public key blob, base64, as in a .pub file.',
+    comment: 'What followed the key in the line the user pasted, such as ada@laptop. Empty for none.',
+    fingerprint: 'SHA256: and the hash, as ssh-keygen -lf prints it.',
+    createdAt: 'When it was added.',
   },
   protectedSites: {
     _: 'A site behind the reverse proxy that only signed-in users may reach (forward auth).',

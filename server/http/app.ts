@@ -5,6 +5,7 @@ import { createYoga } from 'graphql-yoga';
 import { createFactorRouter } from '../account/factors.ts';
 import { createAccountRouter } from '../account/routes.ts';
 import { viewerOf } from '../account/session.ts';
+import { createSshKeyRouter } from '../account/ssh-keys.ts';
 import { adminUrls } from '../admin/admin-client.ts';
 import { createBackupRouter } from '../admin/backup.ts';
 import { createPictureRouter } from '../admin/pictures.ts';
@@ -86,6 +87,7 @@ export function createApp(services: Services): Express {
   app.use(createAdminRouter(services));
   app.use(createAccountRouter(services));
   app.use(createFactorRouter(services));
+  app.use(createSshKeyRouter(services));
   app.use(createBackupRouter(services));
   app.use(createPictureRouter(services));
   app.use(createInteractionRouter({ ...services, origin }));

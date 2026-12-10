@@ -18,6 +18,7 @@ import type { PosixIdsDocument } from '../store/posix-ids.ts';
 import { EMPTY_PROTECTED_SITES, type ProtectedSite, type ProtectedSitesDocument } from '../store/protected-sites.ts';
 import type { ProxySession, ProxySessionDocument } from '../store/proxy-sessions.ts';
 import type { SettingsDocument } from '../store/settings.ts';
+import type { SshKeysDocument } from '../store/ssh-keys.ts';
 import {
   EMPTY_UPSTREAMS,
   UnknownIdentity,
@@ -44,6 +45,7 @@ import {
   upstreamGroupMappings,
   upstreamLinks,
   upstreams,
+  userSshKeys,
   users,
   webSessions,
 } from './schema.ts';
@@ -71,6 +73,7 @@ export const DOCUMENT_NAMES = {
   proxySessions: 'proxy-sessions',
   adminPasswordReset: 'admin-password-reset',
   posixIds: 'posix-ids',
+  sshKeys: 'ssh-keys',
 } as const;
 
 /** The directory oidc-provider's models were kept in, one file per model. */
@@ -424,6 +427,33 @@ export const UPSTREAMS_DOCUMENT: DocumentMapping<
   }),
 };
 
+export const SSH_KEYS_DOCUMENT: DocumentMapping<SshKeysDocument, readonly [typeof userSshKeys]> = {
+  name: DOCUMENT_NAMES.sshKeys,
+  fallback: [],
+  tables: [{ table: userSshKeys, keys: ['id'] }],
+  toRows: (list) => [
+    list.map((key) => ({
+      id: key.id,
+      userId: key.userId,
+      type: key.type,
+      key: key.key,
+      comment: key.comment,
+      fingerprint: key.fingerprint,
+      createdAt: toDate(key.createdAt),
+    })),
+  ],
+  fromRows: ([rows]) =>
+    oldestFirst(rows, (row) => row.id).map((row) => ({
+      id: row.id,
+      userId: row.userId,
+      type: row.type,
+      key: row.key,
+      comment: row.comment,
+      fingerprint: row.fingerprint,
+      createdAt: toIso(row.createdAt),
+    })),
+};
+
 /** A user with no second factor of any kind, before their rows are read. */
 const NO_FACTORS: Readonly<UserFactors> = Object.freeze({ totp: null, recoveryCodes: [], passkeys: [] });
 
@@ -747,4 +777,5 @@ export const DOCUMENT_MAPPINGS: readonly LooseMapping[] = [
   loosen(SETTINGS_DOCUMENT),
   loosen(MAIL_DOCUMENT),
   loosen(POSIX_IDS_DOCUMENT),
+  loosen(SSH_KEYS_DOCUMENT),
 ];

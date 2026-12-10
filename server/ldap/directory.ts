@@ -4,6 +4,7 @@ import { LDAP_DEFAULTS, type LdapSettings } from '../core/defaults.ts';
 import { type Group, type GroupStores, listGroups } from '../store/groups.ts';
 import { isPosixName, type PosixIdStore } from '../store/posix-ids.ts';
 import { homeDirectoryOf, type PosixAccountSettings, type SettingsStore } from '../store/settings.ts';
+import { authorizedKeyLine, type SshKeyStore } from '../store/ssh-keys.ts';
 import type { PublicUser } from '../store/users.ts';
 import { type Dn, DnError, escapeDnValue, isSameDn, isUnder, parseDn } from './dn.ts';
 import { type Attributes, matchesFilter } from './filter.ts';
@@ -34,6 +35,7 @@ export const USER_GROUPS_OU = 'user-groups';
 /** What the tree is built from: the users, what groups are derived from, the POSIX ids and settings. */
 export interface DirectoryStores extends GroupStores {
   posixIds: PosixIdStore;
+  sshKeys: Pick<SshKeyStore, 'listFor'>;
   settings: Pick<SettingsStore, 'posixAccounts'>;
 }
 /** The attributes that ask for every attribute: all user attributes, and all operational ones. */
@@ -89,17 +91,24 @@ interface DirectoryUser {
   user: PublicUser;
   /** Their uid, or null when they have no POSIX account: no POSIX name, or no uid left to give. */
   uid: number | null;
+  /** Their SSH public keys, each as a line of `authorized_keys`. */
+  sshKeys: string[];
 }
 
 /**
- * Describes a user as an `inetOrgPerson`, and as a `posixAccount` when they have a uid.
+ * Describes a user as an `inetOrgPerson`, as a `posixAccount` when they have a uid, and as an `ldapPublicKey` when
+ * they have SSH keys.
  *
- * @param person - The user and their uid.
+ * @param person - The user, their uid and their SSH keys.
  * @param baseDn - The directory's base.
  * @param posix - What every POSIX account shares.
  * @returns Their entry.
  */
-function personEntry({ user, uid }: DirectoryUser, baseDn: string, posix: PosixAccountSettings): DirectoryEntry {
+function personEntry(
+  { user, uid, sshKeys }: DirectoryUser,
+  baseDn: string,
+  posix: PosixAccountSettings,
+): DirectoryEntry {
   const words = user.name
     .trim()
     .split(NAME_WORDS)
@@ -129,6 +138,10 @@ function personEntry({ user, uid }: DirectoryUser, baseDn: string, posix: PosixA
     attributes.homeDirectory = [homeDirectoryOf(posix.homeDirectory, user.username)];
     attributes.loginShell = [posix.loginShell];
     attributes.gecos = [commonName];
+  }
+  if (sshKeys.length > 0) {
+    attributes.objectClass = [...(attributes.objectClass ?? []), 'ldapPublicKey'];
+    attributes.sshPublicKey = sshKeys;
   }
   return { dn: personDn(user.username, baseDn), attributes };
 }
@@ -195,7 +208,13 @@ export function directoryEntries(stores: DirectoryStores, baseDn: string): Direc
   const enabled = stores.users
     .list()
     .filter((user) => !user.disabled)
-    .map((user): DirectoryUser => ({ user, uid: isPosixName(user.username) ? posixIds.uidOf(user.id) : null }));
+    .map(
+      (user): DirectoryUser => ({
+        user,
+        uid: isPosixName(user.username) ? posixIds.uidOf(user.id) : null,
+        sshKeys: stores.sshKeys.listFor(user.id).map(authorizedKeyLine),
+      }),
+    );
   const enabledIds = new Map(enabled.map((person) => [person.user.id, person]));
   const top = parseDn(baseDn)[0]?.[0];
   const base: DirectoryEntry = {

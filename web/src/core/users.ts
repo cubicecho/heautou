@@ -5,6 +5,7 @@ import {
   DeleteUserDocument,
   EndUserSessionDocument,
   type NewUserInput,
+  RemoveUserSshKeyDocument,
   ResetSecondFactorsDocument,
   SetUserDisabledDocument,
   SetUserPasswordDocument,
@@ -142,6 +143,20 @@ export function useResetSecondFactors() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (id: string) => (await request(ResetSecondFactorsDocument, { id })).resetSecondFactors,
+    onSuccess: refetching(queryClient, QUERY_KEYS.users),
+  });
+}
+
+/**
+ * Removes one of a user's SSH public keys.
+ *
+ * @returns The mutation; it resolves to the user.
+ */
+export function useRemoveUserSshKey() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (variables: { id: string; keyId: string }) =>
+      (await request(RemoveUserSshKeyDocument, variables)).removeUserSshKey,
     onSuccess: refetching(queryClient, QUERY_KEYS.users),
   });
 }

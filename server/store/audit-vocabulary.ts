@@ -161,6 +161,10 @@ export const AuditType = {
   LdapBaseDnSet: 'ldap_base_dn_set',
   /** The home directory template or login shell of the LDAP directory's POSIX accounts changed. */
   LdapPosixAccountsSet: 'ldap_posix_accounts_set',
+  /** A user added an SSH public key on their account page. The detail has its fingerprint, never the key. */
+  SshKeyAdded: 'ssh_key_added',
+  /** An SSH public key was removed: by its user, or by an admin. The detail has its fingerprint. */
+  SshKeyRemoved: 'ssh_key_removed',
 } as const;
 export type AuditType = (typeof AuditType)[keyof typeof AuditType];
 

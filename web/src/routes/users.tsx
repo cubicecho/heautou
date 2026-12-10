@@ -19,6 +19,7 @@ import {
   MonitorSmartphone,
   ShieldCheck,
   ShieldOff,
+  Terminal,
   UserRoundCheck,
   UsersRound,
 } from '@/core/app-icons';
@@ -32,6 +33,7 @@ import { PasswordDialog } from '@/users/password-dialog';
 import { PasswordLinkDialog } from '@/users/password-link-dialog';
 import { PictureDialog } from '@/users/picture-dialog';
 import { SessionsDialog } from '@/users/sessions-dialog';
+import { SshKeysDialog } from '@/users/ssh-keys-dialog';
 import { UserFormDialog } from '@/users/user-form-dialog';
 
 export const Route = createFileRoute('/users')({ component: UsersPage });
@@ -44,6 +46,7 @@ type Dialog =
   | { kind: 'password'; user: UserFieldsFragment }
   | { kind: 'link'; user: UserFieldsFragment }
   | { kind: 'sessions'; user: UserFieldsFragment }
+  | { kind: 'sshKeys'; user: UserFieldsFragment }
   | { kind: 'linked'; user: UserFieldsFragment }
   | { kind: 'picture'; user: UserFieldsFragment };
 
@@ -149,6 +152,7 @@ function UsersPage() {
   const isShowingLinked = dialog.kind === 'linked';
   const isSettingPicture = dialog.kind === 'picture' && pictures !== undefined;
   const isShowingSessions = dialog.kind === 'sessions';
+  const isShowingSshKeys = dialog.kind === 'sshKeys';
 
   return (
     <PageLayout
@@ -242,6 +246,11 @@ function UsersPage() {
                           iconSlot={<MonitorSmartphone />}
                           label="Sessions"
                           onSelect={() => setDialog({ kind: 'sessions', user })}
+                        />
+                        <MenuItem
+                          iconSlot={<Terminal />}
+                          label={user.sshKeys.length === 0 ? 'SSH keys' : `SSH keys (${user.sshKeys.length})`}
+                          onSelect={() => setDialog({ kind: 'sshKeys', user })}
                         />
                         {user.upstreamLinks.length > 0 && (
                           <MenuItem
@@ -345,6 +354,14 @@ function UsersPage() {
             />
           )}
           {isShowingSessions && <SessionsDialog key={dialog.user.id} user={dialog.user} open onOpenChange={close} />}
+          {isShowingSshKeys && (
+            <SshKeysDialog
+              key={dialog.user.id}
+              user={users.find((each) => each.id === dialog.user.id) ?? dialog.user}
+              open
+              onOpenChange={close}
+            />
+          )}
         </>
       }
     />

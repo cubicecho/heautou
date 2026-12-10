@@ -121,6 +121,8 @@ export const USER_TYPE_DEFS = /* GraphQL */ `
     endUserSession(id: ID!, sessionId: ID!): User!
     "Ends every session and token of a user."
     signOutUser(id: ID!): User!
+    "Removes one of a user's SSH public keys, so hosts stop letting it log in as them."
+    removeUserSshKey(id: ID!, keyId: ID!): User!
     "Removes every second factor a user has, as for a lost phone. They sign in with their password alone until they add one again."
     resetSecondFactors(id: ID!): User!
     "Makes a link that sets a user's password, for an invite or a reset. Their previous link stops working."
@@ -362,6 +364,7 @@ export const userResolvers = {
       await ctx.factors.removeAll(user.id);
       await ctx.upstreams.removeUser(user.id);
       await ctx.posixIds.removeUser(user.id);
+      await ctx.sshKeys.removeUser(user.id);
       await ctx.pictures.discard(user);
       ctx.host.refresh();
       recordAdminChange(ctx, AuditType.UserDeleted, userTarget(user));
@@ -426,6 +429,31 @@ export const userResolvers = {
       const user = loadUser(ctx, args.id);
       await signOutEverywhere(ctx, user.id);
       recordAdminChange(ctx, AuditType.UserSignedOut, userTarget(user));
+      return requiredRow(ctx, info, GeneratedTable.Users, userById(user.id));
+    },
+    /**
+     * Resolves `Mutation.removeUserSshKey`.
+     *
+     * @param _parent - Unused.
+     * @param args - The user's id and the key's.
+     * @param ctx - Request context.
+     * @param info - The field, for the row's selection.
+     * @returns The user.
+     * @throws NOT_FOUND when the user has no such key.
+     */
+    removeUserSshKey: async (
+      _parent: unknown,
+      args: { id: string; keyId: string },
+      ctx: Context,
+      info: GraphQLResolveInfo,
+    ) => {
+      const user = loadUser(ctx, args.id);
+      const removed = await ctx.sshKeys.remove(user.id, args.keyId);
+      recordAdminChange(ctx, AuditType.SshKeyRemoved, userTarget(user), {
+        fingerprint: removed.fingerprint,
+        keyType: removed.type,
+        comment: removed.comment,
+      });
       return requiredRow(ctx, info, GeneratedTable.Users, userById(user.id));
     },
     /**

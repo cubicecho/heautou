@@ -5,6 +5,7 @@ import * as schema from './schema.ts';
 export const relations = defineRelations(schema, (relate) => ({
   users: {
     upstreamLinks: relate.many.upstreamLinks({ from: relate.users.id, to: relate.upstreamLinks.userId }),
+    sshKeys: relate.many.userSshKeys({ from: relate.users.id, to: relate.userSshKeys.userId }),
   },
   clients: {
     apis: relate.many.apis({

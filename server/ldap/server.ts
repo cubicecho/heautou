@@ -29,7 +29,7 @@ import {
 /** What the directory reads and records. */
 export type LdapServices = Pick<
   Services,
-  'users' | 'clients' | 'protectedSites' | 'settings' | 'throttle' | 'audit' | 'posixIds'
+  'users' | 'clients' | 'protectedSites' | 'settings' | 'throttle' | 'audit' | 'posixIds' | 'sshKeys'
 >;
 
 /** The only LDAP version this directory speaks. */

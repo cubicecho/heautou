@@ -614,3 +614,22 @@ export const POSIX_DEFAULTS: Readonly<PosixSettings> = /* @__PURE__ */ Object.fr
   loginShell: '/bin/bash',
   maxPathLength: 255,
 });
+
+/** SSH public keys users add on their account page, which the LDAP directory serves to hosts. */
+export interface SshKeySettings {
+  /** Most keys one user may have. */
+  maxKeysPerUser: number;
+  /** Longest comment after a key, in characters. */
+  maxCommentLength: number;
+  /** Longest public key line, in characters. A 16384-bit RSA key fits. */
+  maxLineLength: number;
+  /** Smallest RSA modulus taken, in bits. */
+  minRsaBits: number;
+}
+
+export const SSH_KEY_DEFAULTS: Readonly<SshKeySettings> = /* @__PURE__ */ Object.freeze({
+  maxKeysPerUser: 20,
+  maxCommentLength: 100,
+  maxLineLength: 8192,
+  minRsaBits: 2048,
+});

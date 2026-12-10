@@ -40,6 +40,7 @@ export const QUERY_KEYS = {
   accountFactors: ['account', 'factors'],
   accountPicture: ['account', 'picture'],
   accountUpstreams: ['account', 'upstreams'],
+  accountSshKeys: ['account', 'ssh-keys'],
   /** Whose a password link is, by its token. */
   passwordLink: ['password-link'],
   /** A sign-in's details, by its uid. */

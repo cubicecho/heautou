@@ -1,6 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { LinkedAccountsSection } from '@/account/linked-accounts';
 import { ProfilePictureSection } from '@/account/profile-picture';
+import { SshKeysSection } from '@/account/ssh-keys';
 import { TwoFactorSection } from '@/account/two-factor';
 import { auditTypeLabel } from '@/activity/audit-types';
 import { useAppForm } from '@/components/app-form';
@@ -216,6 +217,7 @@ function AccountPage() {
             <ChangePassword />
             <TwoFactorSection />
             <LinkedAccountsSection />
+            <SshKeysSection />
             <SessionsSection sessions={me.sessions} />
             <RecentSignIns />
           </>

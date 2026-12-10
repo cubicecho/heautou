@@ -20,6 +20,7 @@ import {
   PROTECTED_SITES_DOCUMENT,
   PROXY_SESSIONS_DOCUMENT,
   SETTINGS_DOCUMENT,
+  SSH_KEYS_DOCUMENT,
   UPSTREAMS_DOCUMENT,
   USERS_DOCUMENT,
   WEB_SESSIONS_DOCUMENT,
@@ -52,6 +53,7 @@ import { createProtectedSiteStore, type ProtectedSiteStore } from '../store/prot
 import { createProxySessionStore, type ProxySessionStore } from '../store/proxy-sessions.ts';
 import { checkSecrets, openSealedDocument } from '../store/sealed-document.ts';
 import { createSettingsStore, type SettingsStore } from '../store/settings.ts';
+import { createSshKeyStore, type SshKeyStore } from '../store/ssh-keys.ts';
 import { createUpstreamStore, type UpstreamStore, upstreamSecretsIn } from '../store/upstreams.ts';
 import { createUserStore, type UserStore } from '../store/users.ts';
 import { createWebSessionStore, type WebSessionStore } from '../store/web-sessions.ts';
@@ -182,6 +184,8 @@ export interface Services {
   ldapPort: number | null;
   /** Users' uids and groups' gids, for the POSIX accounts and groups in the LDAP directory. */
   posixIds: PosixIdStore;
+  /** Users' SSH public keys, which the LDAP directory serves to hosts. */
+  sshKeys: SshKeyStore;
 }
 
 /**
@@ -242,6 +246,7 @@ export async function openServices(settings: ServiceSettings): Promise<Services>
     users,
     base: adminUrls(settings.issuer).base,
   });
+  const sshKeys = createSshKeyStore(tracked(await openDocument(store, SSH_KEYS_DOCUMENT)), now);
   const factors = createFactorStore(tracked(await openSealedDocument(factorDocument, box, factorSecretsIn)), now);
   const audit = openAuditLog(store, now);
   const upstreams = createUpstreamStore(tracked(await openSealedDocument(upstreamDocument, box, upstreamSecretsIn)), {
@@ -408,5 +413,6 @@ export async function openServices(settings: ServiceSettings): Promise<Services>
     throttle: createLoginThrottle(now),
     ldapPort: settings.ldapPort ?? null,
     posixIds,
+    sshKeys,
   };
 }

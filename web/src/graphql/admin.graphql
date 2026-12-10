@@ -81,6 +81,13 @@ fragment UserFields on User {
     lastUsedAt
   }
   pictureUrl
+  sshKeys {
+    id
+    type
+    comment
+    fingerprint
+    createdAt
+  }
   posix {
     isPosixName
     uidNumber
@@ -215,6 +222,12 @@ query UserSessions($id: String!) {
 
 mutation EndUserSession($id: ID!, $sessionId: ID!) {
   endUserSession(id: $id, sessionId: $sessionId) {
+    id
+  }
+}
+
+mutation RemoveUserSshKey($id: ID!, $keyId: ID!) {
+  removeUserSshKey(id: $id, keyId: $keyId) {
     id
   }
 }
