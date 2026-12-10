@@ -40,7 +40,13 @@ import { claimNamesIn, createProvider, SCOPES } from '../oidc/provider.ts';
 import { createSessionTools, type SessionTools } from '../oidc/sessions.ts';
 import { type ApiStore, createApiStore } from '../store/apis.ts';
 import { type AuditLog, AuditType, KEYS_TARGET, openAuditLog } from '../store/audit.ts';
-import { type BackupOptions, exportArchive, type RestoreSummary, restoreArchive } from '../store/backup.ts';
+import {
+  type BackupOptions,
+  checkArchive,
+  exportArchive,
+  type RestoreSummary,
+  restoreArchive,
+} from '../store/backup.ts';
 import { type BrandingStore, createBrandingStore } from '../store/branding.ts';
 import { type ClientStore, clientSecretsIn, createClientStore } from '../store/clients.ts';
 import { createFactorStore, type FactorStore, factorSecretsIn } from '../store/factors.ts';
@@ -85,6 +91,14 @@ export interface DataBackup {
    * @throws BackupError when the archive is refused; nothing is written then.
    */
   restore: (archive: Buffer) => Promise<RestoreSummary>;
+  /**
+   * Checks an archive as `restore` would, and says what restoring it would bring back, writing nothing.
+   *
+   * @param archive - The gzipped archive.
+   * @returns What a restore would put back, and its warnings.
+   * @throws BackupError when a restore would refuse the archive.
+   */
+  check: (archive: Buffer) => Promise<RestoreSummary>;
 }
 
 /** Where the services keep their data and how the provider is reached. */
@@ -377,6 +391,7 @@ export async function openServices(settings: ServiceSettings): Promise<Services>
   const backup: DataBackup = {
     isSealed: box !== null,
     create: (options) => exportArchive(dataSet, options, now),
+    check: (archive) => checkArchive(dataSet, archive, box),
     restore: async (archive) => {
       const summary = await restoreArchive(dataSet, archive, box);
       for (const reload of reloads) {

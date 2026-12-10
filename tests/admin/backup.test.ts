@@ -1,4 +1,4 @@
-import { gunzipSync } from 'node:zlib';
+import { gunzipSync, gzipSync } from 'node:zlib';
 import { BACKUP_PATH } from '../../server/admin/backup.ts';
 import { HttpStatus } from '../../server/core/wire.ts';
 import { archivePathOf, DOCUMENT_NAMES } from '../../server/db/documents.ts';
@@ -86,6 +86,28 @@ describe('backup routes', () => {
     // The provider was rebuilt on the restored data, and the admin signs in again.
     const again = await signInAsAdmin(app);
     expect((await adminGql(again, '{ users { username } }')).data.users).toEqual([{ username: 'root' }]);
+  });
+
+  it('checks an archive without restoring it, with its warnings', async () => {
+    const admin = await signInAsAdmin(app);
+    const archive = new Uint8Array(await (await download(admin)).arrayBuffer());
+    const outer = JSON.parse(gunzipSync(archive).toString('utf8'));
+    delete outer.files[archivePathOf(DOCUMENT_NAMES.posixIds)];
+    const withoutIds = new Uint8Array(gzipSync(JSON.stringify(outer)));
+    const res = await admin.send(BACKUP_PATH.check, {
+      method: 'POST',
+      headers: { 'content-type': ARCHIVE_TYPE },
+      body: withoutIds,
+    });
+    expect(res.status).toBe(HttpStatus.Ok);
+    expect((await res.json()).checked.warnings).toEqual([expect.stringMatching(/no POSIX ids/)]);
+    expect((await adminGql(admin, '{ users { username } }')).data.users).toEqual([{ username: 'root' }]);
+    const bad = await admin.send(BACKUP_PATH.check, {
+      method: 'POST',
+      headers: { 'content-type': ARCHIVE_TYPE },
+      body: new TextEncoder().encode('not a backup'),
+    });
+    expect(bad.status).toBe(HttpStatus.BadRequest);
   });
 
   it('refuses a bad archive and leaves the data as it was', async () => {

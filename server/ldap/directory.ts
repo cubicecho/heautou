@@ -2,6 +2,7 @@
 // a group each and `ou=user-groups` with each POSIX user's private group. Disabled users are left out everywhere.
 import { LDAP_DEFAULTS, type LdapSettings } from '../core/defaults.ts';
 import { type Group, type GroupStores, listGroups } from '../store/groups.ts';
+import { isGidInRange, isSoundSshKey, isUidInRange, sharedNumbersIn } from '../store/posix-checks.ts';
 import { isPosixName, type PosixIdStore } from '../store/posix-ids.ts';
 import { homeDirectoryOf, type PosixAccountSettings, type SettingsStore } from '../store/settings.ts';
 import { authorizedKeyLine, type SshKeyStore } from '../store/ssh-keys.ts';
@@ -196,6 +197,35 @@ function userGroupEntry({ user }: DirectoryUser, uid: number, baseDn: string): D
 }
 
 /**
+ * Reads ids through the same checks a restore makes, so a stored id that fails them is left out: one outside its
+ * range, or one held by more than one user or group, which a host would take for the same account.
+ *
+ * @param keys - Every user id or group name.
+ * @param idOf - The stored id of each.
+ * @param isInRange - Whether an id is in its range.
+ * @returns The id of a key, or null when it has none or it fails the checks.
+ */
+function soundIds(
+  keys: readonly string[],
+  idOf: (key: string) => number | null,
+  isInRange: (id: number) => boolean,
+): (key: string) => number | null {
+  const ids: Record<string, number> = {};
+  for (const key of keys) {
+    const id = idOf(key);
+    if (id !== null) {
+      ids[key] = id;
+    }
+  }
+  const shared = sharedNumbersIn(ids);
+  return (key) => {
+    const id = ids[key];
+    const isSound = id !== undefined && isInRange(id) && !shared.has(id);
+    return isSound ? id : null;
+  };
+}
+
+/**
  * Builds every entry under the base, the base first.
  *
  * @param stores - The users, what groups are derived from, the POSIX ids and settings.
@@ -205,14 +235,25 @@ function userGroupEntry({ user }: DirectoryUser, uid: number, baseDn: string): D
 export function directoryEntries(stores: DirectoryStores, baseDn: string): DirectoryEntry[] {
   const { posixIds } = stores;
   const posix = stores.settings.posixAccounts();
-  const enabled = stores.users
-    .list()
+  const users = stores.users.list();
+  const groupList = listGroups(stores);
+  const uidOf = soundIds(
+    users.map((user) => user.id),
+    (id) => posixIds.uidOf(id),
+    isUidInRange,
+  );
+  const gidOf = soundIds(
+    groupList.map((group) => group.name),
+    (name) => posixIds.gidOf(name),
+    isGidInRange,
+  );
+  const enabled = users
     .filter((user) => !user.disabled)
     .map(
       (user): DirectoryUser => ({
         user,
-        uid: isPosixName(user.username) ? posixIds.uidOf(user.id) : null,
-        sshKeys: stores.sshKeys.listFor(user.id).map(authorizedKeyLine),
+        uid: isPosixName(user.username) ? uidOf(user.id) : null,
+        sshKeys: stores.sshKeys.listFor(user.id).filter(isSoundSshKey).map(authorizedKeyLine),
       }),
     );
   const enabledIds = new Map(enabled.map((person) => [person.user.id, person]));
@@ -231,12 +272,12 @@ export function directoryEntries(stores: DirectoryStores, baseDn: string): Direc
     dn: `ou=${name},${baseDn}`,
     attributes: { objectClass: ['top', 'organizationalUnit'], ou: [name] },
   });
-  const groups = listGroups(stores).map((group) => {
+  const groups = groupList.map((group) => {
     const members = group.memberIds.flatMap((id) => {
       const member = enabledIds.get(id);
       return member === undefined ? [] : [member];
     });
-    return groupEntry(group, members, posixIds.gidOf(group.name), baseDn);
+    return groupEntry(group, members, gidOf(group.name), baseDn);
   });
   const userGroups = enabled.flatMap((person) =>
     person.uid === null ? [] : [userGroupEntry(person, person.uid, baseDn)],

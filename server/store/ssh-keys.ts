@@ -65,7 +65,7 @@ export interface SshKeyStore {
  * @param key - The key.
  * @returns `type base64`, and the comment when there is one.
  */
-export function authorizedKeyLine(key: Pick<SshKey, 'type' | 'key' | 'comment'>): string {
+export function authorizedKeyLine(key: { type: string; key: string; comment: string }): string {
   return key.comment === '' ? `${key.type} ${key.key}` : `${key.type} ${key.key} ${key.comment}`;
 }
 

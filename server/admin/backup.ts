@@ -18,6 +18,8 @@ export const BACKUP_PATH = {
   backup: '/admin/backup',
   /** POST: replaces the data with an uploaded archive. */
   restore: '/admin/restore',
+  /** Checks an archive and says what restoring it would bring back, writing nothing (POST). */
+  check: '/admin/restore/check',
 } as const;
 
 /** The archive's media type: a cross-site form can't send it, so the restore is guarded like a JSON POST. */
@@ -83,7 +85,8 @@ const readArchive: RequestHandler = (req, res, next) => {
  * @returns A router to mount at the root.
  *
  * @remarks
- * `POST /admin/restore` takes the archive as an `application/gzip` body. The session is checked before the body is
+ * `POST /admin/restore/check` takes an archive as the restore does and answers what restoring it would bring back,
+ * with its warnings, writing nothing. `POST /admin/restore` takes the archive as an `application/gzip` body. The session is checked before the body is
  * read. A restore replaces the web app's sessions, so it clears the caller's cookie and answers where to sign in.
  */
 export function createBackupRouter(deps: BackupDeps): Router {
@@ -130,6 +133,23 @@ export function createBackupRouter(deps: BackupDeps): Router {
       }
     },
   );
+
+  router.post(BACKUP_PATH.check, sameOriginPost(origin, ARCHIVE_BODY), admin, readArchive, async (req, res) => {
+    const archive: unknown = req.body;
+    if (!Buffer.isBuffer(archive)) {
+      sendRefusal(res, HttpStatus.BadRequest, 'Send the archive as the body.');
+      return;
+    }
+    try {
+      res.json({ checked: await backup.check(archive) });
+    } catch (error) {
+      if (error instanceof BackupError) {
+        sendRefusal(res, HttpStatus.BadRequest, error.message);
+        return;
+      }
+      throw error;
+    }
+  });
 
   router.post(BACKUP_PATH.restore, sameOriginPost(origin, ARCHIVE_BODY), admin, readArchive, async (req, res) => {
     const archive: unknown = req.body;
