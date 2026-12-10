@@ -1,7 +1,8 @@
 import { Client } from 'ldapts';
 import { closeLdapServer } from '../../server/ldap/server.ts';
 import { AuditType } from '../../server/store/audit.ts';
-import { BUILT_IN_RESERVED_USERNAMES, isPrivilegedGroupName, PosixRefusal } from '../../server/store/name-rules.ts';
+import { BUILT_IN_RESERVED_USERNAMES, PosixRefusal } from '../../server/store/name-rules.ts';
+import { isPrivilegedGroupName } from '../../server/store/privileged-groups.ts';
 import { adminGql, type Browser, signInAsAdmin } from '../browser.ts';
 import { ED25519 } from '../core/ssh-key-fixtures.ts';
 import { createTestUser, startTestApp, type TestApp } from '../helpers.ts';

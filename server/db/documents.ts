@@ -19,6 +19,7 @@ import { EMPTY_PROTECTED_SITES, type ProtectedSite, type ProtectedSitesDocument 
 import type { ProxySession, ProxySessionDocument } from '../store/proxy-sessions.ts';
 import type { SettingsDocument } from '../store/settings.ts';
 import type { SshKeysDocument } from '../store/ssh-keys.ts';
+import type { StoredGroupsDocument } from '../store/stored-groups.ts';
 import {
   EMPTY_UPSTREAMS,
   UnknownIdentity,
@@ -75,6 +76,7 @@ export const DOCUMENT_NAMES = {
   posixIds: 'posix-ids',
   posixHighWater: 'posix-high-water',
   sshKeys: 'ssh-keys',
+  storedGroups: 'stored-groups',
 } as const;
 
 /** The directory oidc-provider's models were kept in, one file per model. */
@@ -703,6 +705,7 @@ export const BRANDING_DOCUMENT = singleDocument<Partial<Branding>>(DOCUMENT_NAME
 export const SETTINGS_DOCUMENT = singleDocument<SettingsDocument>(DOCUMENT_NAMES.settings, {});
 export const MAIL_DOCUMENT = singleDocument<MailDocument>(DOCUMENT_NAMES.mail, {});
 export const POSIX_IDS_DOCUMENT = singleDocument<PosixIdsDocument>(DOCUMENT_NAMES.posixIds, {});
+export const STORED_GROUPS_DOCUMENT = singleDocument<StoredGroupsDocument>(DOCUMENT_NAMES.storedGroups, {});
 /** Not in `DOCUMENT_MAPPINGS`: backups and restores leave it alone, so a restore never lowers it. */
 export const POSIX_HIGH_WATER_DOCUMENT = singleDocument<PosixHighWaterDocument>(DOCUMENT_NAMES.posixHighWater, {});
 /** Not in `DOCUMENT_MAPPINGS`: it is about this server's environment, so backups and restores leave it alone. */
@@ -781,4 +784,5 @@ export const DOCUMENT_MAPPINGS: readonly LooseMapping[] = [
   loosen(MAIL_DOCUMENT),
   loosen(POSIX_IDS_DOCUMENT),
   loosen(SSH_KEYS_DOCUMENT),
+  loosen(STORED_GROUPS_DOCUMENT),
 ];

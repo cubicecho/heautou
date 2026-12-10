@@ -1,7 +1,7 @@
 import { Client, InsufficientAccessError, InvalidCredentialsError } from 'ldapts';
 import { closeLdapServer } from '../../server/ldap/server.ts';
 import { AuditType } from '../../server/store/audit.ts';
-import { renameGroup } from '../../server/store/groups.ts';
+import { createGroup, renameGroup } from '../../server/store/groups.ts';
 import { adminGql, PASSWORD, signInAsAdmin } from '../browser.ts';
 import { createTestUser, startTestApp, type TestApp } from '../helpers.ts';
 import { startLdap, type TestLdap } from './start-ldap.ts';
@@ -74,6 +74,21 @@ describe('the groups the directory exposes', () => {
     const client = connect();
     await client.bind(`uid=ada,${PEOPLE}`, PASSWORD);
     await expect(connect().bind(`uid=grace,${PEOPLE}`, PASSWORD)).rejects.toThrow(InvalidCredentialsError);
+  });
+
+  it('shows an exposed group no one is in, with no member', async () => {
+    await createGroup(app.services, 'staff');
+    await app.services.settings.setGroupLdapExposed('staff', true);
+    const { searchEntries } = await connect().search(GROUPS, { filter: '(cn=staff)' });
+    expect(searchEntries).toHaveLength(1);
+    const [staff] = searchEntries;
+    expect(staff?.dn).toBe(`cn=staff,${GROUPS}`);
+    expect(staff?.objectClass).toEqual(['top', 'groupOfNames', 'posixGroup']);
+    expect(staff?.gidNumber).toBe(String(app.services.posixIds.gidOf('staff')));
+    expect(staff).not.toHaveProperty('member');
+    expect(staff).not.toHaveProperty('memberUid');
+    const empty = await connect().search(GROUPS, { filter: '(&(objectClass=groupOfNames)(!(member=*)))' });
+    expect(empty.searchEntries.map((entry) => entry.dn)).toEqual([`cn=staff,${GROUPS}`]);
   });
 
   it('keeps a renamed group exposed and forgets a deleted one', async () => {

@@ -254,6 +254,7 @@ describe('backups', () => {
         clientSecret: `${name}-secret`,
       });
       await services.protectedSites.create({ name, host: `${name}.home.lan` });
+      await services.storedGroups.add(`${name}-group`);
       await services.branding.setName(name);
       await services.settings.setPasswordRules({ minScore: name === 'source' ? 2 : 4 });
       await services.pairings.start(`${name}-token`, { allowedGroups: [name] });
@@ -274,6 +275,7 @@ describe('backups', () => {
       hasTotp: services.factors.summary(userId).hasTotp,
       upstreams: services.upstreams.list().map((upstream) => upstream.id),
       sites: services.protectedSites.list().map((site) => site.host),
+      storedGroups: services.storedGroups.list(),
       brand: services.branding.read().name,
       minScore: services.settings.passwordRules().minScore,
       pairings: services.pairings.waitingFor('source-token')?.allowedGroups ?? null,
@@ -290,7 +292,13 @@ describe('backups', () => {
     await target.services.backup.restore(archive);
 
     expect(read(target.services, source.user.id, sourceToken)).toEqual(expected);
-    expect(expected).toMatchObject({ hasTotp: true, upstreams: ['source'], brand: 'source', linkUser: source.user.id });
+    expect(expected).toMatchObject({
+      hasTotp: true,
+      upstreams: ['source'],
+      storedGroups: ['source-group'],
+      brand: 'source',
+      linkUser: source.user.id,
+    });
   });
 
   it('removes the provider sessions when the archive has none', async () => {

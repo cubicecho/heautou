@@ -221,11 +221,13 @@ Owner: `server/store/audit.ts`.
 - **Admin (operator):** a user in the admin group, who may use the admin UI. Owner:
   `isAdmin` in `server/store/users.ts`, `ADMIN_DEFAULTS.group`.
 - **Group:** a name on users that apps read in the groups claim and clients and sites may
-  require. Groups have no record of their own; they are what users and clients name. Owner:
-  `server/store/groups.ts`.
+  require. A group exists while an admin's stored list holds it (a **stored group**, created
+  empty with **New group** and kept until deleted) or while a user, client or protected site
+  names it. Owner: `server/store/groups.ts` (list, create, rename, delete),
+  `server/store/stored-groups.ts` (the `stored-groups` document).
 - **POSIX ids:** the uidNumber each user and gidNumber each group name has, for hosts that log
   users in from the LDAP directory; from ranges that don't overlap (`POSIX_DEFAULTS`), given
-  out in order and never reused, when a user or a group name is first saved (never on a read). A group's gid follows
+  out in order and never reused, when a user or a group name is first saved or a group is created (never on a read). A group's gid follows
   a rename. Only POSIX names
   (`isPosixName`) get a POSIX account or group. Owner: `server/store/posix-ids.ts`
   (the `posix-ids` document), `assignPosixIds` in `server/store/groups.ts`.

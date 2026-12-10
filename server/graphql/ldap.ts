@@ -1,6 +1,7 @@
 import type { Context } from '../core/context.ts';
 import { AuditType, recordAdminChange, SETTINGS_TARGET } from '../store/audit.ts';
-import { BUILT_IN_RESERVED_USERNAMES, isPrivilegedGroupName } from '../store/name-rules.ts';
+import { BUILT_IN_RESERVED_USERNAMES } from '../store/name-rules.ts';
+import { isPrivilegedGroupName } from '../store/privileged-groups.ts';
 import type { LdapBaseDnSetting, PosixAccountSettings } from '../store/settings.ts';
 
 /** The LDAP part of the admin API: whether the directory is on, and its base DN. */

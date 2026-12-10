@@ -23,6 +23,7 @@ import {
   PROXY_SESSIONS_DOCUMENT,
   SETTINGS_DOCUMENT,
   SSH_KEYS_DOCUMENT,
+  STORED_GROUPS_DOCUMENT,
   UPSTREAMS_DOCUMENT,
   USERS_DOCUMENT,
   WEB_SESSIONS_DOCUMENT,
@@ -64,6 +65,7 @@ import { createProxySessionStore, type ProxySessionStore } from '../store/proxy-
 import { checkSecrets, openSealedDocument } from '../store/sealed-document.ts';
 import { createSettingsStore, type SettingsStore } from '../store/settings.ts';
 import { createSshKeyStore, type SshKeyStore } from '../store/ssh-keys.ts';
+import { createStoredGroupStore, type StoredGroupStore } from '../store/stored-groups.ts';
 import { createUpstreamStore, type UpstreamStore, upstreamSecretsIn } from '../store/upstreams.ts';
 import { createUserStore, type UserStore } from '../store/users.ts';
 import { createWebSessionStore, type WebSessionStore } from '../store/web-sessions.ts';
@@ -214,6 +216,8 @@ export interface Services {
   ldapExposure: () => LdapExposure;
   /** Users' uids and groups' gids, for the POSIX accounts and groups in the LDAP directory. */
   posixIds: PosixIdStore;
+  /** The groups an admin created, which exist with no member. */
+  storedGroups: StoredGroupStore;
   /** Reserved usernames, and usernames and group names that would be taken for each other. */
   nameRules: NameRules;
   /** Users' SSH public keys, which the LDAP directory serves to hosts. */
@@ -349,10 +353,18 @@ export async function openServices(settings: ServiceSettings): Promise<Services>
     environmentCookieDomain,
     trustedProxies: settings.trustedProxies ?? null,
   };
+  const storedGroups = createStoredGroupStore(tracked(await openDocument(store, STORED_GROUPS_DOCUMENT)));
   // Users and groups made before POSIX ids existed, or put back by an older backup, get theirs.
-  const posixStores = { users, clients, protectedSites, posixIds };
+  const posixStores = { storedGroups, users, clients, protectedSites, posixIds };
   await assignPosixIds(posixStores);
-  const nameRules = createNameRules({ users, clients, protectedSites, upstreams, settings: providerSettings });
+  const nameRules = createNameRules({
+    storedGroups,
+    users,
+    clients,
+    protectedSites,
+    upstreams,
+    settings: providerSettings,
+  });
   const models = await openModelDocuments(store);
   const adapter = createAdapterFactory({
     models,
@@ -463,6 +475,7 @@ export async function openServices(settings: ServiceSettings): Promise<Services>
     ldapTls: settings.ldapTls ?? null,
     ldapExposure: () => exposureOf(providerSettings.ldapExposedGroups()),
     posixIds,
+    storedGroups,
     nameRules,
     sshKeys,
   };

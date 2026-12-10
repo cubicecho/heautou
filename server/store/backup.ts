@@ -7,6 +7,7 @@ import { isSealed, type SecretBox, SecretKeyError } from '../core/secret-box.ts'
 import type { DataSet } from '../db/data-set.ts';
 import { archivePathOf, DOCUMENT_NAMES } from '../db/documents.ts';
 import { posixIdsProblem, posixSettingsProblem, sshKeysProblem } from './posix-checks.ts';
+import { storedGroupsProblem } from './stored-groups.ts';
 
 /** What the `format` member of every archive says. */
 export const BACKUP_FORMAT = 'heautou-backup';
@@ -48,6 +49,7 @@ const CONTENT_CHECKS: Readonly<Record<string, (document: unknown) => string | nu
   [archivePathOf(DOCUMENT_NAMES.posixIds)]: posixIdsProblem,
   [archivePathOf(DOCUMENT_NAMES.settings)]: posixSettingsProblem,
   [archivePathOf(DOCUMENT_NAMES.sshKeys)]: sshKeysProblem,
+  [archivePathOf(DOCUMENT_NAMES.storedGroups)]: storedGroupsProblem,
 });
 
 /** Where a restore was asked for, as its audit entry says. */
