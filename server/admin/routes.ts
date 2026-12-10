@@ -22,6 +22,7 @@ import type { ProviderHost } from '../oidc/host.ts';
 import { PAGE_PARAM, pageUrl, WEB_PAGE } from '../oidc/pages.ts';
 import { type AuditLog, AuditType, actorOf, userTarget } from '../store/audit.ts';
 import type { KeyStore } from '../store/keys.ts';
+import type { NameRules } from '../store/name-rules.ts';
 import { isAdmin, type PublicUser, type UserStore } from '../store/users.ts';
 import type { WebSessionStore } from '../store/web-sessions.ts';
 import { ADMIN_PATH, adminUrls, WEB_APP_PAGE } from './admin-client.ts';
@@ -69,6 +70,8 @@ export interface AdminDeps {
   throttle: LoginThrottle;
   audit: AuditLog;
   passwordPolicy: PasswordPolicy;
+  /** The reserved usernames, and usernames that are a group's name: a new admin may not have one. */
+  nameRules: Pick<NameRules, 'usernameProblem'>;
 }
 
 /**
@@ -143,7 +146,7 @@ function showError(res: Response, error: string, description: string): void {
  * first admin: a new user without a token for a while after boot, otherwise with the token from the server log.
  */
 export function createAdminRouter(deps: AdminDeps): Router {
-  const { host, users, webSessions, setup, keys, issuer, throttle, audit, passwordPolicy } = deps;
+  const { host, users, webSessions, setup, keys, issuer, throttle, audit, passwordPolicy, nameRules } = deps;
   const urls = adminUrls(issuer);
   const guard = sameOriginJson(urls.origin);
   const cookieBase: CookieOptions = { httpOnly: true, secure: urls.isHttps };
@@ -288,6 +291,11 @@ export function createAdminRouter(deps: AdminDeps): Router {
     }
     try {
       if (existing === null) {
+        const nameProblem = nameRules.usernameProblem(username);
+        if (nameProblem !== null) {
+          sendRefusal(res, HttpStatus.BadRequest, nameProblem);
+          return;
+        }
         await passwordPolicy.check(password, { username });
         const created = await users.create({ username, password, email: '', name: '', groups: [ADMIN_DEFAULTS.group] });
         audit.record({

@@ -278,6 +278,7 @@ export const clientResolvers = {
      * @returns The new client, with its secret.
      */
     createClient: async (_parent: unknown, args: { input: NewClient }, ctx: Context, info: GraphQLResolveInfo) => {
+      ctx.nameRules.assertNewGroups(args.input.allowedGroups ?? []);
       const client = await ctx.clients.create(args.input);
       ctx.host.refresh();
       recordAdminChange(ctx, AuditType.ClientCreated, clientTarget(client));
@@ -298,6 +299,7 @@ export const clientResolvers = {
       ctx: Context,
       info: GraphQLResolveInfo,
     ) => {
+      ctx.nameRules.assertNewGroups(args.input.allowedGroups ?? []);
       const client = await ctx.clients.update(args.clientId, args.input);
       ctx.host.refresh();
       recordAdminChange(ctx, AuditType.ClientUpdated, clientTarget(client));

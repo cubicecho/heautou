@@ -175,6 +175,7 @@ export const forwardAuthResolvers = {
       ctx: Context,
       info: GraphQLResolveInfo,
     ) => {
+      ctx.nameRules.assertNewGroups(args.input.allowedGroups ?? []);
       const site = await ctx.protectedSites.create(siteFieldsOf(args.input));
       auditedSite(ctx, AuditType.ProtectedSiteCreated, site, siteDetail(site));
       return requiredRow(ctx, info, GeneratedTable.ProtectedSites, byId(site.id));
@@ -193,6 +194,7 @@ export const forwardAuthResolvers = {
       ctx: Context,
       info: GraphQLResolveInfo,
     ) => {
+      ctx.nameRules.assertNewGroups(args.input.allowedGroups ?? []);
       const site = await ctx.protectedSites.update(args.id, siteFieldsOf(args.input));
       auditedSite(ctx, AuditType.ProtectedSiteUpdated, site, siteDetail(site));
       return requiredRow(ctx, info, GeneratedTable.ProtectedSites, byId(site.id));

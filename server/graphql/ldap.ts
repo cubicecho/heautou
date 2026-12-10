@@ -1,5 +1,6 @@
 import type { Context } from '../core/context.ts';
 import { AuditType, recordAdminChange, SETTINGS_TARGET } from '../store/audit.ts';
+import { BUILT_IN_RESERVED_USERNAMES, isPrivilegedGroupName } from '../store/name-rules.ts';
 import type { LdapBaseDnSetting, PosixAccountSettings } from '../store/settings.ts';
 
 /** The LDAP part of the admin API: whether the directory is on, and its base DN. */
@@ -26,6 +27,12 @@ export const LDAP_TYPE_DEFS = /* GraphQL */ `
     anonymousSearch: Boolean!
     "The groups it shows. Only their enabled members appear and may bind, and memberOf names only these."
     exposedGroups: [String!]!
+    "The exposed groups whose names hosts give powers to, such as sudo or docker."
+    privilegedExposedGroups: [String!]!
+    "The usernames no new user may have, built in: the accounts and groups hosts have themselves, and the privileged group names."
+    builtInReservedUsernames: [String!]!
+    "The usernames the operator reserves on top of the built-in ones."
+    reservedUsernames: [String!]!
   }
 
   extend type Query {
@@ -40,6 +47,8 @@ export const LDAP_TYPE_DEFS = /* GraphQL */ `
     setPosixAccounts(homeDirectory: String, loginShell: String): Ldap!
     "Lets connections that have not bound search the directory, or keeps them to the root DSE."
     setLdapAnonymousSearch(allowed: Boolean!): Ldap!
+    "Replaces the usernames reserved on top of the built-in ones. Users who already have one keep signing in to apps, and get no POSIX account."
+    setReservedUsernames(usernames: [String!]!): Ldap!
   }
 `;
 
@@ -55,6 +64,9 @@ interface LdapView {
   tls: boolean;
   anonymousSearch: boolean;
   exposedGroups: string[];
+  privilegedExposedGroups: string[];
+  builtInReservedUsernames: readonly string[];
+  reservedUsernames: string[];
 }
 
 /**
@@ -77,6 +89,9 @@ function ldapView(ctx: Context): LdapView {
     tls: ctx.ldapTls !== null,
     anonymousSearch: ctx.settings.ldapAnonymousSearch(),
     exposedGroups: ctx.settings.ldapExposedGroups(),
+    privilegedExposedGroups: ctx.settings.ldapExposedGroups().filter(isPrivilegedGroupName),
+    builtInReservedUsernames: BUILT_IN_RESERVED_USERNAMES,
+    reservedUsernames: ctx.settings.reservedUsernames(),
   };
 }
 
@@ -141,6 +156,19 @@ export const ldapResolvers = {
     setLdapAnonymousSearch: async (_parent: unknown, args: { allowed: boolean }, ctx: Context): Promise<LdapView> => {
       const allowed = await ctx.settings.setLdapAnonymousSearch(args.allowed);
       recordAdminChange(ctx, AuditType.LdapAnonymousSearchSet, SETTINGS_TARGET, { allowed: String(allowed) });
+      return ldapView(ctx);
+    },
+    /**
+     * Resolves `Mutation.setReservedUsernames`.
+     *
+     * @param _parent - Unused.
+     * @param args - The usernames.
+     * @param ctx - Request context.
+     * @returns The directory, with the new list.
+     */
+    setReservedUsernames: async (_parent: unknown, args: { usernames: string[] }, ctx: Context): Promise<LdapView> => {
+      const reserved = await ctx.settings.setReservedUsernames(args.usernames);
+      recordAdminChange(ctx, AuditType.ReservedUsernamesSet, SETTINGS_TARGET, { usernames: reserved.join(', ') });
       return ldapView(ctx);
     },
   },

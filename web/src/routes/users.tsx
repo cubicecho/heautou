@@ -32,6 +32,7 @@ import { LinkedAccountsDialog } from '@/users/linked-accounts-dialog';
 import { PasswordDialog } from '@/users/password-dialog';
 import { PasswordLinkDialog } from '@/users/password-link-dialog';
 import { PictureDialog } from '@/users/picture-dialog';
+import { POSIX_REFUSAL } from '@/users/posix-account';
 import { SessionsDialog } from '@/users/sessions-dialog';
 import { SshKeysDialog } from '@/users/ssh-keys-dialog';
 import { UserFormDialog } from '@/users/user-form-dialog';
@@ -103,11 +104,20 @@ function badgesOf(user: UserFieldsFragment, adminGroup: string | undefined) {
     user.upstreamLinks.length === 0 ? null : (
       <Badge variant="outline">{user.upstreamLinks.map((link) => link.provider.name).join(', ')}</Badge>
     );
-  const notPosix = user.posix.isPosixName ? null : (
-    <Badge variant="warning-soft" title="Hosts can't log them in over LDAP.">
-      Not a POSIX name
-    </Badge>
-  );
+  const notPosix =
+    user.posix.refusal === POSIX_REFUSAL.reserved ? (
+      <Badge variant="warning-soft" title="Hosts have an account of this name: no POSIX account, group or SSH keys.">
+        Reserved username
+      </Badge>
+    ) : user.posix.refusal === POSIX_REFUSAL.groupName ? (
+      <Badge variant="warning-soft" title="A group has this name, so the directory serves no private group for them.">
+        Same name as a group
+      </Badge>
+    ) : user.posix.isPosixName ? null : (
+      <Badge variant="warning-soft" title="Hosts can't log them in over LDAP.">
+        Not a POSIX name
+      </Badge>
+    );
   const hasNone = admin === null && state === null && twoFactor === null && linked === null && notPosix === null;
   return hasNone ? null : (
     <>

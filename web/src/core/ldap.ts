@@ -4,6 +4,7 @@ import {
   SetLdapAnonymousSearchDocument,
   SetLdapBaseDnDocument,
   SetPosixAccountsDocument,
+  SetReservedUsernamesDocument,
 } from '@/__generated__/graphql';
 import { request } from '@/core/gql';
 import { QUERY_KEYS } from '@/core/query-keys';
@@ -66,6 +67,23 @@ export function useSetLdapAnonymousSearch() {
       (await request(SetLdapAnonymousSearchDocument, { allowed })).setLdapAnonymousSearch,
     onSuccess: (ldap) => {
       queryClient.setQueryData(QUERY_KEYS.ldap, ldap);
+    },
+  });
+}
+
+/**
+ * Replaces the usernames the operator reserves on top of the built-in ones.
+ *
+ * @returns The mutation; it resolves to the directory's settings.
+ */
+export function useSetReservedUsernames() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (usernames: string[]) =>
+      (await request(SetReservedUsernamesDocument, { usernames })).setReservedUsernames,
+    onSuccess: (ldap) => {
+      queryClient.setQueryData(QUERY_KEYS.ldap, ldap);
+      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.users });
     },
   });
 }

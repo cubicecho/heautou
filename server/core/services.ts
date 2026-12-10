@@ -55,6 +55,7 @@ import { createFactorStore, type FactorStore, factorSecretsIn } from '../store/f
 import { assignPosixIds } from '../store/groups.ts';
 import { type KeyStore, openKeyStore, privateKeysIn } from '../store/keys.ts';
 import { createMailStore, type MailServer, mailSecretsIn } from '../store/mail.ts';
+import { createNameRules, type NameRules } from '../store/name-rules.ts';
 import { createPairingStore, type PairingStore } from '../store/pairings.ts';
 import { createPasswordLinkStore, type PasswordLinkStore } from '../store/password-links.ts';
 import { createPosixIdStore, type PosixIdStore } from '../store/posix-ids.ts';
@@ -213,6 +214,8 @@ export interface Services {
   ldapExposure: () => LdapExposure;
   /** Users' uids and groups' gids, for the POSIX accounts and groups in the LDAP directory. */
   posixIds: PosixIdStore;
+  /** Reserved usernames, and usernames and group names that would be taken for each other. */
+  nameRules: NameRules;
   /** Users' SSH public keys, which the LDAP directory serves to hosts. */
   sshKeys: SshKeyStore;
 }
@@ -343,6 +346,7 @@ export async function openServices(settings: ServiceSettings): Promise<Services>
   // Users and groups made before POSIX ids existed, or put back by an older backup, get theirs.
   const posixStores = { users, clients, protectedSites, posixIds };
   await assignPosixIds(posixStores);
+  const nameRules = createNameRules({ users, clients, protectedSites, upstreams, settings: providerSettings });
   const models = await openModelDocuments(store);
   const adapter = createAdapterFactory({
     models,
@@ -453,6 +457,7 @@ export async function openServices(settings: ServiceSettings): Promise<Services>
     ldapTls: settings.ldapTls ?? null,
     ldapExposure: () => exposureOf(providerSettings.ldapExposedGroups()),
     posixIds,
+    nameRules,
     sshKeys,
   };
 }

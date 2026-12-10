@@ -51,6 +51,7 @@ export type LdapServices = Pick<
   | 'ldapTrustedProxies'
   | 'ldapTls'
   | 'ldapExposure'
+  | 'nameRules'
 >;
 
 /** The only LDAP version this directory speaks. */

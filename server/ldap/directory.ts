@@ -3,6 +3,7 @@
 // in it, and only their enabled members.
 import { LDAP_DEFAULTS, type LdapSettings } from '../core/defaults.ts';
 import { type Group, type GroupStores, listGroups } from '../store/groups.ts';
+import { type NameRules, PosixRefusal } from '../store/name-rules.ts';
 import { isGidInRange, isSoundSshKey, isUidInRange, sharedNumbersIn } from '../store/posix-checks.ts';
 import { isPosixName, type PosixIdStore } from '../store/posix-ids.ts';
 import { homeDirectoryOf, type PosixAccountSettings, type SettingsStore } from '../store/settings.ts';
@@ -71,6 +72,8 @@ export interface DirectoryStores extends GroupStores {
   settings: Pick<SettingsStore, 'posixAccounts' | 'replaceGroup'>;
   /** Which groups and users the directory shows. */
   ldapExposure: () => LdapExposure;
+  /** Which users get no POSIX account (a reserved username) or no private group (a group has their name). */
+  nameRules: Pick<NameRules, 'posixRefusalOf'>;
 }
 /** The attributes that ask for every attribute: all user attributes, and all operational ones. */
 const ALL_ATTRIBUTES = new Set(['*', '+']);
@@ -127,6 +130,8 @@ interface DirectoryUser {
   uid: number | null;
   /** Their SSH public keys, each as a line of `authorized_keys`. */
   sshKeys: string[];
+  /** Whether `ou=user-groups` holds their private group: not when a group has their name, which hosts would mix up. */
+  hasPrivateGroup: boolean;
 }
 
 /**
@@ -286,13 +291,17 @@ export function directoryEntries(stores: DirectoryStores, baseDn: string): Direc
   );
   const enabled = users
     .filter((user) => !user.disabled && exposure.isUserExposed(user))
-    .map(
-      (user): DirectoryUser => ({
+    .map((user): DirectoryUser => {
+      const refusal = stores.nameRules.posixRefusalOf(user);
+      // A reserved username is a host's own account: the user keeps signing in to apps, and hosts get nothing.
+      const isReserved = refusal === PosixRefusal.Reserved;
+      return {
         user,
-        uid: isPosixName(user.username) ? uidOf(user.id) : null,
-        sshKeys: stores.sshKeys.listFor(user.id).filter(isSoundSshKey).map(authorizedKeyLine),
-      }),
-    );
+        uid: isPosixName(user.username) && !isReserved ? uidOf(user.id) : null,
+        sshKeys: isReserved ? [] : stores.sshKeys.listFor(user.id).filter(isSoundSshKey).map(authorizedKeyLine),
+        hasPrivateGroup: refusal === null,
+      };
+    });
   const enabledIds = new Map(enabled.map((person) => [person.user.id, person]));
   const top = parseDn(baseDn)[0]?.[0];
   const base: DirectoryEntry = {
@@ -319,7 +328,7 @@ export function directoryEntries(stores: DirectoryStores, baseDn: string): Direc
       return groupEntry(group, members, gidOf(group.name), baseDn);
     });
   const userGroups = enabled.flatMap((person) =>
-    person.uid === null ? [] : [userGroupEntry(person, person.uid, baseDn)],
+    person.uid === null || !person.hasPrivateGroup ? [] : [userGroupEntry(person, person.uid, baseDn)],
   );
   return [
     base,

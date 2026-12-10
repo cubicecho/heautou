@@ -1,4 +1,5 @@
 import { type AuditLog, AuditType, actorOf, upstreamTarget, userTarget } from '../store/audit.ts';
+import type { NameRules } from '../store/name-rules.ts';
 import { UnknownIdentity, type UpstreamProvider, type UpstreamStore } from '../store/upstreams.ts';
 import type { PublicUser, UserStore } from '../store/users.ts';
 import type { UpstreamIdentity } from './client.ts';
@@ -22,6 +23,8 @@ export interface UpstreamAccountDeps {
   upstreams: UpstreamStore;
   users: UserStore;
   audit: AuditLog;
+  /** A reserved username, or one that is a group's name, is skipped as if it were taken. */
+  nameRules: Pick<NameRules, 'usernameProblem'>;
 }
 
 /** What a made-up username may hold: what the user store takes. */
@@ -33,19 +36,27 @@ const MAX_USERNAME_TRIES = 50;
  * Picks a free username for a user made from an identity: its username there, the part of its address before
  * the @, then the same with a number after it.
  *
- * @param users - The user store.
+ * @param deps - The user store, and the name rules.
+ * @param deps.users - The user store.
+ * @param deps.nameRules - What a username may not be.
  * @param provider - The provider.
  * @param identity - The identity.
- * @returns A username no one has.
+ * @returns A username no one has and the name rules allow.
  */
-function freeUsername(users: UserStore, provider: UpstreamProvider, identity: UpstreamIdentity): string {
-  const taken = new Set(users.list().map((user) => user.username));
+function freeUsername(
+  { users, nameRules }: Pick<UpstreamAccountDeps, 'users' | 'nameRules'>,
+  provider: UpstreamProvider,
+  identity: UpstreamIdentity,
+): string {
+  const usernames = new Set(users.list().map((user) => user.username));
+  const isTaken = (candidate: string): boolean =>
+    usernames.has(candidate) || nameRules.usernameProblem(candidate) !== null;
   const fallback = `${provider.id}-${identity.subject}`.replace(USERNAME_UNSAFE, '-');
   const wanted = (identity.username ?? identity.verifiedEmail?.split('@')[0] ?? '').replace(USERNAME_UNSAFE, '-');
   const base = wanted.replace(/^-+|-+$/g, '') || fallback;
   for (let n = 1; n <= MAX_USERNAME_TRIES; n += 1) {
     const candidate = n === 1 ? base : `${base}-${n}`;
-    if (!taken.has(candidate)) {
+    if (!isTaken(candidate)) {
       return candidate;
     }
   }
@@ -128,7 +139,7 @@ export async function resolveUpstreamUser(
       return { user: null, refusal: { reason: UpstreamRefusal.NotEligible, message: problem } };
     }
     user = await users.create({
-      username: freeUsername(users, provider, identity),
+      username: freeUsername(deps, provider, identity),
       // Only an address the provider vouches for: this provider tells apps every address is verified.
       email: identity.verifiedEmail ?? '',
       name: identity.name ?? '',

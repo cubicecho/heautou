@@ -169,6 +169,8 @@ export const AuditType = {
   LdapAnonymousSearchSet: 'ldap_anonymous_search_set',
   /** A group was shown in the LDAP directory, with its members, or hidden from it. */
   GroupLdapExposureSet: 'group_ldap_exposure_set',
+  /** The usernames the operator reserves on top of the built-in ones changed. The detail lists them. */
+  ReservedUsernamesSet: 'reserved_usernames_set',
 } as const;
 export type AuditType = (typeof AuditType)[keyof typeof AuditType];
 

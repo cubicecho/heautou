@@ -6,6 +6,23 @@ import type { DataDocument } from '../db/document.ts';
 import { deriveBaseDn, formatDn, parseDn } from '../ldap/dn.ts';
 import { replaceGroupIn } from './claims.ts';
 
+/** What a reserved username may not hold: spaces, control and format characters. */
+const UNFIT_IN_NAME = /[\s\p{Cc}\p{Cf}]/u;
+
+/** Reserved usernames: each one word, with no space or control character. */
+const reservedUsernamesSchema = z
+  .array(
+    z
+      .string()
+      .trim()
+      .max(
+        POSIX_DEFAULTS.maxReservedNameLength,
+        `a reserved username is at most ${POSIX_DEFAULTS.maxReservedNameLength} characters`,
+      )
+      .refine((name) => !UNFIT_IN_NAME.test(name), 'a reserved username has no spaces or control characters'),
+  )
+  .max(POSIX_DEFAULTS.maxReservedNames, `reserve at most ${POSIX_DEFAULTS.maxReservedNames} usernames`);
+
 /** A group's name as the settings take it. */
 const groupNameSchema = z.string().trim().min(1, 'give the group a name');
 
@@ -30,6 +47,8 @@ export interface SettingsDocument {
   ldapAnonymousSearch?: boolean;
   /** The groups the LDAP directory shows, with their members. Unset, none. */
   ldapExposedGroups?: string[];
+  /** Usernames the operator reserves on top of the built-in ones, in lower case. */
+  reservedUsernames?: string[];
 }
 
 /** The attribute types a base DN may be made of. */
@@ -259,6 +278,20 @@ export interface SettingsStore {
    * @returns Once saved.
    */
   replaceGroup: (from: string, to: string | null) => Promise<void>;
+  /**
+   * Reads the usernames the operator reserves on top of the built-in ones.
+   *
+   * @returns The usernames, in lower case and sorted.
+   */
+  reservedUsernames: () => string[];
+  /**
+   * Replaces the usernames the operator reserves on top of the built-in ones.
+   *
+   * @param usernames - The usernames; blanks and repeats are dropped and case ignored.
+   * @returns The usernames, in lower case and sorted.
+   * @throws BAD_USER_INPUT for a name with a space or control character.
+   */
+  setReservedUsernames: (usernames: readonly string[]) => Promise<string[]>;
 }
 
 /**
@@ -351,6 +384,8 @@ export function createSettingsStore(document: DataDocument<SettingsDocument>, is
       loginShell: isShellUsable ? posixLoginShell : POSIX_DEFAULTS.loginShell,
     };
   };
+  const reservedUsernames = (): string[] =>
+    [...new Set((document.read().reservedUsernames ?? []).map((name) => name.toLowerCase()))].sort();
   const ldapExposedGroups = (): string[] =>
     [...new Set(document.read().ldapExposedGroups ?? [])].sort((a, b) => a.localeCompare(b));
   return {
@@ -419,6 +454,16 @@ export function createSettingsStore(document: DataDocument<SettingsDocument>, is
         ...current,
         ldapExposedGroups: replaceGroupIn(current.ldapExposedGroups ?? [], from, to),
       }));
+    },
+    reservedUsernames,
+    setReservedUsernames: async (usernames) => {
+      const parsed = parseInput(reservedUsernamesSchema, usernames);
+      const kept = [...new Set(parsed.filter((name) => name !== '').map((name) => name.toLowerCase()))];
+      await document.update((current) => {
+        const { reservedUsernames: _previous, ...rest } = current;
+        return kept.length === 0 ? rest : { ...rest, reservedUsernames: kept };
+      });
+      return reservedUsernames();
     },
   };
 }

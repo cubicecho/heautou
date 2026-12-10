@@ -654,6 +654,10 @@ export interface PosixSettings {
   loginShell: string;
   /** Longest home directory template or login shell, in characters. */
   maxPathLength: number;
+  /** Longest username the operator may reserve, in characters. */
+  maxReservedNameLength: number;
+  /** Most usernames the operator may reserve. */
+  maxReservedNames: number;
 }
 
 export const POSIX_DEFAULTS: Readonly<PosixSettings> = /* @__PURE__ */ Object.freeze({
@@ -664,6 +668,8 @@ export const POSIX_DEFAULTS: Readonly<PosixSettings> = /* @__PURE__ */ Object.fr
   homeDirectory: '/home/{username}',
   loginShell: '/bin/bash',
   maxPathLength: 255,
+  maxReservedNameLength: 64,
+  maxReservedNames: 500,
 });
 
 /** SSH public keys users add on their account page, which the LDAP directory serves to hosts. */

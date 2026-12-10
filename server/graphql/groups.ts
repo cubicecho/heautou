@@ -3,6 +3,7 @@ import type { Context } from '../core/context.ts';
 import { notFound } from '../core/errors.ts';
 import { AuditType, groupTarget, recordAdminChange } from '../store/audit.ts';
 import { deleteGroup, type Group, listGroups, renameGroup } from '../store/groups.ts';
+import { isPrivilegedGroupName } from '../store/name-rules.ts';
 import { isPosixName } from '../store/posix-ids.ts';
 import { type GeneratedRow, GeneratedTable, rowsWhere } from './rows.ts';
 
@@ -23,6 +24,10 @@ export const GROUP_TYPE_DEFS = /* GraphQL */ `
     isPosixName: Boolean!
     "Whether the LDAP directory shows it, and so its members."
     isLdapExposed: Boolean!
+    "Whether its name is one hosts give powers to, such as sudo, wheel or docker: a host that knows the name grants them to its members."
+    isPrivilegedName: Boolean!
+    "Whether a user has its name as their username, so the directory gives that user no private group."
+    isUsername: Boolean!
   }
 
   extend type Query {
@@ -91,6 +96,23 @@ export const groupResolvers = {
      */
     isLdapExposed: (group: Group, _args: unknown, ctx: Context): boolean =>
       ctx.settings.ldapExposedGroups().includes(group.name),
+    /**
+     * Resolves `Group.isPrivilegedName`.
+     *
+     * @param group - The group.
+     * @returns Whether hosts give powers to a group of its name.
+     */
+    isPrivilegedName: (group: Group): boolean => isPrivilegedGroupName(group.name),
+    /**
+     * Resolves `Group.isUsername`.
+     *
+     * @param group - The group.
+     * @param _args - Unused.
+     * @param ctx - Request context.
+     * @returns Whether a user has its name as their username.
+     */
+    isUsername: (group: Group, _args: unknown, ctx: Context): boolean =>
+      ctx.users.list().some((user) => user.username.toLowerCase() === group.name.toLowerCase()),
   },
   Query: {
     /**
@@ -113,6 +135,7 @@ export const groupResolvers = {
      * @returns The renamed group.
      */
     renameGroup: async (_parent: unknown, args: { name: string; newName: string }, ctx: Context): Promise<Group> => {
+      ctx.nameRules.assertNewGroups([args.newName.trim()]);
       const group = await renameGroup(ctx, args.name, args.newName);
       recordAdminChange(ctx, AuditType.GroupRenamed, groupTarget(group.name), { from: args.name });
       return group;

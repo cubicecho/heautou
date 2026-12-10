@@ -5,6 +5,7 @@ import { PROFILE_DEFAULTS } from '../core/defaults.ts';
 import { notFound } from '../core/errors.ts';
 import type { SessionInfo } from '../oidc/sessions.ts';
 import { AuditType, recordAdminChange, userTarget } from '../store/audit.ts';
+import { PosixRefusal } from '../store/name-rules.ts';
 import { isPosixName } from '../store/posix-ids.ts';
 import { homeDirectoryOf } from '../store/settings.ts';
 import type { NewUser, PublicUser, UserFields } from '../store/users.ts';
@@ -48,6 +49,8 @@ export const USER_TYPE_DEFS = /* GraphQL */ `
     homeDirectory: String
     "Their login shell, from Settings. Null when they have no POSIX account."
     loginShell: String
+    "Why the directory serves them no POSIX account (reserved: their username is reserved, so no account, private group or SSH keys) or no private group (group_name: a group has their name). Null when neither."
+    refusal: String
   }
 
   "Whether profile pictures can be set, which needs an S3 bucket."
@@ -137,6 +140,7 @@ interface SessionView extends Omit<SessionInfo, 'clientIds'> {
 
 /** What `PosixAccount` resolves from. */
 interface PosixAccountView {
+  refusal: PosixRefusal | null;
   isPosixName: boolean;
   uidNumber: number | null;
   gidNumber: number | null;
@@ -245,12 +249,21 @@ export const userResolvers = {
     posix: (row: UserRow, _args: unknown, ctx: Context): PosixAccountView => {
       const username = ctx.users.find(row.id)?.username ?? '';
       const isPosix = isPosixName(username);
-      const uid = isPosix ? ctx.posixIds.uidOf(row.id) : null;
+      const refusal = ctx.nameRules.posixRefusalOf({ username });
+      const uid = isPosix && refusal !== PosixRefusal.Reserved ? ctx.posixIds.uidOf(row.id) : null;
       if (uid === null) {
-        return { isPosixName: isPosix, uidNumber: null, gidNumber: null, homeDirectory: null, loginShell: null };
+        return {
+          refusal,
+          isPosixName: isPosix,
+          uidNumber: null,
+          gidNumber: null,
+          homeDirectory: null,
+          loginShell: null,
+        };
       }
       const { homeDirectory, loginShell } = ctx.settings.posixAccounts();
       return {
+        refusal,
         isPosixName: isPosix,
         uidNumber: uid,
         gidNumber: uid,
@@ -296,6 +309,8 @@ export const userResolvers = {
      */
     createUser: async (_parent: unknown, args: { input: NewUser }, ctx: Context, info: GraphQLResolveInfo) => {
       const { password, username, name, email } = args.input;
+      ctx.nameRules.assertUsername(username);
+      ctx.nameRules.assertNewGroups(args.input.groups ?? []);
       const hasPassword = password !== undefined && password !== null && password !== '';
       if (hasPassword) {
         await ctx.passwordPolicy.check(password, { username, name, email });
@@ -320,6 +335,11 @@ export const userResolvers = {
       ctx: Context,
       info: GraphQLResolveInfo,
     ) => {
+      const isRenamed = ctx.users.find(args.id)?.username !== args.input.username;
+      if (isRenamed) {
+        ctx.nameRules.assertUsername(args.input.username);
+      }
+      ctx.nameRules.assertNewGroups(args.input.groups ?? []);
       const user = await ctx.users.update(args.id, args.input);
       ctx.host.refresh();
       recordAdminChange(ctx, AuditType.UserUpdated, userTarget(user));

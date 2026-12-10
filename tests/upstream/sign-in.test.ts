@@ -241,6 +241,19 @@ describe('signing in through an upstream OpenID Connect provider', () => {
     expect(app.services.users.find(made?.id ?? '')?.groups).toEqual(['staff']);
   });
 
+  it("skips a reserved username, or a group's name, as if it were taken", async () => {
+    await createTestUser(upstream, { username: 'docker', email: 'docker@corp.example' });
+    await createTestUser(app, { username: 'ada', groups: ['docker-2'] });
+    await app.services.upstreams.update(UPSTREAM_ID, {
+      ...upstreamFields,
+      unknownIdentity: UnknownIdentity.Create,
+      createDomains: ['corp.example'],
+    });
+    const done = await signInUpstream(createSiteBrowser(), 'docker');
+    expect(done.href.startsWith(REDIRECT_URI)).toBe(true);
+    expect(app.services.users.list().map((user) => user.username)).toContain('docker-3');
+  });
+
   it('refuses to create a user outside the allowed domains', async () => {
     await app.services.upstreams.update(UPSTREAM_ID, {
       ...upstreamFields,

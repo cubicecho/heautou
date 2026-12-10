@@ -38,13 +38,15 @@ function summaryOf(group: Group): string {
 }
 
 /**
- * The badges beside a group's name: the admin group, one the LDAP directory shows, and a name hosts can't use.
+ * The badges beside a group's name: the admin group, one the LDAP directory shows, a name hosts give powers to or
+ * a user has, and a name hosts can't use.
  *
  * @param props - The group.
  * @param props.group - The group.
  */
 function GroupBadges({ group }: { group: Group }) {
-  const hasBadges = group.isProtected || !group.isPosixName || group.isLdapExposed;
+  const hasBadges =
+    group.isProtected || !group.isPosixName || group.isLdapExposed || group.isPrivilegedName || group.isUsername;
   if (!hasBadges) {
     return null;
   }
@@ -54,6 +56,19 @@ function GroupBadges({ group }: { group: Group }) {
       {group.isLdapExposed && (
         <Badge variant="secondary" title="Its members appear in the LDAP directory and may bind.">
           In LDAP
+        </Badge>
+      )}
+      {group.isPrivilegedName && (
+        <Badge
+          variant="warning-soft"
+          title="Hosts give powers to a group of this name: sudo or root, the Docker socket, raw disks or logs. Exposed over LDAP, its members get them on every host that knows it."
+        >
+          Privileged name
+        </Badge>
+      )}
+      {group.isUsername && (
+        <Badge variant="warning-soft" title="A user has this name, so the directory serves no private group for them.">
+          Same name as a user
         </Badge>
       )}
       {!group.isPosixName && (

@@ -87,6 +87,7 @@ const LABELS: Record<AuditType, string> = {
   SSH_KEY_REMOVED: 'SSH key removed',
   LDAP_ANONYMOUS_SEARCH_SET: 'LDAP anonymous search changed',
   GROUP_LDAP_EXPOSURE_SET: 'Group shown in or hidden from LDAP',
+  RESERVED_USERNAMES_SET: 'Reserved usernames changed',
 };
 
 /** The labels by the type's GraphQL name and by the value the account route sends. */

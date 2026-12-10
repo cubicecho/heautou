@@ -89,6 +89,7 @@ fragment UserFields on User {
     createdAt
   }
   posix {
+    refusal
     isPosixName
     uidNumber
     gidNumber
@@ -258,6 +259,8 @@ query Groups {
     gidNumber
     isPosixName
     isLdapExposed
+    isPrivilegedName
+    isUsername
     members {
       id
       username

@@ -1,6 +1,6 @@
 import { POSIX_DEFAULTS } from '@server/core/defaults.ts';
 import type { LdapFieldsFragment } from '@/__generated__/graphql';
-import { InputField, useAppForm } from '@/components/app-form';
+import { InputField, TextareaField, useAppForm } from '@/components/app-form';
 import { CardLayout } from '@/components/card-layout';
 import { LoadError } from '@/components/load-state';
 import { PropertyList, PropertyRow } from '@/components/property-list';
@@ -10,8 +10,18 @@ import { Button } from '@/components/ui/button';
 import { FormElement } from '@/components/ui/form-element';
 import { Switch } from '@/components/ui/switch';
 import { messageOf } from '@/core/errors';
-import { useLdap, useSetLdapAnonymousSearch, useSetLdapBaseDn, useSetPosixAccounts } from '@/core/ldap';
+import {
+  useLdap,
+  useSetLdapAnonymousSearch,
+  useSetLdapBaseDn,
+  useSetPosixAccounts,
+  useSetReservedUsernames,
+} from '@/core/ldap';
+import { linesOf } from '@/core/lists';
 import { useProviderInfo } from '@/core/provider';
+
+/** How many built-in reserved usernames the form's description names before trailing off. */
+const BUILT_IN_SHOWN = 12;
 
 /** The port `.env.example` suggests for `LDAP_PORT`. */
 const SUGGESTED_PORT = 3890;
@@ -167,6 +177,14 @@ function PosixAccountsForm({ ldap }: { ldap: LdapFieldsFragment }) {
  * @param props.ldap - As the server reports them.
  */
 function ExposedGroups({ ldap }: { ldap: LdapFieldsFragment }) {
+  const privileged =
+    ldap.privilegedExposedGroups.length === 0 ? null : (
+      <Alert
+        variant="warning"
+        title={`Privileged group names exposed: ${ldap.privilegedExposedGroups.join(', ')}`}
+        description="Hosts give powers to groups of these names: sudo or root (sudo, wheel, admin), the Docker or LXD socket, raw disks, password hashes or logs. Every member gets them on every host that reads the directory, so expose them only when that is meant."
+      />
+    );
   if (ldap.exposedGroups.length === 0) {
     return (
       <Alert
@@ -177,17 +195,57 @@ function ExposedGroups({ ldap }: { ldap: LdapFieldsFragment }) {
     );
   }
   return (
-    <PropertyList
-      contentSlot={[
-        <PropertyRow
-          key="exposed"
-          label="Exposed groups"
-          value={ldap.exposedGroups.join(', ')}
-          hint="Only their enabled members appear and may bind; memberOf names only these groups. Change them on the Groups page."
-          code
-        />,
-      ]}
-    />
+    <div className="grid gap-2">
+      <PropertyList
+        contentSlot={[
+          <PropertyRow
+            key="exposed"
+            label="Exposed groups"
+            value={ldap.exposedGroups.join(', ')}
+            hint="Only their enabled members appear and may bind; memberOf names only these groups. Change them on the Groups page."
+            code
+          />,
+        ]}
+      />
+      {privileged}
+    </div>
+  );
+}
+
+/**
+ * The usernames the operator reserves on top of the built-in ones, one per line.
+ *
+ * @param props - The directory's settings.
+ * @param props.ldap - As the server reports them.
+ */
+function ReservedUsernamesForm({ ldap }: { ldap: LdapFieldsFragment }) {
+  const save = useSetReservedUsernames();
+  const form = useAppForm({
+    defaultValues: { usernames: ldap.reservedUsernames.join('\n') },
+    onSubmit: async ({ value, formApi }) => {
+      const saved = await save.mutateAsync(linesOf(value.usernames));
+      formApi.reset({ usernames: saved.reservedUsernames.join('\n') });
+    },
+  });
+  return (
+    <div className="grid gap-2">
+      <FormElement onSubmit={() => form.handleSubmit()} className="grid gap-2">
+        <TextareaField
+          form={form}
+          name="usernames"
+          label="Reserved usernames"
+          placeholder="One per line, such as a service account your hosts have"
+          spellCheck={false}
+          description={`No new user may have one, nor one of the built-in names (${ldap.builtInReservedUsernames.length}: ${ldap.builtInReservedUsernames.slice(0, BUILT_IN_SHOWN).join(', ')}…). A user who already has one keeps signing in to apps and gets no POSIX account, private group or SSH keys.`}
+        />
+        <form.AppForm>
+          <form.SubmitButton variant="outline" createLabel="Save reserved usernames" className="justify-self-start" />
+        </form.AppForm>
+      </FormElement>
+      {save.error !== null && (
+        <Alert variant="destructive" title="Reserved usernames not saved" description={messageOf(save.error)} />
+      )}
+    </div>
   );
 }
 
@@ -313,6 +371,7 @@ export function LdapSection() {
               <AnonymousSearchRow ldap={ldap} />
               <BaseDnForm key={ldap.baseDn} ldap={ldap} />
               <PosixAccountsForm key={`${ldap.homeDirectory} ${ldap.loginShell}`} ldap={ldap} />
+              <ReservedUsernamesForm key={ldap.reservedUsernames.join(' ')} ldap={ldap} />
               <Alert
                 variant="warning"
                 title={ldap.tls ? 'Read-only' : 'Plain LDAP, read-only'}

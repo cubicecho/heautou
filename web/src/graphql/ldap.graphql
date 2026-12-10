@@ -9,6 +9,9 @@ fragment LdapFields on Ldap {
   tls
   anonymousSearch
   exposedGroups
+  privilegedExposedGroups
+  builtInReservedUsernames
+  reservedUsernames
 }
 
 query Ldap {
@@ -31,6 +34,12 @@ mutation SetPosixAccounts($homeDirectory: String, $loginShell: String) {
 
 mutation SetLdapAnonymousSearch($allowed: Boolean!) {
   setLdapAnonymousSearch(allowed: $allowed) {
+    ...LdapFields
+  }
+}
+
+mutation SetReservedUsernames($usernames: [String!]!) {
+  setReservedUsernames(usernames: $usernames) {
     ...LdapFields
   }
 }
