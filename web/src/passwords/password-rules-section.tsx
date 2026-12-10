@@ -1,3 +1,4 @@
+import { PASSWORD_RULE_DEFAULTS } from '@server/core/defaults.ts';
 import { CardLayout } from '@/components/card-layout';
 import { Combobox } from '@/components/combobox';
 import { LoadError } from '@/components/load-state';
@@ -6,15 +7,30 @@ import { Alert } from '@/components/ui/alert';
 import { Switch } from '@/components/ui/switch';
 import { messageOf } from '@/core/errors';
 import { usePasswordRules, useSetPasswordRules } from '@/core/settings';
+import { SCORE_LABELS } from '@/passwords/strength-meter';
 
-/** The minimum strengths an operator can pick, by zxcvbn score, in words. */
-const MIN_SCORE_OPTIONS = [
-  { value: '0', label: 'Any password (length only)' },
-  { value: '1', label: 'Not trivially guessable' },
-  { value: '2', label: 'Somewhat hard to guess' },
-  { value: '3', label: 'Hard to guess (recommended)' },
-  { value: '4', label: 'Very hard to guess' },
-];
+/** The lowest score, which lets any password of the right length through. */
+const ANY_SCORE = 0;
+
+/**
+ * Words a minimum strength in the meter's terms, so the setting and the meter under a new password agree.
+ *
+ * @param label - The meter's word for the score.
+ * @param score - The zxcvbn score.
+ * @returns The option's label.
+ */
+function minScoreLabel(label: string, score: number): string {
+  if (score === ANY_SCORE) {
+    return 'Any (length only)';
+  }
+  return score === PASSWORD_RULE_DEFAULTS.minScore ? `${label} (recommended)` : label;
+}
+
+/** The minimum strengths an operator can pick, by zxcvbn score. */
+const MIN_SCORE_OPTIONS = SCORE_LABELS.map((label, score) => ({
+  value: String(score),
+  label: minScoreLabel(label, score),
+}));
 
 /**
  * What a new password must pass: how hard it is to guess, and whether it has leaked.

@@ -53,7 +53,7 @@ function ApiDetails({ api }: { api: ApiFieldsFragment }) {
           key="scopes"
           label="Scopes"
           value={api.scopes.length === 0 ? 'None' : api.scopes.join(' ')}
-          valueClassName={api.scopes.length === 0 ? undefined : 'font-mono'}
+          code={api.scopes.length > 0}
         />,
         <PropertyRow key="format" label="Token format" value={TOKEN_FORMATS[api.tokenFormat].description} />,
         <PropertyRow
@@ -144,7 +144,9 @@ function ApisPage() {
                     {api.allowedClients.length === 0 && <Badge variant="warning">No clients</Badge>}
                   </>
                 }
-                meta={<span className="font-mono text-foreground/60 text-xs">{api.identifier}</span>}
+                description={
+                  <span className="wrap-anywhere font-mono text-foreground/60 text-xs">{api.identifier}</span>
+                }
                 actionSlot={
                   <>
                     <Button

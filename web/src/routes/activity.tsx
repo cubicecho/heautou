@@ -21,6 +21,7 @@ import { Activity } from '@/components/ui/icons';
 import { type AuditFilters, useAuditFeed, useAuditLog } from '@/core/audit';
 import { useUsers } from '@/core/users';
 import { formatAgo, formatDateTime, joinStats } from '@/lib/format';
+import { menuValueOf, storedValueOf, withEmptyOption } from '@/lib/select-options';
 
 export const Route = createFileRoute('/activity')({ component: ActivityPage });
 
@@ -41,15 +42,8 @@ function summaryOf(entry: Entry): string {
   );
 }
 
-/**
- * Reads a filter's pick, where clearing it gives the empty string.
- *
- * @param value - What the filter picked.
- * @returns The value, or null for none.
- */
-function pickOf(value: string): string | null {
-  return value === '' ? null : value;
-}
+/** The kind filter's options, led by the row that shows every kind. */
+const KIND_FILTER_OPTIONS = withEmptyOption(AUDIT_TYPE_OPTIONS, 'Every kind');
 
 /**
  * The audit log, newest first: sign-ins, admin changes and account changes, with a type and a user filter. New
@@ -61,7 +55,10 @@ function ActivityPage() {
   const isLive = useAuditFeed(filters);
   const users = useUsers();
   const entries = query.data?.pages.flatMap((page) => page.entries) ?? [];
-  const userOptions = (users.data ?? []).map((user) => ({ value: user.id, label: user.username }));
+  const userOptions = withEmptyOption(
+    (users.data ?? []).map((user) => ({ value: user.id, label: user.username })),
+    'Every user',
+  );
   const filtered = filters.type !== null || filters.userId !== null;
 
   return (
@@ -75,24 +72,26 @@ function ActivityPage() {
           </Badge>
           <Combobox
             className="w-56"
-            options={AUDIT_TYPE_OPTIONS}
-            value={filters.type ?? ''}
-            placeholder="Every kind"
+            aria-label="Kind"
+            options={KIND_FILTER_OPTIONS}
+            value={menuValueOf(filters.type)}
             searchable
-            clearable
+            searchLabel="Search kinds"
+            popoverLabel="Kinds"
             onValueChange={(value) => {
-              const type = pickOf(value);
+              const type = storedValueOf(value);
               setFilters({ ...filters, type: type !== null && isAuditType(type) ? type : null });
             }}
           />
           <Combobox
             className="w-56"
+            aria-label="User"
             options={userOptions}
-            value={filters.userId ?? ''}
-            placeholder="Every user"
+            value={menuValueOf(filters.userId)}
             searchable
-            clearable
-            onValueChange={(value) => setFilters({ ...filters, userId: pickOf(value) })}
+            searchLabel="Search users"
+            popoverLabel="Users"
+            onValueChange={(value) => setFilters({ ...filters, userId: storedValueOf(value) })}
           />
         </div>
       }

@@ -185,7 +185,7 @@ function TestEmail() {
   });
   return (
     <div className="grid gap-2">
-      <FormElement onSubmit={() => form.handleSubmit()} className="flex flex-wrap items-end gap-2">
+      <FormElement onSubmit={() => form.handleSubmit()} className="flex-row flex-wrap items-end gap-2">
         <InputField
           form={form}
           name="to"
@@ -222,7 +222,7 @@ export function MailSection() {
   return (
     <CardLayout
       title="Email"
-      description="Lets invite and reset links be sent by email, and the optional emails below. Without a server, links are copied by hand as before."
+      description="Lets invite and reset links be sent by email, and the optional emails below. Without a server, you copy each link and send it yourself."
       level={2}
       contentSlot={
         <div className="grid gap-4">

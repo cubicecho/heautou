@@ -31,20 +31,12 @@ const SUGGESTED_PORT = 3890;
  *
  * @param props - The row's label, the value and what it is for.
  * @param props.label - What the row is called.
+ * @param props.copyLabel - The copy button's name, with the label's initialisms kept: "Copy user bind DN".
  * @param props.value - The value.
  * @param props.hint - Where an app takes it.
  */
-function CopyRow({ label, value, hint }: { label: string; value: string; hint: string }) {
-  return (
-    <PropertyRow
-      label={label}
-      value={value}
-      hint={hint}
-      code
-      copyValue={value}
-      copyLabel={`Copy ${label.toLowerCase()}`}
-    />
-  );
+function CopyRow({ label, copyLabel, value, hint }: { label: string; copyLabel: string; value: string; hint: string }) {
+  return <PropertyRow label={label} value={value} hint={hint} code copyValue={value} copyLabel={copyLabel} />;
 }
 
 /**
@@ -69,7 +61,7 @@ function BaseDnForm({ ldap }: { ldap: LdapFieldsFragment }) {
 
   return (
     <div className="grid gap-2">
-      <FormElement onSubmit={() => form.handleSubmit()} className="flex flex-wrap items-end gap-2">
+      <FormElement onSubmit={() => form.handleSubmit()} className="items-end gap-2">
         <InputField
           form={form}
           name="baseDn"
@@ -80,20 +72,19 @@ function BaseDnForm({ ldap }: { ldap: LdapFieldsFragment }) {
           spellCheck={false}
           description={`Every entry is under it. Use dc, o and ou components, such as dc=home,dc=lan. ${issuerNote}`}
         />
-        <form.AppForm>
-          <form.SubmitButton variant="outline" createLabel="Save base DN" />
-        </form.AppForm>
-        {ldap.isBaseDnSet && (
-          <Button
-            variant="ghost"
-            content="Follow the issuer"
-            disabled={save.isPending}
-            onClick={async () => {
-              const saved = await save.mutateAsync(null);
-              form.reset({ baseDn: saved.baseDn });
-            }}
-          />
-        )}
+        <div className="flex flex-wrap justify-end gap-2">
+          {ldap.isBaseDnSet && (
+            <Button
+              variant="ghost"
+              content="Follow the issuer"
+              disabled={save.isPending}
+              onClick={() => save.mutate(null, { onSuccess: (saved) => form.reset({ baseDn: saved.baseDn }) })}
+            />
+          )}
+          <form.AppForm>
+            <form.SubmitButton variant="outline" createLabel="Save base DN" />
+          </form.AppForm>
+        </div>
       </FormElement>
       {save.error !== null && (
         <Alert variant="destructive" title="Base DN not saved" description={messageOf(save.error)} />
@@ -286,6 +277,8 @@ export function LdapSection() {
   const provider = useProviderInfo();
   const ldap = query.data;
   const host = provider.data === undefined ? 'localhost' : new URL(provider.data.issuer).hostname;
+  const port = ldap?.port ?? null;
+  const isOn = port !== null;
 
   return (
     <CardLayout
@@ -297,7 +290,7 @@ export function LdapSection() {
           {query.isError && <LoadError error={query.error} onRetry={query.refetch} what="the LDAP settings" />}
           {ldap !== undefined && (
             <>
-              {ldap.port === null || ldap.port === undefined ? (
+              {!isOn ? (
                 <Alert
                   variant="info"
                   title="The directory is off"
@@ -309,8 +302,9 @@ export function LdapSection() {
                     <CopyRow
                       key="url"
                       label="Server URL"
-                      value={`${ldap.tls ? 'ldaps' : 'ldap'}://${host}:${ldap.port}`}
-                      hint={`On, on port ${ldap.port} (LDAP_PORT).`}
+                      copyLabel="Copy server URL"
+                      value={`${ldap.tls ? 'ldaps' : 'ldap'}://${host}:${port}`}
+                      hint={`Listening on port ${port}, which LDAP_PORT sets.`}
                     />,
                     <PropertyRow
                       key="tls"
@@ -325,24 +319,28 @@ export function LdapSection() {
                     <CopyRow
                       key="bind"
                       label="User bind DN"
+                      copyLabel="Copy user bind DN"
                       value={`uid={username},ou=people,${ldap.baseDn}`}
                       hint="Apps that check a password with a bind use this pattern. A bare username works too."
                     />,
                     <CopyRow
                       key="people"
                       label="Users base"
+                      copyLabel="Copy users base DN"
                       value={`ou=people,${ldap.baseDn}`}
                       hint="Users are inetOrgPerson entries named by uid, with memberOf, and posixAccount for POSIX usernames."
                     />,
                     <CopyRow
                       key="groups"
                       label="Groups base"
+                      copyLabel="Copy groups base DN"
                       value={`ou=groups,${ldap.baseDn}`}
                       hint="Groups are groupOfNames entries named by cn, with member, and posixGroup with memberUid."
                     />,
                     <CopyRow
                       key="user-groups"
                       label="User groups base"
+                      copyLabel="Copy user groups base DN"
                       value={`ou=user-groups,${ldap.baseDn}`}
                       hint="Each POSIX user's private group: its name is their username and its gid their uid."
                     />,
@@ -360,7 +358,7 @@ export function LdapSection() {
                   ]}
                 />
               )}
-              {typeof ldap.port === 'number' && !ldap.trustedProxies && (
+              {isOn && !ldap.trustedProxies && (
                 <Alert
                   variant="warning"
                   title="Any address may connect"
@@ -372,11 +370,13 @@ export function LdapSection() {
               <BaseDnForm key={ldap.baseDn} ldap={ldap} />
               <PosixAccountsForm key={`${ldap.homeDirectory} ${ldap.loginShell}`} ldap={ldap} />
               <ReservedUsernamesForm key={ldap.reservedUsernames.join(' ')} ldap={ldap} />
-              <Alert
-                variant="warning"
-                title={ldap.tls ? 'Read-only' : 'Plain LDAP, read-only'}
-                description={`${ldap.tls ? 'Passwords cross the network inside TLS.' : 'Passwords cross the network in plain text unless a TLS proxy is in front, so keep it on a network you trust.'}${ldap.anonymousSearch ? ' Anyone who reaches the port may search the exposed groups and their members.' : ''} A bind takes a user's password alone, even when they have a second factor. Nothing can be changed over LDAP.`}
-              />
+              {isOn && (
+                <Alert
+                  variant="warning"
+                  title={ldap.tls ? 'Read-only' : 'Plain LDAP, read-only'}
+                  description={`${ldap.tls ? 'Passwords cross the network inside TLS.' : 'Passwords cross the network in plain text unless a TLS proxy is in front, so keep it on a network you trust.'}${ldap.anonymousSearch ? ' Anyone who reaches the port may search the exposed groups and their members.' : ''} A bind takes a user's password alone, even when they have a second factor. Nothing can be changed over LDAP.`}
+                />
+              )}
             </>
           )}
         </div>

@@ -31,7 +31,7 @@ function ErrorPage() {
         copyLabel="Copy redirect URI"
       />
     ),
-    error === undefined ? null : <PropertyRow key="code" label="Error" value={error} valueClassName="font-mono" />,
+    error === undefined ? null : <PropertyRow key="code" label="Error" value={error} code />,
     description === undefined ? null : <PropertyRow key="detail" label="Details" value={description} />,
   ].filter((row) => row !== null);
 

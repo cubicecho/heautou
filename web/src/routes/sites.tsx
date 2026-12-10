@@ -76,13 +76,13 @@ function CookieDomainForm({ settings }: { settings: ForwardAuthFieldsFragment })
         label="Cookie domain"
         value={settings.cookieDomain ?? ''}
         hint="Set by FORWARD_AUTH_COOKIE_DOMAIN. Change it there."
-        valueClassName="font-mono"
+        code
       />
     );
   }
   return (
     <div className="grid gap-2">
-      <FormElement onSubmit={() => form.handleSubmit()} className="flex flex-wrap items-end gap-2">
+      <FormElement onSubmit={() => form.handleSubmit()} className="items-end gap-2">
         <InputField
           form={form}
           name="domain"
@@ -269,9 +269,11 @@ function SitesPage() {
                 open={openId === site.id}
                 onOpenChange={(next) => setOpenId(next ? site.id : null)}
                 title={site.name}
-                meta={
+                description={
+                  <span className="wrap-anywhere font-mono text-foreground/60 text-xs">{addressOf(site)}</span>
+                }
+                badgesSlot={
                   <>
-                    <span className="font-mono text-foreground/60 text-xs">{addressOf(site)}</span>
                     {site.allowedGroups.length > 0 && <Badge variant="secondary">Limited</Badge>}
                     {site.requireSecondFactor && <Badge variant="outline">Second factor</Badge>}
                   </>
@@ -299,12 +301,12 @@ function SitesPage() {
                 contentSlot={
                   <PropertyList
                     contentSlot={[
-                      <PropertyRow key="host" label="Host" value={site.host} valueClassName="font-mono" />,
+                      <PropertyRow key="host" label="Host" value={site.host} code />,
                       <PropertyRow
                         key="path"
                         label="Path prefix"
                         value={site.pathPrefix === '' ? 'The whole host' : site.pathPrefix}
-                        valueClassName={site.pathPrefix === '' ? undefined : 'font-mono'}
+                        code={site.pathPrefix !== ''}
                       />,
                       <PropertyRow
                         key="groups"
