@@ -303,6 +303,8 @@ describe('confirming a new SSH key', () => {
     expect(mail?.text).toContain(ED25519.fingerprint);
     expect(mail?.text).toContain('ada@laptop');
     expect(mail?.text).toMatch(/from (::ffff:)?127\.0\.0\.1/);
+    expect(mail?.text).toMatch(/Added on \d{1,2} [A-Z][a-z]+ \d{4} at \d{2}:\d{2} UTC from/);
+    expect(mail?.text).toContain(`Review your SSH keys: ${app.base}/account`);
     expect(mail?.text).not.toContain(ED25519.line.split(' ')[1]);
     expect(mail?.html).not.toContain(ED25519.line.split(' ')[1]);
   });

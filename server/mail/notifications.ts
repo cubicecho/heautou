@@ -21,9 +21,10 @@ interface Notice {
    * @param user - Who it goes to.
    * @param brandName - The provider's name.
    * @param entry - The entry, whose detail may name the passkey.
+   * @param accountUrl - The account page's absolute URL, for a notice that links to it.
    * @returns What the email says, or null when this entry sends nothing.
    */
-  content: (user: PublicUser, brandName: string, entry: AuditEntry) => MailContent | null;
+  content: (user: PublicUser, brandName: string, entry: AuditEntry, accountUrl: string) => MailContent | null;
 }
 
 /** An authenticator app, as a notice names it. */
@@ -66,44 +67,56 @@ const NOTICES: Partial<Record<AuditType, Notice>> = {
     option: 'notifyFactorAdded',
     kind: MailKind.FactorAdded,
     whose: Whose.Actor,
-    content: (user, brandName) => factorContent(true, user, brandName, TOTP),
+    content: (user, brandName, _entry, accountUrl) => factorContent(true, user, brandName, TOTP, accountUrl),
   },
   [AuditType.PasskeyAdded]: {
     option: 'notifyFactorAdded',
     kind: MailKind.FactorAdded,
     whose: Whose.Actor,
-    content: (user, brandName, entry) => factorContent(true, user, brandName, passkeyOf(entry)),
+    content: (user, brandName, entry, accountUrl) => factorContent(true, user, brandName, passkeyOf(entry), accountUrl),
   },
   [AuditType.TotpRemoved]: {
     option: 'notifyFactorRemoved',
     kind: MailKind.FactorRemoved,
     whose: Whose.Actor,
-    content: (user, brandName) => factorContent(false, user, brandName, TOTP),
+    content: (user, brandName, _entry, accountUrl) => factorContent(false, user, brandName, TOTP, accountUrl),
   },
   [AuditType.PasskeyRemoved]: {
     option: 'notifyFactorRemoved',
     kind: MailKind.FactorRemoved,
     whose: Whose.Actor,
-    content: (user, brandName, entry) => factorContent(false, user, brandName, passkeyOf(entry)),
+    content: (user, brandName, entry, accountUrl) =>
+      factorContent(false, user, brandName, passkeyOf(entry), accountUrl),
   },
   [AuditType.SshKeyAdded]: {
     option: 'notifySshKeyAdded',
     kind: MailKind.SshKeyAdded,
     whose: Whose.Actor,
-    content: (user, brandName, entry) =>
-      sshKeyAddedContent(user, brandName, {
-        fingerprint: entry.detail?.fingerprint ?? '',
-        comment: entry.detail?.comment ?? '',
-        at: entry.at,
-        ip: entry.ip,
-      }),
+    content: (user, brandName, entry, accountUrl) =>
+      sshKeyAddedContent(
+        user,
+        brandName,
+        {
+          fingerprint: entry.detail?.fingerprint ?? '',
+          comment: entry.detail?.comment ?? '',
+          at: new Date(entry.at),
+          ip: entry.ip,
+        },
+        accountUrl,
+      ),
   },
   [AuditType.UserSecondFactorsReset]: {
     option: 'notifyFactorRemoved',
     kind: MailKind.FactorRemoved,
     whose: Whose.Target,
-    content: (user, brandName) =>
-      factorContent(false, user, brandName, 'Every second factor (authenticator app, passkeys and recovery codes)'),
+    content: (user, brandName, _entry, accountUrl) =>
+      factorContent(
+        false,
+        user,
+        brandName,
+        'Every second factor (authenticator app, passkeys and recovery codes)',
+        accountUrl,
+      ),
   },
 };
 
@@ -127,17 +140,19 @@ export interface NotificationDeps {
   mailer: Mailer;
   users: UserStore;
   branding: BrandingStore;
+  /** The account page's absolute URL, which a notice links to. */
+  accountUrl: string;
 }
 
 /**
  * Emails a user when their password or second factors change, or an SSH key is added, each kind only while its option is on. It follows
  * the audit log, so every route that records the change sends the notice.
  *
- * @param deps - The audit log, the mailer and the stores.
+ * @param deps - The audit log, the mailer, the stores and the account page's URL.
  * @returns A function that stops it.
  */
 export function sendNotifications(deps: NotificationDeps): () => void {
-  const { audit, mailer, users, branding } = deps;
+  const { audit, mailer, users, branding, accountUrl } = deps;
   return audit.onRecord((entry) => {
     const notice = NOTICES[entry.type];
     if (notice === undefined || !mailer.isOn(notice.option)) {
@@ -148,7 +163,7 @@ export function sendNotifications(deps: NotificationDeps): () => void {
     if (user === null || user.email === '') {
       return;
     }
-    const content = notice.content(user, branding.read().name, entry);
+    const content = notice.content(user, branding.read().name, entry, accountUrl);
     if (content === null) {
       return;
     }

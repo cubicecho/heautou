@@ -25,6 +25,7 @@ describe('an email', () => {
     expect(message.subject).toBe('Your Home <script> account');
     expect(message.text).toContain(URL);
     expect(message.text).toContain('Hello Ada,');
+    expect(message.text).toContain('The link works once, until 1 January 1970 at 00:00 UTC.');
     expect(message.html).toContain('Home &lt;script&gt;');
     expect(message.html).not.toContain('<script>');
     expect(message.html).toContain(`href="${escapeHtml(URL)}"`);
