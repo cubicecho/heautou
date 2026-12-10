@@ -188,7 +188,8 @@ function personEntry(
 }
 
 /**
- * Describes a group as a `groupOfNames`, and as a `posixGroup` when it has a POSIX name and a gid.
+ * Describes a group as a `groupOfNames`, and as a `posixGroup` when it has a POSIX name and a gid. A group with no
+ * enabled member has no `member` attribute, as 389 Directory Server allows, rather than a placeholder member.
  *
  * @param group - The group.
  * @param members - Its enabled members.
@@ -202,11 +203,10 @@ function groupEntry(
   gid: number | null,
   baseDn: string,
 ): DirectoryEntry {
-  const attributes: Record<string, string[]> = {
-    objectClass: ['top', 'groupOfNames'],
-    cn: [group.name],
-    member: members.map(({ user }) => personDn(user.username, baseDn)),
-  };
+  const attributes: Record<string, string[]> = { objectClass: ['top', 'groupOfNames'], cn: [group.name] };
+  if (members.length > 0) {
+    attributes.member = members.map(({ user }) => personDn(user.username, baseDn));
+  }
   const isPosixGroup = gid !== null && isPosixName(group.name);
   if (isPosixGroup) {
     attributes.objectClass = [...(attributes.objectClass ?? []), 'posixGroup'];

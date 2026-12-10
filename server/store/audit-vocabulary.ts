@@ -171,6 +171,8 @@ export const AuditType = {
   GroupLdapExposureSet: 'group_ldap_exposure_set',
   /** The usernames the operator reserves on top of the built-in ones changed. The detail lists them. */
   ReservedUsernamesSet: 'reserved_usernames_set',
+  /** An admin created an empty group. The detail says whether it was shown in the LDAP directory at once. */
+  GroupCreated: 'group_created',
 } as const;
 export type AuditType = (typeof AuditType)[keyof typeof AuditType];
 

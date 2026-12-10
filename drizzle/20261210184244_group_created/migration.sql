@@ -1,0 +1,1 @@
+ALTER TYPE "audit_type" ADD VALUE 'group_created';

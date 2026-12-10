@@ -377,6 +377,47 @@ describe('groups', () => {
     expect(into.errors[0].message).toContain('one by one');
   });
 
+  it('creates an empty group, shown in LDAP when asked, refusing a name taken by a group or a user', async () => {
+    const create = /* GraphQL */ `mutation ($name: String!, $ldapExposed: Boolean) {
+      createGroup(name: $name, ldapExposed: $ldapExposed) { name members { username } isLdapExposed gidNumber }
+    }`;
+    const created = await adminGql(admin, create, { name: 'staff', ldapExposed: true });
+    expect(created.data.createGroup).toEqual({
+      name: 'staff',
+      members: [],
+      isLdapExposed: true,
+      gidNumber: expect.any(Number),
+    });
+    const plain = await adminGql(admin, create, { name: 'sudo' });
+    expect(plain.data.createGroup.isLdapExposed).toBe(false);
+    const listed = await adminGql(admin, '{ groups { name isPrivilegedName } }');
+    expect(listed.data.groups).toContainEqual({ name: 'staff', isPrivilegedName: false });
+    expect(listed.data.groups).toContainEqual({ name: 'sudo', isPrivilegedName: true });
+
+    const taken = await adminGql(admin, create, { name: 'Family' });
+    expect(taken.errors[0].message).toContain('there is a group "family" already');
+    const username = await adminGql(admin, create, { name: 'bob' });
+    expect(username.errors[0].message).toContain("is a user's username");
+    const blank = await adminGql(admin, create, { name: '  ' });
+    expect(blank.errors[0].extensions.code).toBe('BAD_USER_INPUT');
+
+    await app.services.audit.settled();
+    const { entries } = await app.services.audit.list({ types: [AuditType.GroupCreated] });
+    expect(entries.map((entry) => [entry.target?.name, entry.detail])).toEqual([
+      ['sudo', { ldapExposed: 'false' }],
+      ['staff', { ldapExposed: 'true' }],
+    ]);
+  });
+
+  it('renames and deletes a group no one has', async () => {
+    await adminGql(admin, 'mutation { createGroup(name: "staff") { name } }');
+    const renamed = await adminGql(admin, 'mutation { renameGroup(name: "staff", newName: "crew") { name } }');
+    expect(renamed.data.renameGroup).toEqual({ name: 'crew' });
+    expect((await adminGql(admin, 'mutation { deleteGroup(name: "crew") }')).data.deleteGroup).toBe(0);
+    const { data } = await adminGql(admin, '{ groups { name } }');
+    expect(data.groups.map((group: { name: string }) => group.name)).not.toContain('crew');
+  });
+
   it('deletes a group unless a client is limited to it', async () => {
     await app.services.clients.create({
       name: 'Photos',

@@ -2,12 +2,15 @@ import type { GraphQLResolveInfo } from 'graphql';
 import type { Context } from '../core/context.ts';
 import { notFound } from '../core/errors.ts';
 import { AuditType, groupTarget, recordAdminChange } from '../store/audit.ts';
-import { deleteGroup, type Group, listGroups, renameGroup } from '../store/groups.ts';
+import { createGroup, deleteGroup, findGroup, type Group, listGroups, renameGroup } from '../store/groups.ts';
 import { isPosixName } from '../store/posix-ids.ts';
 import { isPrivilegedGroupName } from '../store/privileged-groups.ts';
 import { type GeneratedRow, GeneratedTable, rowsWhere } from './rows.ts';
 
-/** The groups part of the admin API: the groups users and clients name, renamed or removed everywhere at once. */
+/**
+ * The groups part of the admin API: the groups an admin created and those users and clients name, created, renamed
+ * or removed everywhere at once.
+ */
 export const GROUP_TYPE_DEFS = /* GraphQL */ `
   "A name users hold in their groups claim and clients may be limited to."
   type Group {
@@ -31,14 +34,16 @@ export const GROUP_TYPE_DEFS = /* GraphQL */ `
   }
 
   extend type Query {
-    "Every group a user or client names, by name."
+    "Every group: those an admin created, and those a user, client or protected site names, by name."
     groups: [Group!]!
   }
 
   extend type Mutation {
+    "Creates an empty group, which stays until it is deleted, and gives it a gid. Refused for a name a group or a user has already, ignoring case. With ldapExposed, the LDAP directory shows it at once."
+    createGroup(name: String!, ldapExposed: Boolean = false): Group!
     "Renames a group in every user and client."
     renameGroup(name: String!, newName: String!): Group!
-    "Takes a group off every user. Refused while a client is limited to it. Returns how many users had it."
+    "Takes a group off every user and deletes it. Refused while a client or protected site is limited to it. Returns how many users had it."
     deleteGroup(name: String!): Int!
     "Shows a group in the LDAP directory, with its members, or hides it."
     setGroupLdapExposed(name: String!, exposed: Boolean!): Group!
@@ -127,6 +132,28 @@ export const groupResolvers = {
   },
   Mutation: {
     /**
+     * Resolves `Mutation.createGroup`.
+     *
+     * @param _parent - Unused.
+     * @param args - The group's name, and whether to show it in the LDAP directory.
+     * @param ctx - Request context.
+     * @returns The group.
+     */
+    createGroup: async (
+      _parent: unknown,
+      args: { name: string; ldapExposed?: boolean | null },
+      ctx: Context,
+    ): Promise<Group> => {
+      ctx.nameRules.assertNewGroups([args.name.trim()]);
+      const group = await createGroup(ctx, args.name);
+      const isExposed = args.ldapExposed ?? false;
+      if (isExposed) {
+        await ctx.settings.setGroupLdapExposed(group.name, true);
+      }
+      recordAdminChange(ctx, AuditType.GroupCreated, groupTarget(group.name), { ldapExposed: String(isExposed) });
+      return group;
+    },
+    /**
      * Resolves `Mutation.renameGroup`.
      *
      * @param _parent - Unused.
@@ -160,16 +187,16 @@ export const groupResolvers = {
      * @param args - The group, and whether to show it.
      * @param ctx - Request context.
      * @returns The group.
-     * @throws NOT_FOUND when no user or client names the group.
+     * @throws NOT_FOUND when there is no such group.
      */
     setGroupLdapExposed: async (
       _parent: unknown,
       args: { name: string; exposed: boolean },
       ctx: Context,
     ): Promise<Group> => {
-      const group = listGroups(ctx).find((candidate) => candidate.name === args.name);
+      const group = findGroup(ctx, args.name);
       if (group === undefined) {
-        throw notFound(`No user or client has the group "${args.name}".`);
+        throw notFound(`There is no group "${args.name}".`);
       }
       await ctx.settings.setGroupLdapExposed(group.name, args.exposed);
       recordAdminChange(ctx, AuditType.GroupLdapExposureSet, groupTarget(group.name), {

@@ -37,6 +37,7 @@ const LABELS: Record<AuditType, string> = {
   USER_SIGNED_OUT: 'Signed out everywhere by an admin',
   PASSWORD_LINK_CREATED: 'Password link made',
   PASSWORD_LINK_USED: 'Password set with a link',
+  GROUP_CREATED: 'Group created',
   GROUP_RENAMED: 'Group renamed',
   GROUP_DELETED: 'Group deleted',
   KEYS_ROTATED: 'Signing keys rotated',

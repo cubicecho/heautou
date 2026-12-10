@@ -40,6 +40,7 @@ import {
 /** What the directory reads and records. */
 export type LdapServices = Pick<
   Services,
+  | 'storedGroups'
   | 'users'
   | 'clients'
   | 'protectedSites'
