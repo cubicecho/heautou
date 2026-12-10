@@ -1,6 +1,6 @@
 import type { RequestHandler, Response } from 'express';
 import { RATE_LIMIT_DEFAULTS } from '../core/defaults.ts';
-import { HttpStatus, MS_PER_SECOND } from '../core/wire.ts';
+import { formatDuration, HttpStatus, MS_PER_SECOND } from '../core/wire.ts';
 
 /** One key's count in its current window. */
 interface Window {
@@ -96,15 +96,19 @@ export function createRateLimiter(settings: RateLimiterSettings): RateLimiter {
   };
 }
 
+/** What a refusal says when a caller names nothing else. */
+export const TOO_MANY_ATTEMPTS = 'Too many attempts.';
+
 /**
- * Refuses a request with 429 and says when to try again.
+ * Refuses a request with 429 and says when to try again, in words such as "Try again in 15 minutes."
  *
  * @param res - The response.
- * @param seconds - The wait.
+ * @param seconds - The wait, in seconds, which `Retry-After` carries as it is.
+ * @param [refusal] - The sentence before the wait, such as "Too many SSH key changes."
  */
-export function sendTooMany(res: Response, seconds: number): void {
+export function sendTooMany(res: Response, seconds: number, refusal: string = TOO_MANY_ATTEMPTS): void {
   res.set('Retry-After', String(seconds));
-  res.status(HttpStatus.TooManyRequests).json({ error: `Too many attempts. Try again in ${seconds} seconds.` });
+  res.status(HttpStatus.TooManyRequests).json({ error: `${refusal} Try again in ${formatDuration(seconds)}.` });
 }
 
 /**

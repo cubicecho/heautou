@@ -24,6 +24,9 @@ const REFUSALS: Readonly<Record<KeyConfirmation, string>> = Object.freeze({
   none: '',
 });
 
+/** What a user is told past the limit on adding and removing keys. */
+const TOO_MANY_CHANGES = 'Too many SSH key changes.';
+
 /** The account page's SSH key routes. Every one acts on the signed-in user. */
 export const SSH_KEY_PATH = {
   /** Their keys (GET), or adds one (POST). */
@@ -213,7 +216,7 @@ export function createSshKeyRouter(deps: SshKeyRouteDeps): Router {
     const ipKey = req.ip ?? '';
     const isBlocked = changesByUser.isBlocked(userKey) || changesByIp.isBlocked(ipKey);
     if (isBlocked) {
-      sendTooMany(res, Math.max(changesByUser.retryAfter(userKey), changesByIp.retryAfter(ipKey)));
+      sendTooMany(res, Math.max(changesByUser.retryAfter(userKey), changesByIp.retryAfter(ipKey)), TOO_MANY_CHANGES);
       return;
     }
     changesByUser.add(userKey);

@@ -107,6 +107,7 @@ describe('SSH keys on the account page', () => {
     const limited = await postJson(browser, KEYS_PATH, { password: PASSWORD, key: freshEd25519Line() });
     expect(limited.status).toBe(HttpStatus.TooManyRequests);
     expect(Number(limited.headers.get('retry-after'))).toBeGreaterThan(0);
+    expect((await limited.json()).error).toMatch(/^Too many SSH key changes\. Try again in (about )?an hour\.$/);
     expect(app.services.sshKeys.listFor(adaId)).toHaveLength(0);
   });
 
