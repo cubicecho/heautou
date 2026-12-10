@@ -118,6 +118,8 @@ export interface ServiceSettings {
   adminPasswordReset?: AdminPasswordReset | null;
   /** `LDAP_PORT`, which the LDAP directory listens on. Unset or null, the directory is off. */
   ldapPort?: number | null;
+  /** `LDAP_TRUSTED_PROXIES`. Unset or null, every address may connect and no PROXY header is believed. */
+  ldapTrustedProxies?: readonly string[] | null;
 }
 
 /** Everything the HTTP app is built from. */
@@ -182,6 +184,8 @@ export interface Services {
   throttle: LoginThrottle;
   /** The port the LDAP directory listens on, or null when it is off. */
   ldapPort: number | null;
+  /** The addresses and ranges the LDAP directory takes connections and PROXY headers from, or null for any. */
+  ldapTrustedProxies: readonly string[] | null;
   /** Users' uids and groups' gids, for the POSIX accounts and groups in the LDAP directory. */
   posixIds: PosixIdStore;
   /** Users' SSH public keys, which the LDAP directory serves to hosts. */
@@ -412,6 +416,7 @@ export async function openServices(settings: ServiceSettings): Promise<Services>
     adminPasswordReset,
     throttle: createLoginThrottle(now),
     ldapPort: settings.ldapPort ?? null,
+    ldapTrustedProxies: settings.ldapTrustedProxies ?? null,
     posixIds,
     sshKeys,
   };

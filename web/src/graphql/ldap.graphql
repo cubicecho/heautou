@@ -5,6 +5,7 @@ fragment LdapFields on Ldap {
   derivedBaseDn
   homeDirectory
   loginShell
+  trustedProxies
 }
 
 query Ldap {

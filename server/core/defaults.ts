@@ -571,6 +571,12 @@ export interface LdapSettings {
   bindLogSeconds: number;
   /** How deeply a search filter's and, or and not may nest. A deeper one closes the connection. */
   maxFilterDepth: number;
+  /** How long a trusted proxy has to send its whole PROXY protocol header, in milliseconds. */
+  proxyHeaderTimeoutMs: number;
+  /** Largest PROXY protocol header taken, in bytes. A bigger one closes the connection. */
+  maxProxyHeaderBytes: number;
+  /** How long refused connections from one address are logged once, in seconds. */
+  refusalLogSeconds: number;
 }
 
 export const LDAP_DEFAULTS: Readonly<LdapSettings> = /* @__PURE__ */ Object.freeze({
@@ -580,6 +586,9 @@ export const LDAP_DEFAULTS: Readonly<LdapSettings> = /* @__PURE__ */ Object.free
   maxConnections: 256,
   bindLogSeconds: 300,
   maxFilterDepth: 32,
+  proxyHeaderTimeoutMs: 5000,
+  maxProxyHeaderBytes: 512,
+  refusalLogSeconds: 300,
 });
 
 /**

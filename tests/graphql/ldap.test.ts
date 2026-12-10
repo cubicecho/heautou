@@ -28,6 +28,18 @@ describe('the LDAP part of the admin API', () => {
     });
   });
 
+  it('gives no trusted proxies while LDAP_TRUSTED_PROXIES is unset, and the list once it is', async () => {
+    const unset = await adminGql(admin, '{ ldap { trustedProxies } }');
+    expect(unset.data.ldap).toEqual({ trustedProxies: null });
+    const proxied = await startTestApp({ ldapPort: LDAP_PORT, ldapTrustedProxies: ['10.0.0.2', 'fd00::/8'] });
+    try {
+      const set = await adminGql(await signInAsAdmin(proxied), '{ ldap { trustedProxies } }');
+      expect(set.data.ldap).toEqual({ trustedProxies: ['10.0.0.2', 'fd00::/8'] });
+    } finally {
+      await proxied.close();
+    }
+  });
+
   it('sets the base DN, follows the issuer again with null, and audits both', async () => {
     const set = /* GraphQL */ `mutation ($baseDn: String) { setLdapBaseDn(baseDn: $baseDn) { ${LDAP_FIELDS} } }`;
     const chosen = await adminGql(admin, set, { baseDn: 'dc=home,dc=lan' });

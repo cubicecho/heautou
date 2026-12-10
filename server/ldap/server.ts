@@ -1,6 +1,8 @@
 // The LDAP listener: a read-only LDAPv3 directory of the users and groups, with password binds.
 import { createServer, type Server, type Socket } from 'node:net';
 import { checkPassword, PasswordCheck } from '../account/credentials.ts';
+import { createAddressCheck } from '../core/address-list.ts';
+import { LDAP_TRUSTED_PROXIES_VARIABLE } from '../core/config.ts';
 import { LDAP_DEFAULTS, type LdapSettings } from '../core/defaults.ts';
 import { errorMessage } from '../core/errors.ts';
 import { createExpiringMap } from '../core/expiring-map.ts';
@@ -25,11 +27,20 @@ import {
   ResultCode,
   type SearchRequest,
 } from './protocol.ts';
+import { type ProxyHeaderRead, ProxyHeaderState, readProxyHeader } from './proxy-protocol.ts';
 
 /** What the directory reads and records. */
 export type LdapServices = Pick<
   Services,
-  'users' | 'clients' | 'protectedSites' | 'settings' | 'throttle' | 'audit' | 'posixIds' | 'sshKeys'
+  | 'users'
+  | 'clients'
+  | 'protectedSites'
+  | 'settings'
+  | 'throttle'
+  | 'audit'
+  | 'posixIds'
+  | 'sshKeys'
+  | 'ldapTrustedProxies'
 >;
 
 /** The only LDAP version this directory speaks. */
@@ -56,7 +67,7 @@ const openSockets = new WeakMap<Server, Set<Socket>>();
  * @returns The username, or null when the name is neither.
  */
 function usernameOf(name: string, baseDn: string): string | null {
-  const isBareUsername = name.includes('=') === false;
+  const isBareUsername = !name.includes('=');
   if (isBareUsername) {
     return name;
   }
@@ -83,6 +94,10 @@ function usernameOf(name: string, baseDn: string): string | null {
  * @remarks
  * Anyone may search the whole tree anonymously. A bind checks a user's password through the sign-in throttle and
  * answers `invalidCredentials` for every failure. Writes answer `unwillingToPerform`.
+ *
+ * With `LDAP_TRUSTED_PROXIES` set, a connection from any other address is closed before a byte is read, and a
+ * trusted proxy may start with a PROXY protocol header (version 1 or 2) whose source address the throttle and the
+ * audit log then use. Unset, every address may connect and a PROXY header closes the connection.
  */
 export function createLdapServer(
   services: LdapServices,
@@ -92,7 +107,26 @@ export function createLdapServer(
   const settings = { ...LDAP_DEFAULTS, ...overrides };
   const { users, settings: providerSettings, throttle, audit } = services;
   const bindsLogged = createExpiringMap<true>(settings.bindLogSeconds, now);
+  const refusalsLogged = createExpiringMap<true>(settings.refusalLogSeconds, now);
+  const trustedProxies = services.ldapTrustedProxies;
+  const isTrustedProxy =
+    trustedProxies === null ? null : createAddressCheck(trustedProxies, LDAP_TRUSTED_PROXIES_VARIABLE);
   const sockets = new Set<Socket>();
+
+  /**
+   * Logs a refused connection, once per address and reason every `refusalLogSeconds`.
+   *
+   * @param address - The peer's address.
+   * @param reason - Why it was refused.
+   */
+  const logRefusal = (address: string, reason: string): void => {
+    const key = `${address} ${reason}`;
+    const isLogged = refusalsLogged.get(key) !== null;
+    if (!isLogged) {
+      refusalsLogged.set(key, true);
+      console.warn(`${LOG_TAG} Closed a connection from ${address}: ${reason}`);
+    }
+  };
 
   /**
    * Records a bind against the user it named.
@@ -149,7 +183,7 @@ export function createLdapServer(
       return null;
     }
     const isLogged = bindsLogged.get(user.id) !== null;
-    if (isLogged === false) {
+    if (!isLogged) {
       bindsLogged.set(user.id, true);
       recordBind(AuditType.SignInSucceeded, ip, username, user);
     }
@@ -171,13 +205,65 @@ export function createLdapServer(
   };
 
   const server = createServer((socket) => {
+    const peer = socket.remoteAddress ?? '';
+    const isTrusted = isTrustedProxy?.(peer) ?? false;
+    const isAllowed = isTrustedProxy === null || isTrusted;
+    if (!isAllowed) {
+      logRefusal(peer, `it is not in ${LDAP_TRUSTED_PROXIES_VARIABLE}.`);
+      socket.destroy();
+      return;
+    }
     sockets.add(socket);
-    socket.on('close', () => sockets.delete(socket));
     socket.on('error', () => socket.destroy());
     socket.setTimeout(settings.idleSeconds * MS_PER_SECOND, () => socket.destroy());
-    const ip = socket.remoteAddress ?? '';
+    // The client's address: the peer's, or the one a trusted proxy's PROXY header names.
+    let ip = peer;
+    let isAwaitingProxyHeader = true;
+    const headerTimer = isTrusted
+      ? setTimeout(() => {
+          logRefusal(peer, 'its PROXY header took too long.');
+          socket.destroy();
+        }, settings.proxyHeaderTimeoutMs)
+      : null;
+    socket.on('close', () => {
+      sockets.delete(socket);
+      clearTimeout(headerTimer ?? undefined);
+    });
     let boundAs = ANONYMOUS;
     let buffered = Buffer.alloc(0);
+
+    /**
+     * Reads the PROXY header a connection may start with. A trusted proxy's names the client; anyone else's, and a
+     * malformed or oversized one, closes the connection.
+     *
+     * @returns True once the LDAP messages start; false while more bytes are needed, or when the connection was closed.
+     */
+    const takeProxyHeader = (): boolean => {
+      let read: ProxyHeaderRead;
+      try {
+        read = readProxyHeader(buffered, settings.maxProxyHeaderBytes);
+      } catch (error) {
+        logRefusal(peer, errorMessage(error));
+        socket.destroy();
+        return false;
+      }
+      if (read.state === ProxyHeaderState.Incomplete) {
+        return false;
+      }
+      isAwaitingProxyHeader = false;
+      clearTimeout(headerTimer ?? undefined);
+      if (read.state === ProxyHeaderState.Absent) {
+        return true;
+      }
+      if (!isTrusted) {
+        logRefusal(peer, `it sent a PROXY header, and is not in ${LDAP_TRUSTED_PROXIES_VARIABLE}.`);
+        socket.destroy();
+        return false;
+      }
+      ip = read.source ?? peer;
+      buffered = buffered.subarray(read.length);
+      return true;
+    };
     // Requests are answered one at a time, in the order they came, since a bind changes who later ones run as.
     let queue = Promise.resolve();
 
@@ -262,6 +348,12 @@ export function createLdapServer(
 
     socket.on('data', (chunk: Buffer) => {
       buffered = Buffer.concat([buffered, chunk]);
+      if (isAwaitingProxyHeader) {
+        const isHeaderTaken = takeProxyHeader();
+        if (!isHeaderTaken) {
+          return;
+        }
+      }
       try {
         for (;;) {
           const header = readHeader(buffered, 0);
@@ -284,7 +376,7 @@ export function createLdapServer(
       } catch (error) {
         // A malformed message is not answered: the connection is closed.
         const isMalformed = error instanceof BerError;
-        if (isMalformed === false) {
+        if (!isMalformed) {
           console.error(`${LOG_TAG} ${errorMessage(error)}`);
         }
         socket.destroy();

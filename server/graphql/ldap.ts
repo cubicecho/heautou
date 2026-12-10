@@ -18,6 +18,8 @@ export const LDAP_TYPE_DEFS = /* GraphQL */ `
     homeDirectory: String!
     "POSIX users' login shell."
     loginShell: String!
+    "The addresses and CIDR ranges allowed to connect, from LDAP_TRUSTED_PROXIES; they may send a PROXY protocol header naming the client. Null when unset: anyone may connect."
+    trustedProxies: [String!]
   }
 
   extend type Query {
@@ -41,6 +43,7 @@ interface LdapView {
   derivedBaseDn: string;
   homeDirectory: string;
   loginShell: string;
+  trustedProxies: readonly string[] | null;
 }
 
 /**
@@ -59,6 +62,7 @@ function ldapView(ctx: Context): LdapView {
     derivedBaseDn: setting.derived,
     homeDirectory: posix.homeDirectory,
     loginShell: posix.loginShell,
+    trustedProxies: ctx.ldapTrustedProxies,
   };
 }
 

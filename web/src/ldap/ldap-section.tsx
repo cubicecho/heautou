@@ -216,7 +216,25 @@ export function LdapSection() {
                       value={`ou=user-groups,${ldap.baseDn}`}
                       hint="Each POSIX user's private group: its name is their username and its gid their uid."
                     />,
+                    <PropertyRow
+                      key="trusted"
+                      label="Trusted proxies"
+                      value={ldap.trustedProxies?.join(', ') ?? 'Any address'}
+                      hint={
+                        ldap.trustedProxies
+                          ? 'From LDAP_TRUSTED_PROXIES. Only these may connect, and each may send a PROXY header naming the client.'
+                          : 'LDAP_TRUSTED_PROXIES is unset.'
+                      }
+                      code={Boolean(ldap.trustedProxies)}
+                    />,
                   ]}
+                />
+              )}
+              {typeof ldap.port === 'number' && !ldap.trustedProxies && (
+                <Alert
+                  variant="warning"
+                  title="Any address may connect"
+                  description="Set LDAP_TRUSTED_PROXIES to the address of the proxy that terminates TLS, such as HAProxy, so only it reaches the plain port and the activity log shows each client's own address."
                 />
               )}
               <BaseDnForm key={ldap.baseDn} ldap={ldap} />

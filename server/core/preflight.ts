@@ -3,13 +3,16 @@ import { accessSync, constants, mkdirSync } from 'node:fs';
 import { createProxyTrust } from '../forward-auth/trust.ts';
 import { mailServerFromEnv } from '../mail/env.ts';
 import { LOOPBACK_HOSTS } from '../store/redirect-uris.ts';
+import { createAddressCheck } from './address-list.ts';
 import {
   databaseUrl,
   dataDir,
   forwardAuthTrustedProxies,
   isProduction,
   issuerUrl,
+  LDAP_TRUSTED_PROXIES_VARIABLE,
   ldapPort,
+  ldapTrustedProxies,
   type S3Config,
   s3Config,
   secretKeys,
@@ -38,8 +41,9 @@ try {
   bucket = s3Config();
   // So does a trusted proxy list with an entry that is not an address or a range.
   createProxyTrust(forwardAuthTrustedProxies(), () => false);
-  // So does an LDAP_PORT that is not a port.
+  // So does an LDAP_PORT that is not a port, or an LDAP_TRUSTED_PROXIES entry that is no address or range.
   ldapPort();
+  createAddressCheck(ldapTrustedProxies() ?? [], LDAP_TRUSTED_PROXIES_VARIABLE);
   const directory = dataDir();
   // Owner only when made here; an existing directory, such as a mounted volume, keeps its mode.
   mkdirSync(directory, { recursive: true, mode: DIR_MODE });

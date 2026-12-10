@@ -13,6 +13,7 @@ import {
   isProduction,
   issuerUrl,
   ldapPort,
+  ldapTrustedProxies,
   port,
   s3Config,
   secretKeys,
@@ -110,6 +111,7 @@ async function openOrExit(database: OpenDatabase): Promise<Services> {
       trustedProxies: forwardAuthTrustedProxies(),
       adminPasswordReset: adminPasswordReset(),
       ldapPort: ldapPort(),
+      ldapTrustedProxies: ldapTrustedProxies(),
     });
   } catch (error) {
     if (error instanceof SecretKeyError) {
@@ -153,9 +155,14 @@ function startDirectory(directoryPort: number): NetServer {
     console.error(`[ldap] Could not listen on port ${directoryPort}: ${errorMessage(error)}`);
     process.exit(1);
   });
+  const trusted = services.ldapTrustedProxies;
+  const reach =
+    trusted === null
+      ? 'Anyone on the network may search it; set LDAP_TRUSTED_PROXIES to take connections only from your TLS proxy.'
+      : `Only ${trusted.join(', ')} (LDAP_TRUSTED_PROXIES) may connect, with a PROXY header or without.`;
   return directory.listen(directoryPort, LISTEN_HOST, () => {
     console.log(
-      `[ldap] Read-only directory on ldap://localhost:${directoryPort}, base ${services.settings.ldapBaseDn().baseDn}. Anyone on the network may search it.`,
+      `[ldap] Read-only directory on ldap://localhost:${directoryPort}, base ${services.settings.ldapBaseDn().baseDn}. ${reach}`,
     );
   });
 }
