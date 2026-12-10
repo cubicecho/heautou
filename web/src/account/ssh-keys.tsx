@@ -1,17 +1,14 @@
+import { SshKeyItem } from '@/account/ssh-key-item';
 import { PasswordField, TextareaField, useAppForm } from '@/components/app-form';
-import { ConfirmButton } from '@/components/confirm-button';
 import { EmptyState } from '@/components/empty-state';
 import { List } from '@/components/list';
-import { ListItem } from '@/components/list-item';
 import { LoadError } from '@/components/load-state';
 import { Section } from '@/components/section';
 import { Alert } from '@/components/ui/alert';
 import { FormElement } from '@/components/ui/form-element';
-import { Trash2 } from '@/components/ui/icons';
 import { Spinner } from '@/components/ui/spinner';
 import { messageOf } from '@/core/errors';
 import { KEY_CONFIRMATION, type KeyConfirmation, useAddSshKey, useRemoveSshKey, useSshKeys } from '@/core/ssh-keys';
-import { formatDateTime, joinStats } from '@/lib/format';
 
 /** Rows in the box a key is pasted into: a long RSA key wraps over several. */
 const KEY_ROWS = 3;
@@ -108,24 +105,12 @@ export function SshKeysSection() {
               <List
                 label="SSH keys"
                 contentSlot={list.map((key) => (
-                  <ListItem
+                  <SshKeyItem
                     key={key.id}
-                    title={key.comment === '' ? key.type : key.comment}
-                    description={joinStats(key.type, key.fingerprint, `added ${formatDateTime(key.createdAt)}`)}
-                    actionSlot={
-                      <ConfirmButton
-                        aria-label={`Remove ${key.comment === '' ? key.fingerprint : key.comment}`}
-                        hint="Remove"
-                        variant="destructive-outline"
-                        size="icon-sm"
-                        iconSlot={<Trash2 />}
-                        disabled={remove.isPending}
-                        title="Remove this key?"
-                        description={`Hosts stop letting ${key.fingerprint} log in as you.`}
-                        confirmLabel="Remove"
-                        onConfirm={() => remove.mutate(key.id)}
-                      />
-                    }
+                    sshKey={key}
+                    owner="you"
+                    isRemoving={remove.isPending}
+                    onRemove={() => remove.mutate(key.id)}
                   />
                 ))}
               />

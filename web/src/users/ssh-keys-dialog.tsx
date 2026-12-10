@@ -1,16 +1,24 @@
-import type { UserFieldsFragment } from '@/__generated__/graphql';
-import { ConfirmButton } from '@/components/confirm-button';
+import { SshKeyType, type UserFieldsFragment } from '@/__generated__/graphql';
+import { SshKeyItem } from '@/account/ssh-key-item';
 import { DialogLayout } from '@/components/dialog-layout';
 import { EmptyState } from '@/components/empty-state';
 import { List } from '@/components/list';
-import { ListItem } from '@/components/list-item';
 import { LoadState } from '@/components/load-state';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Trash2 } from '@/components/ui/icons';
 import { messageOf } from '@/core/errors';
 import { useRemoveUserSshKey, useUserSshKeys } from '@/core/users';
-import { formatDateTime, joinStats } from '@/lib/format';
+
+/** Each key type as `ssh-keygen` writes it, which the account page shows too, for the schema's enum name. */
+const KEY_TYPE_NAMES: Readonly<Record<SshKeyType, string>> = Object.freeze({
+  [SshKeyType.SshEd25519]: 'ssh-ed25519',
+  [SshKeyType.EcdsaSha2Nistp256]: 'ecdsa-sha2-nistp256',
+  [SshKeyType.EcdsaSha2Nistp384]: 'ecdsa-sha2-nistp384',
+  [SshKeyType.EcdsaSha2Nistp521]: 'ecdsa-sha2-nistp521',
+  [SshKeyType.SkSshEd25519OpensshCom]: 'sk-ssh-ed25519@openssh.com',
+  [SshKeyType.SkEcdsaSha2Nistp256OpensshCom]: 'sk-ecdsa-sha2-nistp256@openssh.com',
+  [SshKeyType.SshRsa]: 'ssh-rsa',
+});
 
 interface SshKeysDialogProps {
   user: UserFieldsFragment;
@@ -46,24 +54,12 @@ export function SshKeysDialog({ user, open, onOpenChange }: SshKeysDialogProps) 
           <List
             label="SSH keys"
             contentSlot={keys.map((key) => (
-              <ListItem
+              <SshKeyItem
                 key={key.id}
-                title={key.comment === '' ? key.fingerprint : key.comment}
-                description={joinStats(key.fingerprint, `added ${formatDateTime(key.createdAt)}`)}
-                actionSlot={
-                  <ConfirmButton
-                    aria-label={`Remove ${key.comment === '' ? key.fingerprint : key.comment}`}
-                    hint="Remove"
-                    variant="destructive-outline"
-                    size="icon-sm"
-                    iconSlot={<Trash2 />}
-                    disabled={remove.isPending}
-                    title="Remove this key?"
-                    description={`Hosts stop letting ${key.fingerprint} log in as ${user.username}.`}
-                    confirmLabel="Remove"
-                    onConfirm={() => remove.mutate({ id: user.id, keyId: key.id })}
-                  />
-                }
+                sshKey={{ ...key, type: KEY_TYPE_NAMES[key.type] }}
+                owner={user.username}
+                isRemoving={remove.isPending}
+                onRemove={() => remove.mutate({ id: user.id, keyId: key.id })}
               />
             ))}
           />
