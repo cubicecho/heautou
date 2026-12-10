@@ -101,7 +101,7 @@ export function BackupSection() {
           />
           <SettingRow
             title="Download backup"
-            description="Saves the archive as a .json.gz file, the same one node server/backup.ts export writes on the server."
+            description="Saves the archive as a .json.gz file, the same one npm run backup -- export writes on the server."
             actionSlot={
               <Button
                 variant="outline"
