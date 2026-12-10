@@ -1,5 +1,10 @@
 import { createHash } from 'node:crypto';
+import { Client } from 'ldapts';
+import { RATE_LIMIT_DEFAULTS } from '../../server/core/defaults.ts';
+import { newTotpSecret, totpCode, totpStepAt } from '../../server/core/totp.ts';
 import { HttpStatus } from '../../server/core/wire.ts';
+import { closeLdapServer } from '../../server/ldap/server.ts';
+import { AuditType } from '../../server/store/audit.ts';
 import { ClientAuthMethod } from '../../server/store/clients.ts';
 import {
   adminGql,
@@ -7,13 +12,21 @@ import {
   createBrowser,
   PASSWORD,
   postJson,
+  sessionFor,
   signInAsAdmin,
   signInToWebApp,
 } from '../browser.ts';
 import { createTestUser, startTestApp, type TestApp } from '../helpers.ts';
+import { startLdap } from '../ldap/start-ldap.ts';
+import { createFakeTransport, type FakeTransport, TEST_SERVER, waitFor } from '../mail/fake-transport.ts';
 
 /** How many hex characters of a password's SHA-1 go to Have I Been Pwned. */
 const HASH_PREFIX_LENGTH = 5;
+/** How many steps before now the authenticator app was confirmed at, so the current code is still unused. */
+const TOTP_STEPS_BACK = 2;
+const SET_PASSWORD_PATH = '/api/account/password/set';
+/** A first password the rules take. */
+const FIRST_PASSWORD = 'a brand new one';
 /** A one-pixel PNG. */
 const PIXEL_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
 
@@ -108,6 +121,130 @@ describe('the account page', () => {
     });
     expect(res.status).not.toBe(HttpStatus.Ok);
     expect(app.services.sessions.sessionsOf(adaId)).not.toEqual([]);
+  });
+});
+
+describe('setting a first password on the account page', () => {
+  let app: TestApp;
+  let fake: FakeTransport;
+  let ghId: string;
+  let browser: Browser;
+
+  beforeEach(async () => {
+    fake = createFakeTransport();
+    app = await startTestApp({ mailTransport: fake.factory });
+    await signInAsAdmin(app);
+    // As a user an upstream provider made: no password.
+    ghId = (await createTestUser(app, { username: 'gh', email: 'gh@example.home', password: undefined })).id;
+    browser = await sessionFor(app, ghId);
+  });
+
+  afterEach(() => app.close());
+
+  it('lets a user with no second factor set one with their session, audited, and keeps their sessions', async () => {
+    expect(await (await browser.send('/api/account')).json()).toMatchObject({
+      hasPassword: false,
+      confirmWith: 'none',
+    });
+    const set = await postAndRead(browser, SET_PASSWORD_PATH, { newPassword: FIRST_PASSWORD });
+    expect(set).toEqual({ status: HttpStatus.Ok, body: { ok: true } });
+    expect(await (await browser.send('/api/account')).json()).toMatchObject({
+      hasPassword: true,
+      confirmWith: 'password',
+    });
+    const { entries } = await app.services.audit.list({ types: [AuditType.AccountPasswordChanged] });
+    expect(entries.map(({ actor, detail }) => ({ username: actor?.username, detail }))).toEqual([
+      { username: 'gh', detail: { password: 'first', method: 'session' } },
+    ]);
+    expect(JSON.stringify(entries)).not.toContain(FIRST_PASSWORD);
+    await signInToWebApp(app, 'gh', FIRST_PASSWORD);
+  });
+
+  it('signs them in over LDAP with it', async () => {
+    await postAndRead(browser, SET_PASSWORD_PATH, { newPassword: FIRST_PASSWORD });
+    const ldap = await startLdap(app);
+    const client = new Client({ url: ldap.url });
+    try {
+      await client.bind('gh', FIRST_PASSWORD);
+    } finally {
+      await client.unbind();
+      await closeLdapServer(ldap.server);
+    }
+  });
+
+  it('needs the authenticator code of a user who has one, and counts a wrong one as a failed sign-in', async () => {
+    const secret = newTotpSecret();
+    const step = totpStepAt(Date.now());
+    await app.services.factors.setTotp(ghId, secret, step - TOTP_STEPS_BACK);
+    expect((await (await browser.send('/api/account')).json()).confirmWith).toBe('totp');
+    const missing = await postAndRead(browser, SET_PASSWORD_PATH, { newPassword: FIRST_PASSWORD });
+    expect(missing.status).toBe(HttpStatus.Forbidden);
+    const wrong = await postAndRead(browser, SET_PASSWORD_PATH, { newPassword: FIRST_PASSWORD, code: '000000' });
+    expect(wrong).toMatchObject({ status: HttpStatus.Forbidden, body: { error: expect.stringMatching(/code/) } });
+    expect(app.services.users.find(ghId)?.hasPassword).toBe(false);
+    const { entries } = await app.services.audit.list({ types: [AuditType.AccountPasswordFailed] });
+    expect(entries.map((entry) => entry.detail)).toEqual([
+      { method: 'totp', for: 'password' },
+      { method: 'totp', for: 'password' },
+    ]);
+
+    const set = await postAndRead(browser, SET_PASSWORD_PATH, {
+      newPassword: FIRST_PASSWORD,
+      code: totpCode(secret, step),
+    });
+    expect(set.status).toBe(HttpStatus.Ok);
+    const recorded = await app.services.audit.list({ types: [AuditType.AccountPasswordChanged] });
+    expect(recorded.entries.map((entry) => entry.detail)).toEqual([{ password: 'first', method: 'totp' }]);
+  });
+
+  it('throttles wrong codes as sign-ins are', async () => {
+    const secret = newTotpSecret();
+    const step = totpStepAt(Date.now());
+    await app.services.factors.setTotp(ghId, secret, step - TOTP_STEPS_BACK);
+    for (let tries = 0; tries < RATE_LIMIT_DEFAULTS.failuresPerUsername; tries += 1) {
+      await postAndRead(browser, SET_PASSWORD_PATH, { newPassword: FIRST_PASSWORD, code: '000000' });
+    }
+    const throttled = await postJson(browser, SET_PASSWORD_PATH, {
+      newPassword: FIRST_PASSWORD,
+      code: totpCode(secret, step),
+    });
+    expect(throttled.status).toBe(HttpStatus.TooManyRequests);
+    expect(app.services.users.find(ghId)?.hasPassword).toBe(false);
+  });
+
+  it('refuses a user who already has a password', async () => {
+    await postAndRead(browser, SET_PASSWORD_PATH, { newPassword: FIRST_PASSWORD });
+    const again = await postAndRead(browser, SET_PASSWORD_PATH, { newPassword: 'another new one' });
+    expect(again).toMatchObject({ status: HttpStatus.Conflict, body: { error: expect.stringMatching(/already/) } });
+    expect(await app.services.users.authenticate('gh', FIRST_PASSWORD)).not.toBeNull();
+  });
+
+  it('refuses a weak password, saying why', async () => {
+    const weak = await postAndRead(browser, SET_PASSWORD_PATH, { newPassword: 'password1' });
+    expect(weak).toMatchObject({
+      status: HttpStatus.BadRequest,
+      body: { error: expect.stringMatching(/too easy to guess/) },
+    });
+    expect(app.services.users.find(ghId)?.hasPassword).toBe(false);
+  });
+
+  it('emails the user that their password changed, when turned on', async () => {
+    await app.services.mail.setServer(TEST_SERVER);
+    await app.services.mail.setOptions({ notifyPasswordChanged: true });
+    await postAndRead(browser, SET_PASSWORD_PATH, { newPassword: FIRST_PASSWORD });
+    await waitFor(() => fake.sent.length === 1);
+    expect(fake.sent[0]?.to).toBe('gh@example.home');
+    expect(fake.sent[0]?.text).not.toContain(FIRST_PASSWORD);
+  });
+
+  it('turns away a cross-site POST', async () => {
+    const res = await browser.send(SET_PASSWORD_PATH, {
+      method: 'POST',
+      headers: { 'content-type': 'text/plain' },
+      body: JSON.stringify({ newPassword: FIRST_PASSWORD }),
+    });
+    expect(res.status).not.toBe(HttpStatus.Ok);
+    expect(app.services.users.find(ghId)?.hasPassword).toBe(false);
   });
 });
 
