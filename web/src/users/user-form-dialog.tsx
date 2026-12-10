@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { FormElement } from '@/components/ui/form-element';
 import { claimsOf, claimsProblem, claimsText } from '@/core/claims';
 import { useGroupOptions } from '@/core/groups';
-import { SaveFailure } from '@/core/save-failure';
+import { SaveFailure, submitForm } from '@/core/save-failure';
 import { useCreateUser, useUpdateUser } from '@/core/users';
 import { PasswordStrengthMeter } from '@/passwords/strength-meter';
 import { PosixAccount } from '@/users/posix-account';
@@ -88,7 +88,7 @@ export function UserFormDialog({ user, open, onOpenChange, onInvited }: UserForm
       hasUnsavedChanges={() => !form.state.isDefaultValue}
       wrapperSlot={(parts, { className }) => (
         <form.AppForm>
-          <FormElement onSubmit={() => form.handleSubmit()} className={className}>
+          <FormElement onSubmit={() => submitForm(form)} className={className}>
             {parts}
           </FormElement>
         </form.AppForm>

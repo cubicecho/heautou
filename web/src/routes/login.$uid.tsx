@@ -13,6 +13,7 @@ import { BrandIcon, useBrandName } from '@/core/brand';
 import { messageOf } from '@/core/errors';
 import { redirectReplySchema } from '@/core/json-reply';
 import { useForgotPasswordAvailable } from '@/core/mail';
+import { submitForm } from '@/core/save-failure';
 import {
   interactionPath,
   loginReplySchema,
@@ -237,14 +238,14 @@ function LoginPage() {
           : secondFactor === null
             ? (parts, { className }) => (
                 <passwordForm.AppForm>
-                  <FormElement id={PASSWORD_FORM_ID} onSubmit={() => passwordForm.handleSubmit()} className={className}>
+                  <FormElement id={PASSWORD_FORM_ID} onSubmit={() => submitForm(passwordForm)} className={className}>
                     {parts}
                   </FormElement>
                 </passwordForm.AppForm>
               )
             : (parts, { className }) => (
                 <codeForm.AppForm>
-                  <FormElement id={CODE_FORM_ID} onSubmit={() => codeForm.handleSubmit()} className={className}>
+                  <FormElement id={CODE_FORM_ID} onSubmit={() => submitForm(codeForm)} className={className}>
                     {parts}
                   </FormElement>
                 </codeForm.AppForm>

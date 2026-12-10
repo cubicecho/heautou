@@ -30,6 +30,7 @@ import {
 } from '@/core/account';
 import { useBrandName } from '@/core/brand';
 import { messageOf } from '@/core/errors';
+import { submitForm } from '@/core/save-failure';
 import { signOut } from '@/core/session';
 import { useSshKeys } from '@/core/ssh-keys';
 import { formatAgo, formatDateTime, joinStats } from '@/lib/format';
@@ -59,7 +60,7 @@ function ChangePassword() {
     <Section
       title="Password"
       contentSlot={
-        <FormElement id={PASSWORD_FORM_ID} onSubmit={() => form.handleSubmit()} className="grid gap-4">
+        <FormElement id={PASSWORD_FORM_ID} onSubmit={() => submitForm(form)} className="grid gap-4">
           <PasswordField
             form={form}
             name="currentPassword"

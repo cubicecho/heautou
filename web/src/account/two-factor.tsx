@@ -29,6 +29,7 @@ import {
   useStartTotp,
 } from '@/core/factors';
 import { QUERY_KEYS } from '@/core/query-keys';
+import { submitForm } from '@/core/save-failure';
 import { formatAgo, formatDate, joinStats } from '@/lib/format';
 
 /** What a new passkey is called until the user names it. */
@@ -120,7 +121,7 @@ function TotpSetupDialog({ onOpenChange, onCodes }: TotpSetupDialogProps) {
       description="Scan the code with an app such as Aegis, 2FAS, Google Authenticator or a password manager, then type the code it shows."
       wrapperSlot={(parts, { className }) => (
         <form.AppForm>
-          <FormElement onSubmit={() => form.handleSubmit()} className={className}>
+          <FormElement onSubmit={() => submitForm(form)} className={className}>
             {parts}
           </FormElement>
         </form.AppForm>
@@ -207,7 +208,7 @@ function AddPasskeyDialog({ onOpenChange, onCodes }: AddPasskeyDialogProps) {
       description="Your browser or password manager makes the passkey and asks for your fingerprint, face or PIN to use it."
       wrapperSlot={(parts, { className }) => (
         <form.AppForm>
-          <FormElement onSubmit={() => form.handleSubmit()} className={className}>
+          <FormElement onSubmit={() => submitForm(form)} className={className}>
             {parts}
           </FormElement>
         </form.AppForm>
@@ -276,7 +277,7 @@ function PasswordConfirmDialog(props: PasswordConfirmDialogProps) {
       description={description}
       wrapperSlot={(parts, { className }) => (
         <form.AppForm>
-          <FormElement onSubmit={() => form.handleSubmit()} className={className}>
+          <FormElement onSubmit={() => submitForm(form)} className={className}>
             {parts}
           </FormElement>
         </form.AppForm>

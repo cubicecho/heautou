@@ -8,6 +8,7 @@ import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { FormElement } from '@/components/ui/form-element';
 import { messageOf } from '@/core/errors';
+import { submitForm } from '@/core/save-failure';
 import { useSetUserPassword } from '@/core/users';
 import { PasswordStrengthMeter } from '@/passwords/strength-meter';
 import { passwordProblem } from '@/users/user-form-dialog';
@@ -43,7 +44,7 @@ export function PasswordDialog({ user, open, onOpenChange }: PasswordDialogProps
       hasUnsavedChanges={() => !form.state.isDefaultValue}
       wrapperSlot={(parts, { className }) => (
         <form.AppForm>
-          <FormElement onSubmit={() => form.handleSubmit()} className={className}>
+          <FormElement onSubmit={() => submitForm(form)} className={className}>
             {parts}
           </FormElement>
         </form.AppForm>

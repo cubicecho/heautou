@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { FormElement } from '@/components/ui/form-element';
 import { useGroupOptions } from '@/core/groups';
 import { useCreateProtectedSite, useUpdateProtectedSite } from '@/core/protected-sites';
-import { SaveFailure } from '@/core/save-failure';
+import { SaveFailure, submitForm } from '@/core/save-failure';
 
 interface SiteFormDialogProps {
   /** The site to edit, or null to add one. */
@@ -58,7 +58,7 @@ export function SiteFormDialog({ site, open, onOpenChange, onSaved }: SiteFormDi
       hasUnsavedChanges={() => !form.state.isDefaultValue}
       wrapperSlot={(parts, { className }) => (
         <form.AppForm>
-          <FormElement onSubmit={() => form.handleSubmit()} className={className}>
+          <FormElement onSubmit={() => submitForm(form)} className={className}>
             {parts}
           </FormElement>
         </form.AppForm>

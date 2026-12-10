@@ -8,6 +8,7 @@ import { Alert } from '@/components/ui/alert';
 import { FormElement } from '@/components/ui/form-element';
 import { Spinner } from '@/components/ui/spinner';
 import { messageOf } from '@/core/errors';
+import { submitForm } from '@/core/save-failure';
 import { KEY_CONFIRMATION, type KeyConfirmation, useAddSshKey, useRemoveSshKey, useSshKeys } from '@/core/ssh-keys';
 
 /** Rows in the box a key is pasted into: a long RSA key wraps over several. */
@@ -43,7 +44,7 @@ function AddSshKeyForm({ confirmWith }: { confirmWith: KeyConfirmation }) {
   }
 
   return (
-    <FormElement onSubmit={() => form.handleSubmit()} className="grid gap-2">
+    <FormElement onSubmit={() => submitForm(form)} className="grid gap-2">
       <TextareaField
         form={form}
         name="key"

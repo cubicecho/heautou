@@ -13,6 +13,7 @@ import { Trash2 } from '@/components/ui/icons';
 import { ImageUp } from '@/core/app-icons';
 import { useBranding, useSetBrandingLogo, useSetBrandingName } from '@/core/branding';
 import { messageOf } from '@/core/errors';
+import { submitForm } from '@/core/save-failure';
 import { formatBytes } from '@/lib/format';
 
 /** The image types the server takes for a logo. */
@@ -76,7 +77,7 @@ export function BrandingSection() {
       contentSlot={
         <div className="grid gap-4">
           {branding.isError && <LoadError error={branding.error} onRetry={branding.refetch} what="the branding" />}
-          <FormElement onSubmit={() => form.handleSubmit()} className="flex-row flex-wrap items-end gap-2">
+          <FormElement onSubmit={() => submitForm(form)} className="flex-row flex-wrap items-end gap-2">
             <InputField
               form={form}
               name="name"

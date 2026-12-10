@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { FormElement } from '@/components/ui/form-element';
 import { useApiLifetimeBounds, useCreateApi, useUpdateApi } from '@/core/apis';
 import { useClients } from '@/core/clients';
-import { SaveFailure } from '@/core/save-failure';
+import { SaveFailure, submitForm } from '@/core/save-failure';
 import { durationText, secondsIn } from '@/token-lifetimes/durations';
 
 /** What each token format is called, and what it means for the API. */
@@ -126,7 +126,7 @@ export function ApiFormDialog({ api, open, onOpenChange, onSaved }: ApiFormDialo
       hasUnsavedChanges={() => !form.state.isDefaultValue}
       wrapperSlot={(parts, { className }) => (
         <form.AppForm>
-          <FormElement onSubmit={() => form.handleSubmit()} className={className}>
+          <FormElement onSubmit={() => submitForm(form)} className={className}>
             {parts}
           </FormElement>
         </form.AppForm>

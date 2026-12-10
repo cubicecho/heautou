@@ -13,7 +13,7 @@ import { FormElement } from '@/components/ui/form-element';
 import { useCreateClient, useTokenLifetimeDefaults, useUpdateClient } from '@/core/clients';
 import { useGroupOptions } from '@/core/groups';
 import { linesOf } from '@/core/lists';
-import { SaveFailure } from '@/core/save-failure';
+import { SaveFailure, submitForm } from '@/core/save-failure';
 import { durationText, secondsIn } from '@/token-lifetimes/durations';
 
 const URI_ROWS = 3;
@@ -347,7 +347,7 @@ export function ClientFormDialog({ client, open, onOpenChange, onSaved }: Client
       hasUnsavedChanges={() => !form.state.isDefaultValue}
       wrapperSlot={(parts, { className }) => (
         <form.AppForm>
-          <FormElement onSubmit={() => form.handleSubmit()} className={className}>
+          <FormElement onSubmit={() => submitForm(form)} className={className}>
             {parts}
           </FormElement>
         </form.AppForm>

@@ -19,6 +19,7 @@ import {
 } from '@/core/ldap';
 import { linesOf } from '@/core/lists';
 import { useProviderInfo } from '@/core/provider';
+import { submitForm } from '@/core/save-failure';
 
 /** How many built-in reserved usernames the form's description names before trailing off. */
 const BUILT_IN_SHOWN = 12;
@@ -61,7 +62,7 @@ function BaseDnForm({ ldap }: { ldap: LdapFieldsFragment }) {
 
   return (
     <div className="grid gap-2">
-      <FormElement onSubmit={() => form.handleSubmit()} className="items-end gap-2">
+      <FormElement onSubmit={() => submitForm(form)} className="items-end gap-2">
         <InputField
           form={form}
           name="baseDn"
@@ -118,7 +119,7 @@ function PosixAccountsForm({ ldap }: { ldap: LdapFieldsFragment }) {
 
   return (
     <div className="grid gap-2">
-      <FormElement onSubmit={() => form.handleSubmit()} className="flex flex-wrap items-end gap-2">
+      <FormElement onSubmit={() => submitForm(form)} className="flex flex-wrap items-end gap-2">
         <InputField
           form={form}
           name="homeDirectory"
@@ -147,10 +148,15 @@ function PosixAccountsForm({ ldap }: { ldap: LdapFieldsFragment }) {
             variant="ghost"
             content="Use the defaults"
             disabled={save.isPending}
-            onClick={async () => {
-              const saved = await save.mutateAsync({ homeDirectory: null, loginShell: null });
-              form.reset({ homeDirectory: saved.homeDirectory, loginShell: saved.loginShell });
-            }}
+            onClick={() =>
+              save.mutate(
+                { homeDirectory: null, loginShell: null },
+                {
+                  onSuccess: (saved) =>
+                    form.reset({ homeDirectory: saved.homeDirectory, loginShell: saved.loginShell }),
+                },
+              )
+            }
           />
         )}
       </FormElement>
@@ -220,7 +226,7 @@ function ReservedUsernamesForm({ ldap }: { ldap: LdapFieldsFragment }) {
   });
   return (
     <div className="grid gap-2">
-      <FormElement onSubmit={() => form.handleSubmit()} className="grid gap-2">
+      <FormElement onSubmit={() => submitForm(form)} className="grid gap-2">
         <TextareaField
           form={form}
           name="usernames"

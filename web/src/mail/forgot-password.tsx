@@ -6,6 +6,7 @@ import { FormElement } from '@/components/ui/form-element';
 import { BrandIcon, useBrandName } from '@/core/brand';
 import { messageOf } from '@/core/errors';
 import { useForgotPassword } from '@/core/mail';
+import { submitForm } from '@/core/save-failure';
 
 const FORM_ID = 'forgot-password-form';
 
@@ -48,7 +49,7 @@ export function ForgotPassword({ uid, onBack }: ForgotPasswordProps) {
         isAsking
           ? (parts, { className }) => (
               <form.AppForm>
-                <FormElement id={FORM_ID} onSubmit={() => form.handleSubmit()} className={className}>
+                <FormElement id={FORM_ID} onSubmit={() => submitForm(form)} className={className}>
                   {parts}
                 </FormElement>
               </form.AppForm>
