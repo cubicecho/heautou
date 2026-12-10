@@ -28,6 +28,10 @@ export class DnError extends Error {
 const TYPE_PATTERN = /^(?:[A-Za-z][A-Za-z0-9-]*|\d+(?:\.\d+)*)$/;
 /** Two hex digits, as an escaped byte. */
 const HEX_PAIR = /^[0-9A-Fa-f]{2}$/;
+/** The characters that end a value or need a look: the separators, the escape and those refused unescaped. */
+const SPECIAL_CHARS = /[,;+\\"<>]/;
+/** The separators that end a value. */
+const VALUE_ENDS = new Set([',', ';', '+']);
 /** Characters a value holds only escaped. */
 const UNESCAPED_REFUSED = new Set(['"', '<', '>']);
 /** Characters escaped wherever they appear in a written value. */
@@ -52,44 +56,45 @@ const FALLBACK_BASE_DN = 'dc=heautou';
  * @throws DnError for a bad escape or an unescaped `"`, `<` or `>`.
  */
 function readValue(text: string, start: number): { value: string; end: number } {
-  const bytes: number[] = [];
-  // Bytes up to here are kept even when they are spaces: they were escaped or came before a non-space.
-  let kept = 0;
+  // The value's bytes, as runs of plain text and escaped bytes.
+  const parts: Buffer[] = [];
   let index = start;
-  while (index < text.length && text[index] === ' ') {
+  while (text[index] === ' ') {
     index += 1;
   }
-  while (index < text.length) {
-    const char = text[index] ?? '';
-    if (char === ',' || char === ';' || char === '+') {
-      break;
+  const special = new RegExp(SPECIAL_CHARS.source, 'g');
+  for (;;) {
+    special.lastIndex = index;
+    const found = special.exec(text);
+    const stop = found === null ? text.length : found.index;
+    const char = found?.[0];
+    const isEnd = char === undefined || VALUE_ENDS.has(char);
+    if (isEnd) {
+      // Unescaped spaces at the end are not part of the value.
+      let kept = stop;
+      while (kept > index && text[kept - 1] === ' ') {
+        kept -= 1;
+      }
+      parts.push(Buffer.from(text.slice(index, kept), 'utf8'));
+      return { value: Buffer.concat(parts).toString('utf8'), end: stop };
     }
+    parts.push(Buffer.from(text.slice(index, stop), 'utf8'));
     if (UNESCAPED_REFUSED.has(char)) {
       throw new DnError(`"${char}" must be escaped in a value`);
     }
-    if (char === '\\') {
-      const pair = text.slice(index + 1, index + 1 + HEX_PAIR_LENGTH);
-      if (HEX_PAIR.test(pair)) {
-        bytes.push(Number.parseInt(pair, HEX_RADIX));
-        index += 1 + HEX_PAIR_LENGTH;
-      } else {
-        const escaped = text[index + 1];
-        if (escaped === undefined) {
-          throw new DnError('a name ends with a lone "\\"');
-        }
-        bytes.push(...Buffer.from(escaped, 'utf8'));
-        index += HEX_PAIR_LENGTH;
-      }
-      kept = bytes.length;
+    const pair = text.slice(stop + 1, stop + 1 + HEX_PAIR_LENGTH);
+    if (HEX_PAIR.test(pair)) {
+      parts.push(Buffer.from([Number.parseInt(pair, HEX_RADIX)]));
+      index = stop + 1 + HEX_PAIR_LENGTH;
       continue;
     }
-    bytes.push(...Buffer.from(char, 'utf8'));
-    if (char !== ' ') {
-      kept = bytes.length;
+    const escaped = text[stop + 1];
+    if (escaped === undefined) {
+      throw new DnError('a name ends with a lone "\\"');
     }
-    index += 1;
+    parts.push(Buffer.from(escaped, 'utf8'));
+    index = stop + HEX_PAIR_LENGTH;
   }
-  return { value: Buffer.from(bytes.slice(0, kept)).toString('utf8'), end: index };
 }
 
 /**

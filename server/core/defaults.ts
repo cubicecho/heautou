@@ -571,6 +571,12 @@ export interface LdapSettings {
   bindLogSeconds: number;
   /** How deeply a search filter's and, or and not may nest. A deeper one closes the connection. */
   maxFilterDepth: number;
+  /** Most parts one search filter may have, every and, or, not and comparison counted. More close the connection. */
+  maxFilterNodes: number;
+  /** Longest DN a bind or a search base may name, in bytes. A longer one closes the connection. */
+  maxDnBytes: number;
+  /** Longest attribute name, value or substring a request may send, in bytes. A longer one closes the connection. */
+  maxValueBytes: number;
   /** Most requests one connection may have waiting for their answers. More close the connection. */
   maxPendingRequests: number;
   /** Most answer bytes waiting to be sent on one connection before it stops reading requests until they are. */
@@ -584,6 +590,9 @@ export const LDAP_DEFAULTS: Readonly<LdapSettings> = /* @__PURE__ */ Object.free
   maxConnections: 256,
   bindLogSeconds: 300,
   maxFilterDepth: 32,
+  maxFilterNodes: 256,
+  maxDnBytes: 1024,
+  maxValueBytes: 1024,
   maxPendingRequests: 128,
   maxWriteBufferBytes: 1_048_576,
 });

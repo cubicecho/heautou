@@ -9,7 +9,7 @@ import {
   encodeInteger,
   encodeString,
 } from '../../server/ldap/ber.ts';
-import { closeLdapServer, createLdapServer } from '../../server/ldap/server.ts';
+import { closeLdapServer, createLdapServer, type LdapServices } from '../../server/ldap/server.ts';
 import { createTestUser, startTestApp, type TestApp } from '../helpers.ts';
 
 /** The base DN of a test app, whose issuer's host is an IP address. */
@@ -91,12 +91,14 @@ describe('the LDAP listener under load', () => {
    * Starts an LDAP server for the app on a random loopback port.
    *
    * @param [overrides] - LDAP settings to replace.
+   * @param [services] - What it serves, when not the app's own services.
    * @returns The server and the connections it accepted, in order.
    */
   async function startLdap(
     overrides: Partial<LdapSettings> = {},
+    services: LdapServices = app.services,
   ): Promise<{ server: Server; port: number; accepted: Socket[] }> {
-    const server = createLdapServer(app.services, overrides);
+    const server = createLdapServer(services, overrides);
     const accepted: Socket[] = [];
     server.on('connection', (socket) => accepted.push(socket));
     servers.push(server);
@@ -177,5 +179,39 @@ describe('the LDAP listener under load', () => {
     client.resume();
     await settle();
     expect(serverSide?.destroyed).toBe(false);
+  });
+
+  it('lets other work run between two requests of one connection', async () => {
+    let turn = 0;
+    let isTicking = true;
+    const tick = (): void => {
+      turn += 1;
+      if (isTicking) {
+        setImmediate(tick);
+      }
+    };
+    setImmediate(tick);
+    const turnsSearched: number[] = [];
+    const { users } = app.services;
+    const counted: LdapServices = {
+      ...app.services,
+      users: {
+        ...users,
+        list: () => {
+          turnsSearched.push(turn);
+          return users.list();
+        },
+      },
+    };
+    const searchCount = 20;
+    const { port } = await startLdap({}, counted);
+    const client = await open(port);
+    const read: Buffer[] = [];
+    client.on('data', (chunk: Buffer) => read.push(chunk));
+    client.write(searches(searchCount));
+    await settle();
+    isTicking = false;
+    expect(countDone(Buffer.concat(read))).toBe(searchCount);
+    expect(new Set(turnsSearched).size).toBe(searchCount);
   });
 });

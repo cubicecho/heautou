@@ -1,5 +1,6 @@
 // The LDAP listener: a read-only LDAPv3 directory of the users and groups, with password binds.
 import { createServer, type Server, type Socket } from 'node:net';
+import { setImmediate as nextTurn } from 'node:timers/promises';
 import { checkPassword, PasswordCheck } from '../account/credentials.ts';
 import { LDAP_DEFAULTS, type LdapSettings } from '../core/defaults.ts';
 import { errorMessage } from '../core/errors.ts';
@@ -219,11 +220,12 @@ export function createLdapServer(
     };
 
     /**
-     * Answers one request in its turn, once earlier answers have been sent.
+     * Answers one request in its turn, once earlier answers have been sent. Other work runs between two requests.
      *
      * @param request - The request.
      */
     const answerInTurn = async (request: LdapRequest): Promise<void> => {
+      await nextTurn();
       await writable();
       if (!socket.destroyed) {
         await answer(request);
@@ -315,7 +317,7 @@ export function createLdapServer(
             break;
           }
           buffered = buffered.subarray(read.next);
-          const request = decodeRequest(read.element, settings.maxFilterDepth);
+          const request = decodeRequest(read.element, settings);
           pending += 1;
           if (pending > settings.maxPendingRequests) {
             socket.destroy();
