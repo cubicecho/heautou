@@ -1,5 +1,5 @@
 import { SshKeyItem } from '@/account/ssh-key-item';
-import { PasswordField, TextareaField, useAppForm } from '@/components/app-form';
+import { InputField, PasswordField, TextareaField, useAppForm } from '@/components/app-form';
 import { EmptyState } from '@/components/empty-state';
 import { List } from '@/components/list';
 import { LoadError } from '@/components/load-state';
@@ -13,11 +13,8 @@ import { KEY_CONFIRMATION, type KeyConfirmation, useAddSshKey, useRemoveSshKey, 
 /** Rows in the box a key is pasted into: a long RSA key wraps over several. */
 const KEY_ROWS = 3;
 
-/** What the confirmation field asks for, by how the user confirms. */
-const CONFIRM_FIELD: Readonly<Record<'password' | 'totp', { label: string; autoComplete: string }>> = {
-  password: { label: 'Your password', autoComplete: 'current-password' },
-  totp: { label: 'Code from your authenticator app', autoComplete: 'one-time-code' },
-};
+/** Why adding a key asks for a password or a code, under the field that asks. */
+const CONFIRM_DESCRIPTION = 'A key lets whoever holds it log in as you, so adding one is confirmed.';
 
 /**
  * Adds a key from a pasted line of a `.pub` file, confirmed with the user's password, authenticator code or
@@ -44,7 +41,6 @@ function AddSshKeyForm({ confirmWith }: { confirmWith: KeyConfirmation }) {
       />
     );
   }
-  const field = confirmWith === KEY_CONFIRMATION.passkey ? null : CONFIRM_FIELD[confirmWith];
 
   return (
     <FormElement onSubmit={() => form.handleSubmit()} className="grid gap-2">
@@ -59,16 +55,28 @@ function AddSshKeyForm({ confirmWith }: { confirmWith: KeyConfirmation }) {
         description="Paste one line of your .pub file, such as ~/.ssh/id_ed25519.pub. Never paste the private key, the file without .pub."
         validators={{ onChange: ({ value }) => (value.trim() === '' ? 'Paste a public key.' : undefined) }}
       />
-      {field === null ? (
+      {confirmWith === KEY_CONFIRMATION.passkey && (
         <p className="text-muted-foreground text-sm">Your browser asks for your passkey when you add the key.</p>
-      ) : (
+      )}
+      {confirmWith === KEY_CONFIRMATION.password && (
         <PasswordField
           form={form}
           name="secret"
-          label={field.label}
+          label="Your password"
           required
-          autoComplete={field.autoComplete}
-          description="A key lets whoever holds it log in as you, so adding one is confirmed."
+          autoComplete="current-password"
+          description={CONFIRM_DESCRIPTION}
+        />
+      )}
+      {confirmWith === KEY_CONFIRMATION.totp && (
+        <InputField
+          form={form}
+          name="secret"
+          label="Code from your authenticator app"
+          required
+          autoComplete="one-time-code"
+          inputMode="numeric"
+          description={CONFIRM_DESCRIPTION}
         />
       )}
       {add.error !== null && <Alert variant="destructive" title="Key not added" description={messageOf(add.error)} />}
