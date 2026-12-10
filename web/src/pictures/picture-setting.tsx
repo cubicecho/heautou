@@ -31,7 +31,8 @@ interface PictureSettingProps {
 
 /**
  * A user's profile picture: the picture, a button to upload or replace it and one to remove it. Apps get it as the
- * `picture` claim. When the server has no bucket it says pictures are off instead.
+ * `picture` claim. When the server has no bucket it says pictures are off instead. The section or dialog around it
+ * names it.
  *
  * @param props - The picture, the limits and what to do with a pick.
  * @returns The row, and an alert when something failed.
@@ -62,16 +63,12 @@ export function PictureSetting({
 
   if (!isEnabled) {
     return (
-      <SettingRow
-        title="Profile picture"
-        description="Pictures are off: the server has no S3 bucket to keep them in. The operator sets S3_ENDPOINT and the rest to turn them on."
-      />
+      <SettingRow description="Pictures are off: the server has no S3 bucket to keep them in. The operator sets S3_ENDPOINT and the rest to turn them on." />
     );
   }
   return (
     <div className="grid gap-2">
       <SettingRow
-        title="Profile picture"
         description={`PNG, JPEG or WebP, up to ${formatBytes(maxBytes)}. It is cropped to a square, and apps that show an avatar get it.`}
         actionSlot={
           <div className="flex items-center gap-2">
