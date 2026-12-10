@@ -237,7 +237,7 @@ Owner: `server/store/audit.ts`.
   `server/store/settings.ts`.
 - **SSH public key:** an OpenSSH public key a user pasted, served as `sshPublicKey` so hosts'
   sshd let them in; checked against its own encoding and known by its SHA256 fingerprint, which is on one account
-  only. Adding one is confirmed (`KeyConfirmation`) and may be emailed to the user. Heautou never holds a private key. Owner: `server/core/ssh-public-key.ts` (parsing),
+  only. Adding one is confirmed (`Confirmation`, `server/account/confirmation.ts`) and may be emailed to the user. Heautou never holds a private key. Owner: `server/core/ssh-public-key.ts` (parsing),
   `server/store/ssh-keys.ts` (`user_ssh_keys`), `server/account/ssh-keys.ts`.
 - **Claim:** a fact about the user released in tokens; the operator may add their own.
   Owner: `server/store/claims.ts`, `server/oidc/provider.ts` (`claimNamesIn`).
@@ -245,6 +245,9 @@ Owner: `server/store/audit.ts`.
   Owner: `allowedGroups` on clients, protected sites and pairings.
 - **Password link (invite, reset link):** a one-time link to set a password, by email or
   copied by an admin. Owner: `server/store/password-links.ts`.
+- **First password:** the password a user with none (made by an upstream provider, or invited and not
+  through the link yet) sets on their account page, confirmed with their second factor when they have
+  one. Owner: `/api/account/password/set` in `server/account/routes.ts`.
 - **Password rules:** the minimum strength a new password must reach, and the optional
   breach check. Owner: `server/core/password-policy.ts`, `server/store/settings.ts`.
 - **Setup (first admin):** making the first admin while none exists: free for ten minutes
