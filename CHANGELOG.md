@@ -1,3 +1,14 @@
+# [1.24.0](https://github.com/cubicecho/heautou/compare/v1.23.0...v1.24.0) (2026-12-10)
+
+### Bug Fixes
+
+* **server:** name the field a group name clash is in when creating or renaming a group ([c50b377](https://github.com/cubicecho/heautou/commit/c50b3770ca4380773c1a960ce8c4cf52b6e8f93e))
+
+### Features
+
+* **server:** let an admin create a group that exists with no member ([9d42481](https://github.com/cubicecho/heautou/commit/9d4248159070c7b916724d8e1be6cfd2c67ba6cb))
+* **web:** add a New group button and dialog to the Groups page ([e5222fb](https://github.com/cubicecho/heautou/commit/e5222fbdd1f16fda06beb2713e08eb9dcd1e764d))
+
 # [1.23.0](https://github.com/cubicecho/heautou/compare/v1.22.0...v1.23.0) (2026-12-10)
 
 ### Bug Fixes
