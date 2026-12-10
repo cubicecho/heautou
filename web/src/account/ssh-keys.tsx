@@ -71,10 +71,12 @@ function AddSshKeyForm({ confirmWith }: { confirmWith: KeyConfirmation }) {
           description="A key lets whoever holds it log in as you, so adding one is confirmed."
         />
       )}
-      <form.AppForm>
-        <form.SubmitButton variant="outline" createLabel="Add key" />
-      </form.AppForm>
       {add.error !== null && <Alert variant="destructive" title="Key not added" description={messageOf(add.error)} />}
+      <div className="flex justify-end">
+        <form.AppForm>
+          <form.SubmitButton variant="outline" createLabel="Add key" />
+        </form.AppForm>
+      </div>
     </FormElement>
   );
 }
