@@ -40,16 +40,14 @@ function AddSshKeyForm({ confirmWith }: { confirmWith: Confirmation }) {
       <Alert
         variant="info"
         title="Confirm it is you first"
-        description={
-          <>
-            Adding a key is confirmed with your password or a second factor, and your account has neither. Set a
-            password, or set up an authenticator app or a passkey, under{' '}
-            <Link to="/account" search={{ section: 'security' }} className="underline underline-offset-4">
-              Security
-            </Link>
-            , then add your key.
-          </>
-        }
+        // An array rather than a fragment, so the alert sees loose text and draws one run of it around the link.
+        description={[
+          'Adding a key is confirmed with your password or a second factor, and your account has neither. Set a password, or set up an authenticator app or a passkey, under ',
+          <Link key="security" to="/account" search={{ section: 'security' }} className="underline underline-offset-4">
+            Security
+          </Link>,
+          ', then add your key.',
+        ]}
       />
     );
   }
