@@ -41,14 +41,14 @@ export function PosixAccount({ user }: { user: UserFieldsFragment }) {
       />
     );
   }
-  const groupClash =
-    posix.refusal === POSIX_REFUSAL.groupName ? (
-      <Alert
-        variant="warning"
-        title="No private group"
-        description="A group has this user's name, so the directory serves no private group for them and hosts may take the group for theirs. Rename the user or the group."
-      />
-    ) : null;
+  const isGroupClash = posix.refusal === POSIX_REFUSAL.groupName;
+  const groupClash = isGroupClash ? (
+    <Alert
+      variant="warning"
+      title="No private group"
+      description="A group has this user's name, so the directory serves no private group for them and hosts may take the group for theirs. Rename the user or the group."
+    />
+  ) : null;
   return (
     <>
       {groupClash}
@@ -59,7 +59,11 @@ export function PosixAccount({ user }: { user: UserFieldsFragment }) {
             key="gid"
             label="gid"
             value={String(posix.gidNumber ?? posix.uidNumber)}
-            hint="Their private group, named after them."
+            hint={
+              isGroupClash
+                ? "Their primary group, which the directory doesn't serve while a group has their name."
+                : 'Their private group, named after them.'
+            }
             code
           />,
           <PropertyRow key="home" label="Home directory" value={posix.homeDirectory ?? ''} code />,
