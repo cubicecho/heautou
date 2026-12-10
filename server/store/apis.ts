@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { API_DEFAULTS } from '../core/defaults.ts';
 import { badInput, notFound } from '../core/errors.ts';
 import { parseInput } from '../core/validation.ts';
+import { formatDuration } from '../core/wire.ts';
 import type { DataDocument } from '../db/document.ts';
 import { withoutBlanks } from './claims.ts';
 
@@ -78,8 +79,8 @@ function apiFieldsSchemaFor(reservedScopes: readonly string[]) {
     accessTokenSeconds: z
       .number()
       .int('give a whole number of seconds')
-      .min(minAccessTokenSeconds, `make it at least ${minAccessTokenSeconds} seconds`)
-      .max(maxAccessTokenSeconds, `make it at most ${maxAccessTokenSeconds} seconds`)
+      .min(minAccessTokenSeconds, `make it at least ${formatDuration(minAccessTokenSeconds)}`)
+      .max(maxAccessTokenSeconds, `make it at most ${formatDuration(maxAccessTokenSeconds)}`)
       .nullable()
       .default(null),
     allowedClientIds: z

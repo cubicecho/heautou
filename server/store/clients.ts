@@ -8,6 +8,7 @@ import {
 } from '../core/defaults.ts';
 import { badInput, notFound } from '../core/errors.ts';
 import { parseInput } from '../core/validation.ts';
+import { formatDuration } from '../core/wire.ts';
 import type { DataDocument } from '../db/document.ts';
 import { DEFAULT_GROUPS_CLAIM, groupsClaimSchema, replaceGroupIn, withoutBlanks } from './claims.ts';
 import { redirectProblem, redirectUriProblem } from './redirect-uris.ts';
@@ -114,8 +115,8 @@ const { minSeconds, maxSeconds } = CLIENT_TOKEN_LIFETIME_DEFAULTS;
 const lifetime = z
   .number()
   .int('give a whole number of seconds')
-  .min(minSeconds, `make it at least ${minSeconds} seconds`)
-  .max(maxSeconds, `make it at most ${maxSeconds} seconds`)
+  .min(minSeconds, `make it at least ${formatDuration(minSeconds)}`)
+  .max(maxSeconds, `make it at most ${formatDuration(maxSeconds)}`)
   .nullable()
   .default(null);
 
