@@ -147,14 +147,16 @@ function SessionsSection({ sessions }: { sessions: AccountSession[] }) {
   const sshKeys = useSshKeys();
   const hasSshKeys = (sshKeys.data?.keys.length ?? 0) > 0;
   const isRemovingKeys = removeSshKeys && hasSshKeys;
+  // The list holds this browser's own session, so one session is nowhere else to sign out of.
+  const isOnlySession = sessions.length <= 1;
   const action = isRemovingKeys
-    ? hasNoSessions
+    ? isOnlySession
       ? 'Sign out and remove SSH keys'
       : 'Sign out everywhere and remove SSH keys'
     : 'Sign out everywhere';
   const consequence = isRemovingKeys
-    ? hasNoSessions
-      ? 'Every SSH key you have is removed, and this browser has to sign in again.'
+    ? isOnlySession
+      ? 'Every SSH key you have is removed, and you sign in again.'
       : 'Every browser and application signed in as you has to sign in again, this one too, and every SSH key you have is removed.'
     : 'Every browser and application signed in as you has to sign in again, this one too.';
   return (
