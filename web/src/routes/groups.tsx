@@ -11,6 +11,7 @@ import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Pencil, Trash2 } from '@/components/ui/icons';
+import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Tags } from '@/core/app-icons';
 import { messageOf } from '@/core/errors';
@@ -39,26 +40,20 @@ function summaryOf(group: Group): string {
 }
 
 /**
- * The badges on a group's row: the admin group, one the LDAP directory shows, a name hosts give powers to or a user
- * has, and a name hosts can't use.
+ * The badges on a group's row: the admin group, a name hosts give powers to or a user has, and a name hosts can't
+ * use. Whether the LDAP directory shows it is the row's switch.
  *
  * @param group - The group.
  * @returns The badges, or null when it has none.
  */
 function badgesOf(group: Group): ReactNode {
-  const hasBadges =
-    group.isProtected || !group.isPosixName || group.isLdapExposed || group.isPrivilegedName || group.isUsername;
+  const hasBadges = group.isProtected || !group.isPosixName || group.isPrivilegedName || group.isUsername;
   if (!hasBadges) {
     return null;
   }
   return (
     <>
       {group.isProtected && <Badge variant="secondary">Admins</Badge>}
-      {group.isLdapExposed && (
-        <Badge variant="secondary" title="Its members appear in the LDAP directory and may bind.">
-          In LDAP
-        </Badge>
-      )}
       {group.isPrivilegedName && (
         <Badge
           variant="warning-soft"
@@ -136,12 +131,17 @@ function GroupsPage() {
                   {...badgedRow(summaryOf(group), badgesOf(group))}
                   actionSlot={
                     <>
-                      <Switch
-                        aria-label={`Show ${group.name} in LDAP`}
+                      <Label
+                        className="gap-2 font-normal"
                         title="Show in the LDAP directory: its members appear there and may bind."
-                        checked={group.isLdapExposed}
-                        onCheckedChange={(exposed) => expose.mutate({ name: group.name, exposed })}
-                      />
+                      >
+                        <Switch
+                          aria-label={`Show in LDAP: ${group.name}`}
+                          checked={group.isLdapExposed}
+                          onCheckedChange={(exposed) => expose.mutate({ name: group.name, exposed })}
+                        />
+                        Show in LDAP
+                      </Label>
                       <Button
                         aria-label={`Rename ${group.name}`}
                         hint={group.isProtected ? 'The admin group keeps its name.' : 'Rename'}
