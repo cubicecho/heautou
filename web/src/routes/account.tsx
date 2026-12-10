@@ -146,6 +146,17 @@ function SessionsSection({ sessions }: { sessions: AccountSession[] }) {
   const [removeSshKeys, setRemoveSshKeys] = useState(false);
   const sshKeys = useSshKeys();
   const hasSshKeys = (sshKeys.data?.keys.length ?? 0) > 0;
+  const isRemovingKeys = removeSshKeys && hasSshKeys;
+  const action = isRemovingKeys
+    ? hasNoSessions
+      ? 'Sign out and remove SSH keys'
+      : 'Sign out everywhere and remove SSH keys'
+    : 'Sign out everywhere';
+  const consequence = isRemovingKeys
+    ? hasNoSessions
+      ? 'Every SSH key you have is removed, and this browser has to sign in again.'
+      : 'Every browser and application signed in as you has to sign in again, this one too, and every SSH key you have is removed.'
+    : 'Every browser and application signed in as you has to sign in again, this one too.';
   return (
     <Section
       title="Where you are signed in"
@@ -154,11 +165,11 @@ function SessionsSection({ sessions }: { sessions: AccountSession[] }) {
         <ConfirmButton
           variant="destructive-outline"
           size="sm"
-          content="Sign out everywhere"
-          title="Sign out everywhere?"
-          description={`Every browser and application signed in as you has to sign in again, this one too.${removeSshKeys && hasSshKeys ? ' Every SSH key you have is removed too.' : ''}`}
-          confirmLabel="Sign out"
-          onConfirm={() => signOutEverywhere.mutate(removeSshKeys && hasSshKeys)}
+          content={action}
+          title={`${action}?`}
+          description={consequence}
+          confirmLabel={isRemovingKeys ? 'Sign out and remove keys' : 'Sign out'}
+          onConfirm={() => signOutEverywhere.mutate(isRemovingKeys)}
         />
       }
       contentSlot={
