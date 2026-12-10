@@ -107,6 +107,7 @@ describe('SSH keys on the account page', () => {
     const limited = await postJson(browser, KEYS_PATH, { password: PASSWORD, key: freshEd25519Line() });
     expect(limited.status).toBe(HttpStatus.TooManyRequests);
     expect(Number(limited.headers.get('retry-after'))).toBeGreaterThan(0);
+    expect((await limited.json()).error).toMatch(/^Too many SSH key changes\. Try again in (about )?an hour\.$/);
     expect(app.services.sshKeys.listFor(adaId)).toHaveLength(0);
   });
 
@@ -302,6 +303,8 @@ describe('confirming a new SSH key', () => {
     expect(mail?.text).toContain(ED25519.fingerprint);
     expect(mail?.text).toContain('ada@laptop');
     expect(mail?.text).toMatch(/from (::ffff:)?127\.0\.0\.1/);
+    expect(mail?.text).toMatch(/Added on \d{1,2} [A-Z][a-z]+ \d{4} at \d{2}:\d{2} UTC from/);
+    expect(mail?.text).toContain(`Review your SSH keys: ${app.base}/account`);
     expect(mail?.text).not.toContain(ED25519.line.split(' ')[1]);
     expect(mail?.html).not.toContain(ED25519.line.split(' ')[1]);
   });

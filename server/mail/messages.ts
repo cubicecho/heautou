@@ -1,3 +1,4 @@
+import { formatUtcMoment } from '../core/wire.ts';
 import type { Branding } from '../store/branding.ts';
 
 /** What an email is for. It is the `kind` detail of the audit entry that records it. */
@@ -171,7 +172,7 @@ export function passwordLinkContent(
   url: string,
   expiresAt: Date,
 ): MailContent {
-  const until = `The link works once, until ${expiresAt.toUTCString()}.`;
+  const until = `The link works once, until ${formatUtcMoment(expiresAt)}.`;
   if (kind === MailKind.Invite) {
     return {
       subject: `Your ${brandName} account`,
@@ -226,19 +227,28 @@ export function passwordChangedContent(user: Recipient, brandName: string): Mail
 }
 
 /**
- * Words the notice that a second factor was added to or removed from a user's account.
+ * Words the notice that a second factor was added to or removed from a user's account. An added one comes with a
+ * link to the account page, where the user can remove it.
  *
  * @param isAdded - Added, or removed.
  * @param user - Whose account it is.
  * @param brandName - The provider's name.
  * @param what - What it was, such as "An authenticator app" or `The passkey "Laptop"`.
+ * @param accountUrl - The account page's absolute URL.
  * @returns What the email says.
  */
-export function factorContent(isAdded: boolean, user: Recipient, brandName: string, what: string): MailContent {
+export function factorContent(
+  isAdded: boolean,
+  user: Recipient,
+  brandName: string,
+  what: string,
+  accountUrl: string,
+): MailContent {
   const change = isAdded ? 'added to' : 'removed from';
   return {
     subject: `${what} was ${change} your ${brandName} account`,
     paragraphs: [greeting(user), `${what} was just ${change} ${user.username} on ${brandName}.`],
+    action: isAdded ? { label: 'Review your second factors', url: accountUrl } : undefined,
     footnote: NOT_YOU,
   };
 }
@@ -247,29 +257,38 @@ export function factorContent(isAdded: boolean, user: Recipient, brandName: stri
 export interface SshKeyNotice {
   fingerprint: string;
   comment: string;
-  /** When it was added, as the audit log has it (ISO 8601, UTC). */
-  at: string;
+  /** When it was added. */
+  at: Date;
   /** The address it was added from, or null when unknown. */
   ip: string | null;
 }
 
 /**
- * Words the notice that an SSH key was added to a user's account.
+ * Words the notice that an SSH key was added to a user's account, with a link to the account page, where the user can
+ * remove it.
  *
  * @param user - Who it goes to.
  * @param brandName - The provider's name.
  * @param key - The key's fingerprint and comment, and when and where it was added.
+ * @param accountUrl - The account page's absolute URL.
  * @returns What the email says.
  */
-export function sshKeyAddedContent(user: Recipient, brandName: string, key: SshKeyNotice): MailContent {
+export function sshKeyAddedContent(
+  user: Recipient,
+  brandName: string,
+  key: SshKeyNotice,
+  accountUrl: string,
+): MailContent {
   const comment = key.comment === '' ? '' : ` (${key.comment})`;
+  const from = key.ip === null ? '' : ` from ${key.ip}`;
   return {
     subject: `An SSH key was added to your ${brandName} account`,
     paragraphs: [
       greeting(user),
       `An SSH key was just added to ${user.username} on ${brandName}. Hosts that read the directory let it log in as you.`,
-      `Fingerprint: ${key.fingerprint}${comment}. Added ${key.at}${key.ip === null ? '' : ` from ${key.ip}`}.`,
+      `Fingerprint: ${key.fingerprint}${comment}. Added on ${formatUtcMoment(key.at)}${from}.`,
     ],
+    action: { label: 'Review your SSH keys', url: accountUrl },
     footnote: NOT_YOU,
   };
 }

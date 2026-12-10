@@ -1,7 +1,7 @@
 import type { SecureContext } from 'node:tls';
 import type Provider from 'oidc-provider';
 import type { Client, KoaContextWithOIDC } from 'oidc-provider';
-import { adminClientMetadata, adminUrls } from '../admin/admin-client.ts';
+import { adminClientMetadata, adminUrls, WEB_APP_PAGE } from '../admin/admin-client.ts';
 import { type AdminPasswordReset, type AdminPasswordResetResult, resetAdminPassword } from '../admin/password-reset.ts';
 import { createSetupGate, type SetupGate } from '../admin/setup.ts';
 import type { Database } from '../db/client.ts';
@@ -318,7 +318,13 @@ export async function openServices(settings: ServiceSettings): Promise<Services>
     branding,
     audit,
   });
-  sendNotifications({ audit, mailer: mail, users, branding });
+  sendNotifications({
+    audit,
+    mailer: mail,
+    users,
+    branding,
+    accountUrl: `${adminUrls(settings.issuer).base}${WEB_APP_PAGE.account}`,
+  });
   const passwordPolicy = createPasswordPolicy(providerSettings.passwordRules, {}, settings.fetchRange);
   const reset = settings.adminPasswordReset ?? null;
   const adminPasswordReset =

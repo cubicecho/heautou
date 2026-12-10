@@ -28,6 +28,7 @@ import { errorMessage } from './core/errors.ts';
 import { createObjectStorage } from './core/object-storage.ts';
 import { SecretKeyError } from './core/secret-box.ts';
 import { openServices, type Services } from './core/services.ts';
+import { formatDuration } from './core/wire.ts';
 import { type OpenDatabase, openDatabase } from './db/client.ts';
 import { createDataSet } from './db/data-set.ts';
 import { createWriteQueue } from './db/document.ts';
@@ -41,7 +42,6 @@ import { mailServerFromEnv } from './mail/env.ts';
 import { cookieDomainProblem } from './store/protected-sites.ts';
 
 const LISTEN_HOST = '0.0.0.0';
-const SECONDS_PER_MINUTE = 60;
 
 /** How each outcome of `RESET_ADMIN_PASSWORD` is logged: one that changed nothing it should have is an error. */
 const RESET_LOGS: Record<AdminPasswordResetOutcome, (line: string) => void> = {
@@ -204,9 +204,8 @@ const server = createApp(services).listen(port(), LISTEN_HOST, () => {
   );
   if (services.setup.isNeeded()) {
     const { base } = adminUrls(services.issuer);
-    const minutes = ADMIN_DEFAULTS.setupWindowSeconds / SECONDS_PER_MINUTE;
     console.log(
-      `[setup] No admin yet. Open ${base} within ${minutes} minutes to make one. After that, or to make an existing user the admin, open ${base}/setup#token=${services.setup.token}. The token changes on every restart.`,
+      `[setup] No admin yet. Open ${base} within ${formatDuration(ADMIN_DEFAULTS.setupWindowSeconds)} to make one. After that, or to make an existing user the admin, open ${base}/setup#token=${services.setup.token}. The token changes on every restart.`,
     );
   }
   stopOnSignals(server, {
