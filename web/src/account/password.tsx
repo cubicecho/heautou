@@ -35,6 +35,7 @@ function ChangePassword({ isFirstSet }: { isFirstSet: boolean }) {
   return (
     <Section
       title="Password"
+      description="You sign in with your username and this password. Changing it keeps your browsers signed in."
       contentSlot={
         <FormElement id={PASSWORD_FORM_ID} onSubmit={() => submitForm(form)} className="grid gap-4">
           <PasswordField
@@ -58,9 +59,7 @@ function ChangePassword({ isFirstSet }: { isFirstSet: boolean }) {
           {change.error !== null && (
             <Alert variant="destructive" title="Password not changed" description={messageOf(change.error)} />
           )}
-          {change.isSuccess && (
-            <Alert variant="info" description="Your password is changed. Signed-in browsers stay signed in." />
-          )}
+          {change.isSuccess && <Alert variant="info" description="Your password is changed." />}
           {isFirstSet && !change.isSuccess && (
             <Alert
               variant="info"

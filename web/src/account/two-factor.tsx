@@ -377,7 +377,7 @@ export function TwoFactorSection() {
 
   return (
     <Section
-      title="Two-factor sign-in"
+      title="Second factors"
       description="With an authenticator app or a passkey set up, signing in asks for it after your password. A passkey can also sign you in on its own."
       contentSlot={
         <>
@@ -386,7 +386,7 @@ export function TwoFactorSection() {
           ) : data === undefined ? (
             <Spinner />
           ) : (
-            <div className="grid gap-3">
+            <div className="grid gap-4">
               <List
                 label="Second factors"
                 contentSlot={[
@@ -398,6 +398,7 @@ export function TwoFactorSection() {
                     actionSlot={
                       data.hasTotp ? (
                         <Button
+                          aria-label="Remove the authenticator app"
                           variant="destructive-outline"
                           size="sm"
                           content="Remove"
@@ -405,6 +406,7 @@ export function TwoFactorSection() {
                         />
                       ) : (
                         <Button
+                          aria-label="Set up an authenticator app"
                           variant="outline"
                           size="sm"
                           content="Set up"
@@ -425,6 +427,7 @@ export function TwoFactorSection() {
                       actionSlot={
                         <Button
                           aria-label={`Remove ${passkey.name}`}
+                          hint="Remove"
                           variant="destructive-outline"
                           size="icon-sm"
                           iconSlot={<Trash2 />}
@@ -443,7 +446,7 @@ export function TwoFactorSection() {
                             <Button
                               variant="outline"
                               size="sm"
-                              content="Make new"
+                              content="Make new codes"
                               onClick={() => setDialog({ kind: 'new-codes' })}
                             />
                           }
@@ -457,7 +460,7 @@ export function TwoFactorSection() {
                   variant="outline"
                   iconSlot={<Plus />}
                   content="Add a passkey"
-                  className="justify-self-start"
+                  className="justify-self-end"
                   onClick={() => setDialog({ kind: 'passkey' })}
                 />
               ) : (

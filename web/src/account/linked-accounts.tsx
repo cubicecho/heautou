@@ -51,7 +51,7 @@ export function LinkedAccountsSection() {
   const providers = upstreams.data?.providers ?? [];
   const linkedCount = providers.filter((provider) => provider.link !== null).length;
   const isLastWayIn = upstreams.data?.hasPassword === false && linkedCount <= 1;
-  const failure = start.error ?? unlink.error ?? finished.error;
+  const linkFailure = start.error ?? finished.error;
 
   if (upstreams.isSuccess && providers.length === 0 && finished.isIdle) {
     return null;
@@ -66,7 +66,7 @@ export function LinkedAccountsSection() {
         ) : upstreams.isPending ? (
           <Spinner />
         ) : (
-          <div className="grid gap-2">
+          <div className="grid gap-4">
             {finished.isSuccess && (
               <Alert
                 variant="info"
@@ -92,6 +92,7 @@ export function LinkedAccountsSection() {
                   actionSlot={
                     provider.link === null ? (
                       <Button
+                        aria-label={`Link your ${provider.name} account`}
                         variant="outline"
                         size="sm"
                         iconSlot={<Link2 />}
@@ -101,6 +102,7 @@ export function LinkedAccountsSection() {
                       />
                     ) : (
                       <ConfirmButton
+                        aria-label={`Unlink ${provider.name}`}
                         variant="outline"
                         size="sm"
                         content="Unlink"
@@ -116,7 +118,12 @@ export function LinkedAccountsSection() {
                 />
               ))}
             />
-            {failure !== null && <Alert variant="destructive" title="Not linked" description={messageOf(failure)} />}
+            {linkFailure !== null && (
+              <Alert variant="destructive" title="Not linked" description={messageOf(linkFailure)} />
+            )}
+            {unlink.error !== null && (
+              <Alert variant="destructive" title="Not unlinked" description={messageOf(unlink.error)} />
+            )}
           </div>
         )
       }
