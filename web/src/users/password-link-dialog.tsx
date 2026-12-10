@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { UserFieldsFragment } from '@/__generated__/graphql';
-import { RemoveSshKeysCheckbox } from '@/account/remove-ssh-keys-checkbox';
+import { ConfirmButton } from '@/components/confirm-button';
 import { DialogLayout } from '@/components/dialog-layout';
 import { PropertyList, PropertyRow } from '@/components/property-list';
 import { Alert } from '@/components/ui/alert';
@@ -10,7 +10,7 @@ import { Mail } from '@/core/app-icons';
 import { messageOf } from '@/core/errors';
 import { useEmailPasswordLink, useMail } from '@/core/mail';
 import { useCreatePasswordLink } from '@/core/users';
-import { formatDateTime } from '@/lib/format';
+import { formatCount, formatDateTime } from '@/lib/format';
 
 interface PasswordLinkDialogProps {
   user: UserFieldsFragment;
@@ -21,7 +21,8 @@ interface PasswordLinkDialogProps {
 /**
  * Makes a link that sets a user's password, for the admin to copy or, once email is set up and the user has an
  * address, to send by email. It invites a user who has no password yet and resets one who forgot theirs. Opening
- * it again, or sending it, makes a new link and ends the old one; the link shown is always the one that works.
+ * it again, sending it or removing the user's SSH keys makes a new link and ends the old one; the link shown is always
+ * the one that works.
  *
  * @param props - The user and the dialog's open state.
  */
@@ -32,7 +33,8 @@ export function PasswordLinkDialog({ user, open, onOpenChange }: PasswordLinkDia
   const isInvite = !user.hasPassword;
   const canEmail = mail.data?.isConfigured === true && user.email !== '';
   const link = email.data?.link ?? made;
-  const [removeSshKeys, setRemoveSshKeys] = useState(false);
+  const [hasRemovedKeys, setHasRemovedKeys] = useState(false);
+  const keyCount = user.sshKeysAggregate.count;
   const sendFailure = email.data?.error ?? null;
 
   useEffect(() => {
@@ -71,7 +73,7 @@ export function PasswordLinkDialog({ user, open, onOpenChange }: PasswordLinkDia
                         size="icon-sm"
                         iconSlot={<Mail />}
                         loading={email.isPending}
-                        onClick={() => email.mutate({ id: user.id, removeSshKeys })}
+                        onClick={() => email.mutate({ id: user.id })}
                       />
                     )
                   }
@@ -80,17 +82,28 @@ export function PasswordLinkDialog({ user, open, onOpenChange }: PasswordLinkDia
               ]}
             />
           )}
-          {!isInvite && (
-            <RemoveSshKeysCheckbox
-              checked={removeSshKeys}
-              disabled={removeSshKeys || isPending}
-              onCheckedChange={(checked) => {
-                // Turning it on makes a new link with the keys removed; the link shown is again the one that works.
-                setRemoveSshKeys(checked);
-                if (checked) {
-                  mutate({ id: user.id, removeSshKeys: true });
-                }
+          {keyCount > 0 && !hasRemovedKeys && (
+            <ConfirmButton
+              variant="destructive-outline"
+              size="sm"
+              className="justify-self-start"
+              content="Remove SSH keys"
+              disabled={isPending}
+              title={`Remove ${user.username}'s SSH keys?`}
+              description={`Hosts stop letting ${user.username} log in with their ${formatCount(keyCount, 'SSH key')}. A new link is made, and the one above stops working.`}
+              confirmLabel="Remove keys"
+              onConfirm={() => {
+                // The new link is the one that works, so the emailed one stops being shown.
+                email.reset();
+                mutate({ id: user.id, removeSshKeys: true }, { onSuccess: () => setHasRemovedKeys(true) });
               }}
+            />
+          )}
+          {hasRemovedKeys && (
+            <Alert
+              variant="info"
+              title="SSH keys removed"
+              description="The link above is a new one. The one shown before stopped working."
             />
           )}
           {error !== null && <Alert variant="destructive" title="No link made" description={messageOf(error)} />}
