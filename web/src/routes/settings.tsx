@@ -72,7 +72,6 @@ function SettingsPage() {
       <PageLayout
         title="Settings"
         description="How this provider checks passwords and redirect URIs, sends email, serves its directory, presents itself, signs tokens and backs up its data."
-        width="prose"
         headerContentSlot={
           <TabsList aria-label="Settings">
             {SETTINGS_SECTIONS.map((each) => (

@@ -1,3 +1,4 @@
+import { useNavigate } from '@tanstack/react-router';
 import { useEffect, useRef } from 'react';
 import { ConfirmButton } from '@/components/confirm-button';
 import { List } from '@/components/list';
@@ -16,25 +17,25 @@ import { formatAgo, joinStats } from '@/lib/format';
 const TICKET_PARAM = 'upstreamLink';
 
 /**
- * Links the account a provider just sent the browser back with, once, and takes the ticket out of the address bar.
+ * Links the account a provider just sent the browser back with, once, and swaps the ticket in the address bar for
+ * this tab, so a reload stays here.
  *
  * @returns The mutation, to show how it went.
  */
 function useLinkOnReturn() {
   const finish = useFinishLink();
+  const navigate = useNavigate();
   const isSent = useRef(false);
   const { mutate } = finish;
   useEffect(() => {
-    const url = new URL(window.location.href);
-    const ticket = url.searchParams.get(TICKET_PARAM);
+    const ticket = new URL(window.location.href).searchParams.get(TICKET_PARAM);
     if (ticket === null || isSent.current) {
       return;
     }
     isSent.current = true;
-    url.searchParams.delete(TICKET_PARAM);
-    window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+    void navigate({ to: '/account', search: { section: 'security' }, replace: true });
     mutate(ticket);
-  }, [mutate]);
+  }, [mutate, navigate]);
   return finish;
 }
 
@@ -50,7 +51,7 @@ export function LinkedAccountsSection() {
   const providers = upstreams.data?.providers ?? [];
   const linkedCount = providers.filter((provider) => provider.link !== null).length;
   const isLastWayIn = upstreams.data?.hasPassword === false && linkedCount <= 1;
-  const failure = start.error ?? unlink.error ?? finished.error;
+  const linkFailure = start.error ?? finished.error;
 
   if (upstreams.isSuccess && providers.length === 0 && finished.isIdle) {
     return null;
@@ -65,7 +66,7 @@ export function LinkedAccountsSection() {
         ) : upstreams.isPending ? (
           <Spinner />
         ) : (
-          <div className="grid gap-2">
+          <div className="grid gap-4">
             {finished.isSuccess && (
               <Alert
                 variant="info"
@@ -91,6 +92,7 @@ export function LinkedAccountsSection() {
                   actionSlot={
                     provider.link === null ? (
                       <Button
+                        aria-label={`Link your ${provider.name} account`}
                         variant="outline"
                         size="sm"
                         iconSlot={<Link2 />}
@@ -100,6 +102,7 @@ export function LinkedAccountsSection() {
                       />
                     ) : (
                       <ConfirmButton
+                        aria-label={`Unlink ${provider.name}`}
                         variant="outline"
                         size="sm"
                         content="Unlink"
@@ -115,7 +118,12 @@ export function LinkedAccountsSection() {
                 />
               ))}
             />
-            {failure !== null && <Alert variant="destructive" title="Not linked" description={messageOf(failure)} />}
+            {linkFailure !== null && (
+              <Alert variant="destructive" title="Not linked" description={messageOf(linkFailure)} />
+            )}
+            {unlink.error !== null && (
+              <Alert variant="destructive" title="Not unlinked" description={messageOf(unlink.error)} />
+            )}
           </div>
         )
       }
