@@ -81,7 +81,7 @@ function hasTwoFactor(user: UserFieldsFragment): boolean {
 
 /**
  * The badges a user's row carries: whether they are an admin, disabled, or invited and not signed up yet, whether they
- * use a second factor, and the sign-in providers they have linked.
+ * use a second factor, the sign-in providers they have linked, and a username hosts can't log in with.
  *
  * @param user - The user.
  * @param adminGroup - The group that makes a user an admin, or undefined while it loads.
@@ -100,12 +100,19 @@ function badgesOf(user: UserFieldsFragment, adminGroup: string | undefined) {
     user.upstreamLinks.length === 0 ? null : (
       <Badge variant="outline">{user.upstreamLinks.map((link) => link.provider.name).join(', ')}</Badge>
     );
-  return admin === null && state === null && twoFactor === null && linked === null ? null : (
+  const notPosix = user.posix.isPosixName ? null : (
+    <Badge variant="warning-soft" title="Hosts can't log them in over LDAP.">
+      Not a POSIX name
+    </Badge>
+  );
+  const hasNone = admin === null && state === null && twoFactor === null && linked === null && notPosix === null;
+  return hasNone ? null : (
     <>
       {admin}
       {state}
       {twoFactor}
       {linked}
+      {notPosix}
     </>
   );
 }

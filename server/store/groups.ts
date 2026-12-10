@@ -3,6 +3,7 @@ import { ADMIN_DEFAULTS } from '../core/defaults.ts';
 import { badInput, notFound } from '../core/errors.ts';
 import { parseInput } from '../core/validation.ts';
 import type { ClientStore } from './clients.ts';
+import type { PosixIdStore } from './posix-ids.ts';
 import type { ProtectedSiteStore } from './protected-sites.ts';
 import type { UpstreamStore } from './upstreams.ts';
 import type { UserStore } from './users.ts';
@@ -29,6 +30,8 @@ export interface GroupStores {
   upstreams?: UpstreamStore;
   /** Protected sites are limited to groups as clients are. Renames follow there, and removals are refused. */
   protectedSites?: ProtectedSiteStore;
+  /** Groups' gids. A rename carries the gid to the new name, and a removal forgets it. */
+  posixIds?: PosixIdStore;
 }
 
 const groupNameSchema = z.string().trim().min(1, 'give the group a name');
@@ -110,6 +113,7 @@ export async function renameGroup(stores: GroupStores, name: string, newName: st
     stores.clients.replaceGroup(name, to),
     stores.upstreams?.replaceGroup(name, to),
     stores.protectedSites?.replaceGroup(name, to),
+    stores.posixIds?.renameGroup(name, to),
   ]);
   const renamed = listGroups(stores).find((group) => group.name === to);
   if (renamed === undefined) {
@@ -140,6 +144,20 @@ export async function deleteGroup(stores: GroupStores, name: string): Promise<nu
   const [, members] = await Promise.all([
     stores.upstreams?.replaceGroup(name, null),
     stores.users.replaceGroup(name, null),
+    stores.posixIds?.removeGroup(name),
   ]);
   return members;
+}
+
+/**
+ * Gives every user and group without a POSIX id one: users oldest first, then groups by name.
+ *
+ * @param stores - The users, what groups are derived from, and the ids.
+ * @returns Once saved.
+ */
+export function assignPosixIds(stores: GroupStores & { posixIds: PosixIdStore }): Promise<void> {
+  return stores.posixIds.assign(
+    stores.users.list().map((user) => user.id),
+    listGroups(stores).map((group) => group.name),
+  );
 }

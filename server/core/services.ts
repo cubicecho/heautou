@@ -16,6 +16,7 @@ import {
   MAIL_DOCUMENT,
   PAIRINGS_DOCUMENT,
   PASSWORD_LINKS_DOCUMENT,
+  POSIX_IDS_DOCUMENT,
   PROTECTED_SITES_DOCUMENT,
   PROXY_SESSIONS_DOCUMENT,
   SETTINGS_DOCUMENT,
@@ -41,10 +42,12 @@ import { type BackupOptions, exportArchive, type RestoreSummary, restoreArchive 
 import { type BrandingStore, createBrandingStore } from '../store/branding.ts';
 import { type ClientStore, clientSecretsIn, createClientStore } from '../store/clients.ts';
 import { createFactorStore, type FactorStore, factorSecretsIn } from '../store/factors.ts';
+import { assignPosixIds } from '../store/groups.ts';
 import { type KeyStore, openKeyStore, privateKeysIn } from '../store/keys.ts';
 import { createMailStore, type MailServer, mailSecretsIn } from '../store/mail.ts';
 import { createPairingStore, type PairingStore } from '../store/pairings.ts';
 import { createPasswordLinkStore, type PasswordLinkStore } from '../store/password-links.ts';
+import { createPosixIdStore, type PosixIdStore } from '../store/posix-ids.ts';
 import { createProtectedSiteStore, type ProtectedSiteStore } from '../store/protected-sites.ts';
 import { createProxySessionStore, type ProxySessionStore } from '../store/proxy-sessions.ts';
 import { checkSecrets, openSealedDocument } from '../store/sealed-document.ts';
@@ -177,6 +180,8 @@ export interface Services {
   throttle: LoginThrottle;
   /** The port the LDAP directory listens on, or null when it is off. */
   ldapPort: number | null;
+  /** Users' uids and groups' gids, for the POSIX accounts and groups in the LDAP directory. */
+  posixIds: PosixIdStore;
 }
 
 /**
@@ -227,7 +232,11 @@ export async function openServices(settings: ServiceSettings): Promise<Services>
     clientExists: (clientId) => clients.find(clientId) !== null,
     reservedScopes: SCOPES,
   });
-  const users = createUserStore(tracked(await openDocument(store, USERS_DOCUMENT)));
+  const posixIds = createPosixIdStore(tracked(await openDocument(store, POSIX_IDS_DOCUMENT)));
+  const users = createUserStore(tracked(await openDocument(store, USERS_DOCUMENT)), now, {
+    // A new user gets a uid at once, and their groups their gids.
+    onCreate: (user) => posixIds.assign([user.id], user.groups),
+  });
   const pictures = createProfilePictures({
     storage: settings.objectStorage ?? null,
     users,
@@ -291,6 +300,9 @@ export async function openServices(settings: ServiceSettings): Promise<Services>
     environmentCookieDomain,
     trustedProxies: settings.trustedProxies ?? null,
   };
+  // Users and groups made before POSIX ids existed, or put back by an older backup, get theirs.
+  const posixStores = { users, clients, protectedSites, posixIds };
+  await assignPosixIds(posixStores);
   const models = await openModelDocuments(store);
   const adapter = createAdapterFactory({
     models,
@@ -353,6 +365,7 @@ export async function openServices(settings: ServiceSettings): Promise<Services>
         await reload();
       }
       await models.reload();
+      await assignPosixIds(posixStores);
       host.rebuild();
       return summary;
     },
@@ -394,5 +407,6 @@ export async function openServices(settings: ServiceSettings): Promise<Services>
     adminPasswordReset,
     throttle: createLoginThrottle(now),
     ldapPort: settings.ldapPort ?? null,
+    posixIds,
   };
 }

@@ -1,3 +1,4 @@
+import { POSIX_DEFAULTS } from '@server/core/defaults.ts';
 import type { LdapFieldsFragment } from '@/__generated__/graphql';
 import { InputField, useAppForm } from '@/components/app-form';
 import { CardLayout } from '@/components/card-layout';
@@ -7,7 +8,7 @@ import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { FormElement } from '@/components/ui/form-element';
 import { messageOf } from '@/core/errors';
-import { useLdap, useSetLdapBaseDn } from '@/core/ldap';
+import { useLdap, useSetLdapBaseDn, useSetPosixAccounts } from '@/core/ldap';
 import { useProviderInfo } from '@/core/provider';
 
 /** The port `.env.example` suggests for `LDAP_PORT`. */
@@ -90,6 +91,74 @@ function BaseDnForm({ ldap }: { ldap: LdapFieldsFragment }) {
 }
 
 /**
+ * The home directory template and login shell every POSIX account shares, with a reset to the defaults.
+ *
+ * @param props - The directory's settings.
+ * @param props.ldap - As the server reports them.
+ */
+function PosixAccountsForm({ ldap }: { ldap: LdapFieldsFragment }) {
+  const save = useSetPosixAccounts();
+  const form = useAppForm({
+    defaultValues: { homeDirectory: ldap.homeDirectory, loginShell: ldap.loginShell },
+    onSubmit: async ({ value, formApi }) => {
+      const home = value.homeDirectory.trim();
+      const shell = value.loginShell.trim();
+      const saved = await save.mutateAsync({
+        homeDirectory: home === '' ? null : home,
+        loginShell: shell === '' ? null : shell,
+      });
+      formApi.reset({ homeDirectory: saved.homeDirectory, loginShell: saved.loginShell });
+    },
+  });
+  const isDefault =
+    ldap.homeDirectory === POSIX_DEFAULTS.homeDirectory && ldap.loginShell === POSIX_DEFAULTS.loginShell;
+
+  return (
+    <div className="grid gap-2">
+      <FormElement onSubmit={() => form.handleSubmit()} className="flex flex-wrap items-end gap-2">
+        <InputField
+          form={form}
+          name="homeDirectory"
+          label="Home directory"
+          className="min-w-48 flex-1"
+          placeholder={POSIX_DEFAULTS.homeDirectory}
+          autoComplete="off"
+          spellCheck={false}
+          description="Where each user's home is on a host. {username} stands for their username."
+        />
+        <InputField
+          form={form}
+          name="loginShell"
+          label="Login shell"
+          className="min-w-48 flex-1"
+          placeholder={POSIX_DEFAULTS.loginShell}
+          autoComplete="off"
+          spellCheck={false}
+          description="The shell hosts start for every user."
+        />
+        <form.AppForm>
+          <form.SubmitButton variant="outline" createLabel="Save home and shell" />
+        </form.AppForm>
+        {!isDefault && (
+          <Button
+            variant="ghost"
+            content="Use the defaults"
+            disabled={save.isPending}
+            onClick={async () => {
+              const saved = await save.mutateAsync({ homeDirectory: null, loginShell: null });
+              form.reset({ homeDirectory: saved.homeDirectory, loginShell: saved.loginShell });
+            }}
+          />
+        )}
+      </FormElement>
+      {save.error !== null && (
+        <Alert variant="destructive" title="Home and shell not saved" description={messageOf(save.error)} />
+      )}
+    </div>
+  );
+}
+
+/**
  * The read-only LDAP directory of the users and groups: whether it is on, its base DN, and what to give an app.
  */
 export function LdapSection() {
@@ -133,18 +202,25 @@ export function LdapSection() {
                       key="people"
                       label="Users base"
                       value={`ou=people,${ldap.baseDn}`}
-                      hint="Users are inetOrgPerson entries named by uid, with memberOf."
+                      hint="Users are inetOrgPerson entries named by uid, with memberOf, and posixAccount for POSIX usernames."
                     />,
                     <CopyRow
                       key="groups"
                       label="Groups base"
                       value={`ou=groups,${ldap.baseDn}`}
-                      hint="Groups are groupOfNames entries named by cn, with member."
+                      hint="Groups are groupOfNames entries named by cn, with member, and posixGroup with memberUid."
+                    />,
+                    <CopyRow
+                      key="user-groups"
+                      label="User groups base"
+                      value={`ou=user-groups,${ldap.baseDn}`}
+                      hint="Each POSIX user's private group: its name is their username and its gid their uid."
                     />,
                   ]}
                 />
               )}
               <BaseDnForm key={ldap.baseDn} ldap={ldap} />
+              <PosixAccountsForm key={`${ldap.homeDirectory} ${ldap.loginShell}`} ldap={ldap} />
               <Alert
                 variant="warning"
                 title="Plain LDAP, read-only"

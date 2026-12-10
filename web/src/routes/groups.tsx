@@ -22,7 +22,7 @@ export const Route = createFileRoute('/groups')({ component: GroupsPage });
 type Group = GroupsQuery['groups'][number];
 
 /**
- * A line on who is in a group and which clients only let it in.
+ * A line on who is in a group, which clients only let it in, and its gid on hosts.
  *
  * @param group - The group.
  * @returns The line.
@@ -32,6 +32,30 @@ function summaryOf(group: Group): string {
   return joinStats(
     group.members.length === 0 ? 'No users' : `${formatCount(group.members.length, 'user')}: ${members}`,
     group.clients.length > 0 && `Limits ${group.clients.map((client) => client.name).join(', ')}`,
+    typeof group.gidNumber === 'number' && `gid ${group.gidNumber}`,
+  );
+}
+
+/**
+ * The badges beside a group's name: the admin group, and a name hosts can't use.
+ *
+ * @param props - The group.
+ * @param props.group - The group.
+ */
+function GroupBadges({ group }: { group: Group }) {
+  const hasBadges = group.isProtected || !group.isPosixName;
+  if (!hasBadges) {
+    return null;
+  }
+  return (
+    <>
+      {group.isProtected && <Badge variant="secondary">Admins</Badge>}
+      {!group.isPosixName && (
+        <Badge variant="warning-soft" title="Hosts logging in over LDAP don't see it as a group.">
+          Not a POSIX name
+        </Badge>
+      )}
+    </>
   );
 }
 
@@ -83,7 +107,7 @@ function GroupsPage() {
                   key={group.name}
                   title={group.name}
                   description={summaryOf(group)}
-                  meta={group.isProtected ? <Badge variant="secondary">Admins</Badge> : null}
+                  meta={<GroupBadges group={group} />}
                   actionSlot={
                     <>
                       <Button

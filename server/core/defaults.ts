@@ -581,3 +581,36 @@ export const LDAP_DEFAULTS: Readonly<LdapSettings> = /* @__PURE__ */ Object.free
   bindLogSeconds: 300,
   maxFilterDepth: 32,
 });
+
+/**
+ * POSIX accounts and groups in the LDAP directory, for hosts that log users in from it. Users' uids and groups' gids
+ * come from two ranges that never overlap, so a user's private group (gid = uid) can't clash with a group. Both stay
+ * below systemd's reserved ids (60000 and up, `nobody` at 65534) and the subordinate ids rootless containers use
+ * (100000 and up).
+ */
+export interface PosixSettings {
+  /** The first uid a user is given. */
+  firstUid: number;
+  /** The last uid there is to give. A user past it has no POSIX account. */
+  lastUid: number;
+  /** The first gid a group is given. */
+  firstGid: number;
+  /** The last gid there is to give. A group past it is not a POSIX group. */
+  lastGid: number;
+  /** Where a user's home directory is while the operator has not chosen; `{username}` is their username. */
+  homeDirectory: string;
+  /** The login shell while the operator has not chosen. */
+  loginShell: string;
+  /** Longest home directory template or login shell, in characters. */
+  maxPathLength: number;
+}
+
+export const POSIX_DEFAULTS: Readonly<PosixSettings> = /* @__PURE__ */ Object.freeze({
+  firstUid: 10_000,
+  lastUid: 39_999,
+  firstGid: 40_000,
+  lastGid: 59_999,
+  homeDirectory: '/home/{username}',
+  loginShell: '/bin/bash',
+  maxPathLength: 255,
+});

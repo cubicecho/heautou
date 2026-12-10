@@ -147,14 +147,26 @@ function withDefaults(user: User): User {
   };
 }
 
+/** Told about a change to the users, so what keeps something per user can follow. */
+export interface UserStoreHooks {
+  /** Told once a user is added and saved, before `create` resolves. */
+  onCreate?: (user: PublicUser) => Promise<void>;
+}
+
 /**
  * Builds the user store over its document.
  *
  * @param document - The document holding every user.
  * @param [now] - The clock, in epoch milliseconds, for `createdAt`.
+ * @param [hooks] - What to tell about changes.
  * @returns The store.
  */
-export function createUserStore(document: DataDocument<User[]>, now: () => number = Date.now): UserStore {
+export function createUserStore(
+  document: DataDocument<User[]>,
+  now: () => number = Date.now,
+  hooks: UserStoreHooks = {},
+): UserStore {
+  const { onCreate = async () => {} } = hooks;
   const stored = (): User[] => document.read().map(withDefaults);
   const findStored = (id: string): User | null => stored().find((user) => user.id === id) ?? null;
 
@@ -216,6 +228,7 @@ export function createUserStore(document: DataDocument<User[]>, now: () => numbe
         createdAt: new Date(now()).toISOString(),
       };
       await write((users) => [...users, user]);
+      await onCreate(toPublic(user));
       return toPublic(user);
     },
     update: async (id, input) => {

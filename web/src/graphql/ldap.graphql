@@ -3,6 +3,8 @@ fragment LdapFields on Ldap {
   baseDn
   isBaseDnSet
   derivedBaseDn
+  homeDirectory
+  loginShell
 }
 
 query Ldap {
@@ -13,6 +15,12 @@ query Ldap {
 
 mutation SetLdapBaseDn($baseDn: String) {
   setLdapBaseDn(baseDn: $baseDn) {
+    ...LdapFields
+  }
+}
+
+mutation SetPosixAccounts($homeDirectory: String, $loginShell: String) {
+  setPosixAccounts(homeDirectory: $homeDirectory, loginShell: $loginShell) {
     ...LdapFields
   }
 }

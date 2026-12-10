@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { PASSWORD_RULE_DEFAULTS } from '../core/defaults.ts';
+import { PASSWORD_RULE_DEFAULTS, POSIX_DEFAULTS } from '../core/defaults.ts';
 import { badInput, errorMessage } from '../core/errors.ts';
 import { parseInput } from '../core/validation.ts';
 import type { DataDocument } from '../db/document.ts';
@@ -18,6 +18,10 @@ export interface SettingsDocument {
   checkPasswordBreaches?: boolean;
   /** The LDAP directory's base DN. Unset, it is derived from the issuer's host. */
   ldapBaseDn?: string;
+  /** Where POSIX users' home directories are, `{username}` standing for each one's username. */
+  posixHomeDirectory?: string;
+  /** POSIX users' login shell. */
+  posixLoginShell?: string;
 }
 
 /** The attribute types a base DN may be made of. */
@@ -50,6 +54,49 @@ const passwordRulesSchema = z.object({
     .optional(),
   checkBreaches: z.boolean().optional(),
 });
+
+/** What every POSIX account in the LDAP directory shares. */
+export interface PosixAccountSettings {
+  /** Where each home directory is; `{username}` stands for the user's username. */
+  homeDirectory: string;
+  /** The login shell. */
+  loginShell: string;
+}
+
+/** What `{username}` in the home directory template stands for. */
+export const USERNAME_PLACEHOLDER = '{username}';
+/** A character no path in a directory entry may hold: a control character. */
+const CONTROL_CHARACTER = /\p{Cc}/u;
+
+/**
+ * Checks an absolute path a host is told, such as a login shell.
+ *
+ * @param field - What it is, for the message.
+ * @returns The schema.
+ */
+const absolutePath = (field: string) =>
+  z
+    .string()
+    .trim()
+    .max(POSIX_DEFAULTS.maxPathLength, `${field}: use at most ${POSIX_DEFAULTS.maxPathLength} characters`)
+    .refine((path) => path.startsWith('/'), `${field}: give an absolute path, starting with /`)
+    .refine((path) => !CONTROL_CHARACTER.test(path), `${field}: leave out control characters`);
+
+const posixAccountSettingsSchema = z.object({
+  homeDirectory: absolutePath('homeDirectory').nullable().optional(),
+  loginShell: absolutePath('loginShell').nullable().optional(),
+});
+
+/**
+ * Writes a user's home directory from the template.
+ *
+ * @param template - The template, such as `/home/{username}`.
+ * @param username - The user's username.
+ * @returns The path.
+ */
+export function homeDirectoryOf(template: string, username: string): string {
+  return template.replaceAll(USERNAME_PLACEHOLDER, username);
+}
 
 /** Whether plain http redirect URIs are allowed, and why. */
 export interface HttpRedirectSetting {
@@ -103,6 +150,23 @@ export interface SettingsStore {
    * @throws BAD_USER_INPUT for an empty DN, one that does not parse, or one with another type of component.
    */
   setLdapBaseDn: (baseDn: string | null) => Promise<LdapBaseDnSetting>;
+  /**
+   * Reads what every POSIX account shares.
+   *
+   * @returns The home directory template and login shell, each falling back to `POSIX_DEFAULTS` while unset.
+   */
+  posixAccounts: () => PosixAccountSettings;
+  /**
+   * Changes what every POSIX account shares.
+   *
+   * @param changes - The settings to change: one left out keeps its value, and null goes back to the default.
+   * @returns The settings.
+   * @throws BAD_USER_INPUT for a path that is not absolute, too long, or holds a control character.
+   */
+  setPosixAccounts: (changes: {
+    homeDirectory?: string | null;
+    loginShell?: string | null;
+  }) => Promise<PosixAccountSettings>;
 }
 
 /**
@@ -157,6 +221,13 @@ export function createSettingsStore(document: DataDocument<SettingsDocument>, is
     const chosen = document.read().ldapBaseDn;
     return { baseDn: chosen ?? derivedBaseDn, isSet: chosen !== undefined, derived: derivedBaseDn };
   };
+  const posixAccounts = (): PosixAccountSettings => {
+    const { posixHomeDirectory, posixLoginShell } = document.read();
+    return {
+      homeDirectory: posixHomeDirectory ?? POSIX_DEFAULTS.homeDirectory,
+      loginShell: posixLoginShell ?? POSIX_DEFAULTS.loginShell,
+    };
+  };
   return {
     httpRedirects,
     setHttpRedirects: async (isAllowed) => {
@@ -184,6 +255,21 @@ export function createSettingsStore(document: DataDocument<SettingsDocument>, is
         return parsed === null ? rest : { ...rest, ldapBaseDn: parsed };
       });
       return ldapBaseDn();
+    },
+    posixAccounts,
+    setPosixAccounts: async (changes) => {
+      const { homeDirectory, loginShell } = parseInput(posixAccountSettingsSchema, changes);
+      await document.update((current) => {
+        const { posixHomeDirectory, posixLoginShell, ...rest } = current;
+        const home = homeDirectory === undefined ? posixHomeDirectory : homeDirectory;
+        const shell = loginShell === undefined ? posixLoginShell : loginShell;
+        return {
+          ...rest,
+          ...(home === null || home === undefined ? {} : { posixHomeDirectory: home }),
+          ...(shell === null || shell === undefined ? {} : { posixLoginShell: shell }),
+        };
+      });
+      return posixAccounts();
     },
   };
 }

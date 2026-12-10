@@ -51,6 +51,10 @@ export type Attributes = Readonly<Record<string, readonly string[]>>;
 
 /** Attributes whose values are names, compared as names rather than as text. */
 const DN_ATTRIBUTES = new Set(['member', 'memberof']);
+/** Attributes whose values are integers, ordered as numbers rather than as text. */
+const INTEGER_ATTRIBUTES = new Set(['uidnumber', 'gidnumber']);
+/** An integer as a filter writes it. */
+const INTEGER = /^-?\d+$/;
 
 /**
  * Reads an attribute's values, matching its name in any case and ignoring options such as `;lang-en`.
@@ -111,6 +115,27 @@ function isEqual(attribute: string, value: string, asked: string): boolean {
 }
 
 /**
+ * Orders an entry's value against the one an ordering filter asks for: integers as numbers, anything else as text in
+ * any case.
+ *
+ * @param attribute - The attribute.
+ * @param value - The entry's value.
+ * @param asked - The filter's value.
+ * @returns Below zero when the value sorts first, zero when equal, above zero when it sorts after.
+ */
+function compareValues(attribute: string, value: string, asked: string): number {
+  const isInteger = INTEGER_ATTRIBUTES.has(attribute.toLowerCase()) && INTEGER.test(value) && INTEGER.test(asked);
+  if (isInteger) {
+    return Number(value) - Number(asked);
+  }
+  const [left, right] = [value.toLowerCase(), asked.toLowerCase()];
+  if (left === right) {
+    return 0;
+  }
+  return left < right ? -1 : 1;
+}
+
+/**
  * Says whether an entry matches a filter. An attribute the entry doesn't have matches nothing, so `not` of it matches.
  *
  * @param filter - The filter.
@@ -140,11 +165,11 @@ export function matchesFilter(filter: Filter, attributes: Attributes): boolean {
     }
     case FilterKind.GreaterOrEqual:
       return (valuesOf(attributes, filter.attribute) ?? []).some(
-        (value) => value.toLowerCase() >= filter.value.toLowerCase(),
+        (value) => compareValues(filter.attribute, value, filter.value) >= 0,
       );
     case FilterKind.LessOrEqual:
       return (valuesOf(attributes, filter.attribute) ?? []).some(
-        (value) => value.toLowerCase() <= filter.value.toLowerCase(),
+        (value) => compareValues(filter.attribute, value, filter.value) <= 0,
       );
   }
 }

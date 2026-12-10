@@ -82,6 +82,7 @@ const LABELS: Record<AuditType, string> = {
   PROTECTED_SITE_DELETED: 'Protected site removed',
   PROXY_COOKIE_DOMAIN_SET: 'Proxy cookie domain changed',
   LDAP_BASE_DN_SET: 'LDAP base DN changed',
+  LDAP_POSIX_ACCOUNTS_SET: 'LDAP home directory or shell changed',
 };
 
 /** The labels by the type's GraphQL name and by the value the account route sends. */

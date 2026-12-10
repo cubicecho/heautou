@@ -1,6 +1,6 @@
 import type { Context } from '../core/context.ts';
 import { AuditType, recordAdminChange, SETTINGS_TARGET } from '../store/audit.ts';
-import type { LdapBaseDnSetting } from '../store/settings.ts';
+import type { LdapBaseDnSetting, PosixAccountSettings } from '../store/settings.ts';
 
 /** The LDAP part of the admin API: whether the directory is on, and its base DN. */
 export const LDAP_TYPE_DEFS = /* GraphQL */ `
@@ -14,6 +14,10 @@ export const LDAP_TYPE_DEFS = /* GraphQL */ `
     isBaseDnSet: Boolean!
     "The base DN derived from the issuer's host: auth.home.lan gives dc=home,dc=lan."
     derivedBaseDn: String!
+    "Where POSIX users' home directories are; {username} stands for each one's username."
+    homeDirectory: String!
+    "POSIX users' login shell."
+    loginShell: String!
   }
 
   extend type Query {
@@ -24,6 +28,8 @@ export const LDAP_TYPE_DEFS = /* GraphQL */ `
   extend type Mutation {
     "Sets the LDAP directory's base DN, made of dc, o and ou components. Null follows the issuer's host again."
     setLdapBaseDn(baseDn: String): Ldap!
+    "Sets the home directory template and login shell of every POSIX account. One left out keeps its value; null goes back to the default."
+    setPosixAccounts(homeDirectory: String, loginShell: String): Ldap!
   }
 `;
 
@@ -33,17 +39,27 @@ interface LdapView {
   baseDn: string;
   isBaseDnSet: boolean;
   derivedBaseDn: string;
+  homeDirectory: string;
+  loginShell: string;
 }
 
 /**
  * Describes the directory.
  *
- * @param port - The port it listens on, or null.
- * @param setting - The base DN setting.
+ * @param ctx - Request context.
  * @returns The view.
  */
-function ldapView(port: number | null, setting: LdapBaseDnSetting): LdapView {
-  return { port, baseDn: setting.baseDn, isBaseDnSet: setting.isSet, derivedBaseDn: setting.derived };
+function ldapView(ctx: Context): LdapView {
+  const setting: LdapBaseDnSetting = ctx.settings.ldapBaseDn();
+  const posix: PosixAccountSettings = ctx.settings.posixAccounts();
+  return {
+    port: ctx.ldapPort,
+    baseDn: setting.baseDn,
+    isBaseDnSet: setting.isSet,
+    derivedBaseDn: setting.derived,
+    homeDirectory: posix.homeDirectory,
+    loginShell: posix.loginShell,
+  };
 }
 
 /** The resolvers for the LDAP directory, merged with the rest of the schema's. */
@@ -57,8 +73,7 @@ export const ldapResolvers = {
      * @param ctx - Request context.
      * @returns The port and base DN.
      */
-    ldap: (_parent: unknown, _args: unknown, ctx: Context): LdapView =>
-      ldapView(ctx.ldapPort, ctx.settings.ldapBaseDn()),
+    ldap: (_parent: unknown, _args: unknown, ctx: Context): LdapView => ldapView(ctx),
   },
   Mutation: {
     /**
@@ -75,7 +90,27 @@ export const ldapResolvers = {
         baseDn: setting.baseDn,
         chosenBy: setting.isSet ? 'operator' : 'issuer',
       });
-      return ldapView(ctx.ldapPort, setting);
+      return ldapView(ctx);
+    },
+    /**
+     * Resolves `Mutation.setPosixAccounts`.
+     *
+     * @param _parent - Unused.
+     * @param args - The home directory template and the login shell; one left out keeps its value.
+     * @param ctx - Request context.
+     * @returns The directory, with the new settings.
+     */
+    setPosixAccounts: async (
+      _parent: unknown,
+      args: { homeDirectory?: string | null; loginShell?: string | null },
+      ctx: Context,
+    ): Promise<LdapView> => {
+      const posix = await ctx.settings.setPosixAccounts(args);
+      recordAdminChange(ctx, AuditType.LdapPosixAccountsSet, SETTINGS_TARGET, {
+        homeDirectory: posix.homeDirectory,
+        loginShell: posix.loginShell,
+      });
+      return ldapView(ctx);
     },
   },
 };

@@ -14,6 +14,7 @@ import type { ProviderKeys } from '../store/keys.ts';
 import type { MailDocument } from '../store/mail.ts';
 import type { PairingDocument } from '../store/pairings.ts';
 import type { PasswordLinkDocument } from '../store/password-links.ts';
+import type { PosixIdsDocument } from '../store/posix-ids.ts';
 import { EMPTY_PROTECTED_SITES, type ProtectedSite, type ProtectedSitesDocument } from '../store/protected-sites.ts';
 import type { ProxySession, ProxySessionDocument } from '../store/proxy-sessions.ts';
 import type { SettingsDocument } from '../store/settings.ts';
@@ -69,6 +70,7 @@ export const DOCUMENT_NAMES = {
   protectedSites: 'protected-sites',
   proxySessions: 'proxy-sessions',
   adminPasswordReset: 'admin-password-reset',
+  posixIds: 'posix-ids',
 } as const;
 
 /** The directory oidc-provider's models were kept in, one file per model. */
@@ -669,6 +671,7 @@ export const KEYS_DOCUMENT = singleDocument<ProviderKeys | null>(DOCUMENT_NAMES.
 export const BRANDING_DOCUMENT = singleDocument<Partial<Branding>>(DOCUMENT_NAMES.branding, {});
 export const SETTINGS_DOCUMENT = singleDocument<SettingsDocument>(DOCUMENT_NAMES.settings, {});
 export const MAIL_DOCUMENT = singleDocument<MailDocument>(DOCUMENT_NAMES.mail, {});
+export const POSIX_IDS_DOCUMENT = singleDocument<PosixIdsDocument>(DOCUMENT_NAMES.posixIds, {});
 /** Not in `DOCUMENT_MAPPINGS`: it is about this server's environment, so backups and restores leave it alone. */
 export const ADMIN_PASSWORD_RESET_DOCUMENT = singleDocument<AdminPasswordResetDocument>(
   DOCUMENT_NAMES.adminPasswordReset,
@@ -743,4 +746,5 @@ export const DOCUMENT_MAPPINGS: readonly LooseMapping[] = [
   loosen(BRANDING_DOCUMENT),
   loosen(SETTINGS_DOCUMENT),
   loosen(MAIL_DOCUMENT),
+  loosen(POSIX_IDS_DOCUMENT),
 ];

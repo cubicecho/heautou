@@ -2,6 +2,7 @@ import type { UserFieldsFragment } from '@/__generated__/graphql';
 import { ComboboxField, InputField, TextareaField, useAppForm } from '@/components/app-form';
 import { DialogLayout } from '@/components/dialog-layout';
 import { PasswordField } from '@/components/password-field';
+import { SectionHeading } from '@/components/section-heading';
 import { Button } from '@/components/ui/button';
 import { FormElement } from '@/components/ui/form-element';
 import { claimsOf, claimsProblem, claimsText } from '@/core/claims';
@@ -9,6 +10,7 @@ import { useGroupOptions } from '@/core/groups';
 import { SaveFailure } from '@/core/save-failure';
 import { useCreateUser, useUpdateUser } from '@/core/users';
 import { PasswordStrengthMeter } from '@/passwords/strength-meter';
+import { PosixAccount } from '@/users/posix-account';
 
 /** The shortest password the form takes. The server takes any; this is a typo guard. */
 const MIN_PASSWORD_LENGTH = 8;
@@ -139,6 +141,12 @@ export function UserFormDialog({ user, open, onOpenChange, onInvited }: UserForm
             placeholder="quota=50GB"
             validators={{ onChange: ({ value }) => claimsProblem(value) }}
           />
+          {isEdit && (
+            <div className="grid gap-2">
+              <SectionHeading title="Host login" level={3} />
+              <PosixAccount user={user} />
+            </div>
+          )}
           <SaveFailure error={failure} />
         </div>
       }

@@ -81,6 +81,13 @@ fragment UserFields on User {
     lastUsedAt
   }
   pictureUrl
+  posix {
+    isPosixName
+    uidNumber
+    gidNumber
+    homeDirectory
+    loginShell
+  }
 }
 
 query Provider {
@@ -235,6 +242,8 @@ query Groups {
   groups {
     name
     isProtected
+    gidNumber
+    isPosixName
     members {
       id
       username

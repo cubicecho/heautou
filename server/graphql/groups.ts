@@ -1,7 +1,8 @@
 import type { GraphQLResolveInfo } from 'graphql';
 import type { Context } from '../core/context.ts';
 import { AuditType, groupTarget, recordAdminChange } from '../store/audit.ts';
-import { deleteGroup, type Group, listGroups, renameGroup } from '../store/groups.ts';
+import { assignPosixIds, deleteGroup, type Group, listGroups, renameGroup } from '../store/groups.ts';
+import { isPosixName } from '../store/posix-ids.ts';
 import { type GeneratedRow, GeneratedTable, rowsWhere } from './rows.ts';
 
 /** The groups part of the admin API: the groups users and clients name, renamed or removed everywhere at once. */
@@ -15,6 +16,10 @@ export const GROUP_TYPE_DEFS = /* GraphQL */ `
     clients: [Client!]!
     "Whether it is the admin group, which cannot be renamed or removed."
     isProtected: Boolean!
+    "Its gid in the LDAP directory. Null when none was left to give."
+    gidNumber: Int
+    "Whether its name can be a POSIX group name (lower case, a letter or _ first, at most 32 characters). Without one the directory serves it as no POSIX group."
+    isPosixName: Boolean!
   }
 
   extend type Query {
@@ -55,6 +60,22 @@ export const groupResolvers = {
      */
     clients: (group: Group, _args: unknown, ctx: Context, info: GraphQLResolveInfo): Promise<GeneratedRow[]> =>
       rowsWhere(ctx, info, GeneratedTable.Clients, { clientId: { inArray: group.clientIds } }),
+    /**
+     * Resolves `Group.gidNumber`.
+     *
+     * @param group - The group.
+     * @param _args - Unused.
+     * @param ctx - Request context.
+     * @returns Its gid, or null.
+     */
+    gidNumber: (group: Group, _args: unknown, ctx: Context): number | null => ctx.posixIds.gidOf(group.name),
+    /**
+     * Resolves `Group.isPosixName`.
+     *
+     * @param group - The group.
+     * @returns Whether its name can be a POSIX group name.
+     */
+    isPosixName: (group: Group): boolean => isPosixName(group.name),
   },
   Query: {
     /**
@@ -65,7 +86,11 @@ export const groupResolvers = {
      * @param ctx - Request context.
      * @returns Every group.
      */
-    groups: (_parent: unknown, _args: unknown, ctx: Context): Group[] => listGroups(ctx),
+    groups: async (_parent: unknown, _args: unknown, ctx: Context): Promise<Group[]> => {
+      // A group seen for the first time gets its gid.
+      await assignPosixIds(ctx);
+      return listGroups(ctx);
+    },
   },
   Mutation: {
     /**

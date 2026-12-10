@@ -5,6 +5,8 @@ import { PROFILE_DEFAULTS } from '../core/defaults.ts';
 import { notFound } from '../core/errors.ts';
 import type { SessionInfo } from '../oidc/sessions.ts';
 import { AuditType, recordAdminChange, userTarget } from '../store/audit.ts';
+import { isPosixName } from '../store/posix-ids.ts';
+import { homeDirectoryOf } from '../store/settings.ts';
 import type { NewUser, PublicUser, UserFields } from '../store/users.ts';
 import { type GeneratedRow, GeneratedTable, requiredRow, rowWhere } from './rows.ts';
 
@@ -30,6 +32,22 @@ export const USER_TYPE_DEFS = /* GraphQL */ `
     secondFactors: SecondFactors!
     "The URL of their profile picture, which the picture claim holds. Null when they have none or pictures are off."
     pictureUrl: String
+    "Their POSIX account in the LDAP directory, which hosts log them in with."
+    posix: PosixAccount!
+  }
+
+  "A user's POSIX account: what Linux hosts and NAS boxes see of them over LDAP."
+  type PosixAccount {
+    "Whether the username can be a POSIX name (lower case, a letter or _ first, at most 32 characters). Without one the directory serves no POSIX account."
+    isPosixName: Boolean!
+    "Their uid. Null when none was left to give."
+    uidNumber: Int
+    "Their primary group's gid: their private group, whose gid is their uid. Null with no uid."
+    gidNumber: Int
+    "Their home directory, from the template under Settings. Null when they have no POSIX account."
+    homeDirectory: String
+    "Their login shell, from Settings. Null when they have no POSIX account."
+    loginShell: String
   }
 
   "Whether profile pictures can be set, which needs an S3 bucket."
@@ -113,6 +131,15 @@ export const USER_TYPE_DEFS = /* GraphQL */ `
 /** What `Session` resolves from. */
 interface SessionView extends Omit<SessionInfo, 'clientIds'> {
   clientNames: string[];
+}
+
+/** What `PosixAccount` resolves from. */
+interface PosixAccountView {
+  isPosixName: boolean;
+  uidNumber: number | null;
+  gidNumber: number | null;
+  homeDirectory: string | null;
+  loginShell: string | null;
 }
 
 /** The part of a generated `User` row the hand-written fields read. */
@@ -204,6 +231,30 @@ export const userResolvers = {
     secondFactors: (row: UserRow, _args: unknown, ctx: Context) => {
       const { hasTotp, recoveryCodesLeft, passkeys } = ctx.factors.summary(row.id);
       return { hasTotp, recoveryCodesLeft, passkeyCount: passkeys.length };
+    },
+    /**
+     * Resolves `User.posix`.
+     *
+     * @param row - The user's row.
+     * @param _args - Unused.
+     * @param ctx - Request context.
+     * @returns Their POSIX account, its fields null when the directory serves none.
+     */
+    posix: (row: UserRow, _args: unknown, ctx: Context): PosixAccountView => {
+      const username = ctx.users.find(row.id)?.username ?? '';
+      const isPosix = isPosixName(username);
+      const uid = isPosix ? ctx.posixIds.uidOf(row.id) : null;
+      if (uid === null) {
+        return { isPosixName: isPosix, uidNumber: null, gidNumber: null, homeDirectory: null, loginShell: null };
+      }
+      const { homeDirectory, loginShell } = ctx.settings.posixAccounts();
+      return {
+        isPosixName: isPosix,
+        uidNumber: uid,
+        gidNumber: uid,
+        homeDirectory: homeDirectoryOf(homeDirectory, username),
+        loginShell,
+      };
     },
   },
   Query: {
@@ -310,6 +361,7 @@ export const userResolvers = {
       await ctx.passwordLinks.cancelFor(user.id);
       await ctx.factors.removeAll(user.id);
       await ctx.upstreams.removeUser(user.id);
+      await ctx.posixIds.removeUser(user.id);
       await ctx.pictures.discard(user);
       ctx.host.refresh();
       recordAdminChange(ctx, AuditType.UserDeleted, userTarget(user));

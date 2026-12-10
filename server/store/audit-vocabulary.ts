@@ -159,6 +159,8 @@ export const AuditType = {
   ProxyCookieDomainSet: 'proxy_cookie_domain_set',
   /** The LDAP directory's base DN was set, or left to follow the issuer again. */
   LdapBaseDnSet: 'ldap_base_dn_set',
+  /** The home directory template or login shell of the LDAP directory's POSIX accounts changed. */
+  LdapPosixAccountsSet: 'ldap_posix_accounts_set',
 } as const;
 export type AuditType = (typeof AuditType)[keyof typeof AuditType];
 

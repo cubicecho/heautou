@@ -1,0 +1,1 @@
+ALTER TYPE "audit_type" ADD VALUE 'ldap_posix_accounts_set';
