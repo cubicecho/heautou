@@ -144,7 +144,9 @@ function ApisPage() {
                     {api.allowedClients.length === 0 && <Badge variant="warning">No clients</Badge>}
                   </>
                 }
-                meta={<span className="font-mono text-foreground/60 text-xs">{api.identifier}</span>}
+                description={
+                  <span className="wrap-anywhere font-mono text-foreground/60 text-xs">{api.identifier}</span>
+                }
                 actionSlot={
                   <>
                     <Button

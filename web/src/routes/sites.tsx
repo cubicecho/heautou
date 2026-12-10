@@ -269,9 +269,11 @@ function SitesPage() {
                 open={openId === site.id}
                 onOpenChange={(next) => setOpenId(next ? site.id : null)}
                 title={site.name}
-                meta={
+                description={
+                  <span className="wrap-anywhere font-mono text-foreground/60 text-xs">{addressOf(site)}</span>
+                }
+                badgesSlot={
                   <>
-                    <span className="font-mono text-foreground/60 text-xs">{addressOf(site)}</span>
                     {site.allowedGroups.length > 0 && <Badge variant="secondary">Limited</Badge>}
                     {site.requireSecondFactor && <Badge variant="outline">Second factor</Badge>}
                   </>
