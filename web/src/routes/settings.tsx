@@ -7,6 +7,7 @@ import { PageLayout } from '@/components/page-layout';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useBranding } from '@/core/branding';
 import { KeysSection } from '@/keys/keys-section';
+import { LdapSection } from '@/ldap/ldap-section';
 import type { SlotNode } from '@/lib/utils';
 import { MailSection } from '@/mail/mail-section';
 import { PasswordRulesSection } from '@/passwords/password-rules-section';
@@ -17,13 +18,14 @@ export const Route = createFileRoute('/settings')({
 });
 
 /** The parts of the settings page, each a tab, in the order the tabs show them. */
-const SETTINGS_SECTIONS = ['sign-in', 'email', 'branding', 'maintenance'] as const;
+const SETTINGS_SECTIONS = ['sign-in', 'email', 'ldap', 'branding', 'maintenance'] as const;
 type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 
 /** What each tab is called. */
 const SECTION_LABELS = {
   'sign-in': 'Sign-in',
   email: 'Email',
+  ldap: 'LDAP',
   branding: 'Branding',
   maintenance: 'Keys and backup',
 } as const satisfies Record<SettingsSection, string>;
@@ -48,6 +50,7 @@ const SECTION_CONTENT = {
     </>
   ),
   email: () => <MailSection />,
+  ldap: () => <LdapSection />,
   branding: () => <BrandingTab />,
   maintenance: () => (
     <>
@@ -58,8 +61,8 @@ const SECTION_CONTENT = {
 } as const satisfies Record<SettingsSection, () => SlotNode>;
 
 /**
- * The provider's own settings, in tabs: sign-in (password rules and redirect URIs), email, branding, and keys and
- * backups. Sign-in providers are on the Users page.
+ * The provider's own settings, in tabs: sign-in (password rules and redirect URIs), email, the LDAP directory,
+ * branding, and keys and backups. Sign-in providers are on the Users page.
  */
 function SettingsPage() {
   const { section = 'sign-in' } = Route.useSearch();
@@ -68,7 +71,7 @@ function SettingsPage() {
     <Tabs value={section} className="h-full">
       <PageLayout
         title="Settings"
-        description="How this provider checks passwords and redirect URIs, sends email, presents itself, signs tokens and backs up its data."
+        description="How this provider checks passwords and redirect URIs, sends email, serves its directory, presents itself, signs tokens and backs up its data."
         width="prose"
         headerContentSlot={
           <TabsList aria-label="Settings">

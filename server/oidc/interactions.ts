@@ -2,6 +2,7 @@ import type { AuthenticationResponseJSON } from '@simplewebauthn/server';
 import express, { type Request, type Response, Router } from 'express';
 import type Provider from 'oidc-provider';
 import { z } from 'zod';
+import { checkPassword, PasswordCheck } from '../account/credentials.ts';
 import { clientDisplayName } from '../admin/admin-client.ts';
 import { HTTP_DEFAULTS, TWO_FACTOR_DEFAULTS } from '../core/defaults.ts';
 import { errorMessage } from '../core/errors.ts';
@@ -519,21 +520,19 @@ export function createInteractionRouter(deps: InteractionDeps): Router {
         detail: named === null ? { username, ...detail } : detail,
       });
     };
-    const wait = throttle.wait(ip, username);
-    if (wait > 0) {
-      record(AuditType.SignInThrottled);
-      sendTooMany(res, wait);
-      return;
-    }
     try {
-      const user = await users.authenticate(username, password);
-      if (user === null) {
-        throttle.fail(ip, username);
+      const checked = await checkPassword({ users, throttle }, { ip, username, password });
+      if (checked.outcome === PasswordCheck.Throttled) {
+        record(AuditType.SignInThrottled);
+        sendTooMany(res, checked.waitSeconds);
+        return;
+      }
+      if (checked.outcome === PasswordCheck.Wrong) {
         record(AuditType.SignInFailed);
         sendRefusal(res, HttpStatus.Unauthorized, 'That username and password do not match.');
         return;
       }
-      throttle.succeed(username);
+      const { user } = checked;
       const isAllowed = await refuseUnlessAllowed(provider, req, res, user, record);
       if (isAllowed === false) {
         return;

@@ -31,6 +31,8 @@ ENV DATA_DIR=/data
 RUN mkdir -p /data && chown node:node /data
 VOLUME /data
 EXPOSE 3000
+# The LDAP directory, only listening when LDAP_PORT is set (to 3890 for this mapping).
+EXPOSE 3890
 USER node
 
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s \

@@ -16,6 +16,7 @@ import { CLIENT_TYPE_DEFS, clientResolvers } from './clients.ts';
 import { TABLE_DESCRIPTION, TABLE_DOCS } from './docs.ts';
 import { FORWARD_AUTH_TYPE_DEFS, forwardAuthResolvers } from './forward-auth.ts';
 import { GROUP_TYPE_DEFS, groupResolvers } from './groups.ts';
+import { LDAP_TYPE_DEFS, ldapResolvers } from './ldap.ts';
 import { MAIL_TYPE_DEFS, mailResolvers } from './mail.ts';
 import { PAIRING_TYPE_DEFS, pairingResolvers } from './pairing.ts';
 import { SELECTION_NAMING, withKeysSelected } from './rows.ts';
@@ -69,6 +70,7 @@ const HAND_WRITTEN = [
   { typeDefs: AUDIT_TYPE_DEFS, resolvers: auditResolvers },
   { typeDefs: MAIL_TYPE_DEFS, resolvers: mailResolvers },
   { typeDefs: FORWARD_AUTH_TYPE_DEFS, resolvers: forwardAuthResolvers },
+  { typeDefs: LDAP_TYPE_DEFS, resolvers: ldapResolvers },
 ];
 
 /** The ordering a list runs with when the request passes none: oldest first, and the audit log newest first. */

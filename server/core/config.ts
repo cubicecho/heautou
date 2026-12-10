@@ -37,6 +37,28 @@ function envNumber(value: string | undefined, fallback: number): number {
  */
 export const port = (): number => envNumber(process.env.PORT, HTTP_DEFAULTS.port);
 
+/** The highest TCP port. */
+const MAX_PORT = 65_535;
+
+/**
+ * The port the LDAP directory listens on.
+ *
+ * @returns `LDAP_PORT`, or null when it is unset, which leaves the directory off.
+ * @throws When `LDAP_PORT` is set to something that is not a port number.
+ */
+export const ldapPort = (): number | null => {
+  const raw = process.env.LDAP_PORT?.trim() ?? '';
+  if (raw === '') {
+    return null;
+  }
+  const parsed = Number(raw);
+  const isPort = Number.isInteger(parsed) && parsed > 0 && parsed <= MAX_PORT;
+  if (isPort === false) {
+    throw new Error(`LDAP_PORT is "${raw}". Set it to a port number such as 3890, or leave it unset to turn LDAP off.`);
+  }
+  return parsed;
+};
+
 /**
  * Whether this is a production run. GraphiQL is off and the built web app is served.
  *

@@ -9,6 +9,7 @@ import {
   forwardAuthTrustedProxies,
   isProduction,
   issuerUrl,
+  ldapPort,
   type S3Config,
   s3Config,
   secretKeys,
@@ -37,6 +38,8 @@ try {
   bucket = s3Config();
   // So does a trusted proxy list with an entry that is not an address or a range.
   createProxyTrust(forwardAuthTrustedProxies(), () => false);
+  // So does an LDAP_PORT that is not a port.
+  ldapPort();
   const directory = dataDir();
   // Owner only when made here; an existing directory, such as a mounted volume, keeps its mode.
   mkdirSync(directory, { recursive: true, mode: DIR_MODE });

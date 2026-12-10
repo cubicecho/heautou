@@ -556,3 +556,28 @@ export const FORWARD_AUTH_DEFAULTS: Readonly<ForwardAuthSettings> = /* @__PURE__
   refusalLogSeconds: 300,
   maxNameLength: 60,
 });
+
+/** The LDAP directory heautou serves its users and groups in, read-only, when `LDAP_PORT` is set. */
+export interface LdapSettings {
+  /** Most entries one search returns. A client may ask for fewer, never more. */
+  sizeLimit: number;
+  /** Largest request a client may send, in bytes. A bigger one closes the connection. */
+  maxMessageBytes: number;
+  /** How long a connection may stay open without a request, in seconds. */
+  idleSeconds: number;
+  /** Most connections open at once. */
+  maxConnections: number;
+  /** How long one user's accepted binds are logged once, in seconds, since apps bind at every sign-in. */
+  bindLogSeconds: number;
+  /** How deeply a search filter's and, or and not may nest. A deeper one closes the connection. */
+  maxFilterDepth: number;
+}
+
+export const LDAP_DEFAULTS: Readonly<LdapSettings> = /* @__PURE__ */ Object.freeze({
+  sizeLimit: 1000,
+  maxMessageBytes: 65_536,
+  idleSeconds: 600,
+  maxConnections: 256,
+  bindLogSeconds: 300,
+  maxFilterDepth: 32,
+});

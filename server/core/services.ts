@@ -25,6 +25,7 @@ import {
 } from '../db/documents.ts';
 import { forwardAuthUrls, proxyClientMetadata } from '../forward-auth/client.ts';
 import type { ForwardAuthConfig } from '../forward-auth/routes.ts';
+import { createLoginThrottle, type LoginThrottle } from '../http/rate-limit.ts';
 import { createMailer, type Mailer, type MailTransportFactory, smtpTransport } from '../mail/mailer.ts';
 import { sendNotifications } from '../mail/notifications.ts';
 import { createAdapterFactory, openModelDocuments } from '../oidc/adapter.ts';
@@ -110,6 +111,8 @@ export interface ServiceSettings {
   trustedProxies?: readonly string[] | null;
   /** `RESET_ADMIN_PASSWORD` and `RESET_ADMIN_USERNAME`, applied once at boot. Unset or null, nothing is reset. */
   adminPasswordReset?: AdminPasswordReset | null;
+  /** `LDAP_PORT`, which the LDAP directory listens on. Unset or null, the directory is off. */
+  ldapPort?: number | null;
 }
 
 /** Everything the HTTP app is built from. */
@@ -170,6 +173,10 @@ export interface Services {
   forwardAuth: ForwardAuthConfig;
   /** What became of the admin password reset in the environment, for boot to log. Null when none was set. */
   adminPasswordReset: AdminPasswordResetResult | null;
+  /** Slows password guessing; every password check counts against it, on the web and over LDAP. */
+  throttle: LoginThrottle;
+  /** The port the LDAP directory listens on, or null when it is off. */
+  ldapPort: number | null;
 }
 
 /**
@@ -385,5 +392,7 @@ export async function openServices(settings: ServiceSettings): Promise<Services>
     proxySessions,
     forwardAuth,
     adminPasswordReset,
+    throttle: createLoginThrottle(now),
+    ldapPort: settings.ldapPort ?? null,
   };
 }

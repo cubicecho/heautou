@@ -19,9 +19,13 @@ services:
       # A forgotten admin password, set once on the next start; see .env.example. Remove both afterwards.
       RESET_ADMIN_PASSWORD: ${RESET_ADMIN_PASSWORD:-}
       RESET_ADMIN_USERNAME: ${RESET_ADMIN_USERNAME:-}
+      # The read-only LDAP directory's port; unset leaves it off. See docs/ldap.md.
+      LDAP_PORT: ${LDAP_PORT:-}
       NODE_ENV: production
     ports:
       - "${PORT:-3000}:3000"
+      # The LDAP directory, with LDAP_PORT=3890.
+      # - "3890:3890"
     volumes:
       # The database (PGlite, in /data/pg) unless DATABASE_URL names a Postgres.
       - heautou-data:/data

@@ -12,7 +12,8 @@ only these, in code, tests, docs and reviews.
 
 Heautou gives the apps on a self-hosted network one shared sign-in: an OpenID Connect
 provider with an admin UI for its operator, an account page for each user, and forward auth
-for sites that can't speak OpenID Connect themselves.
+for sites that can't speak OpenID Connect themselves. Apps that only speak LDAP read the users and
+groups from a read-only LDAP directory and check passwords with a bind.
 
 ## Flow
 
@@ -20,6 +21,7 @@ for sites that can't speak OpenID Connect themselves.
 app → /oidc/auth → interaction → sign-in page → (password | passkey | upstream) → second factor → grant → code → app
 admin UI → web sign-in (built-in client heautou-admin) → web session → /graphql → store → document → tables
 reverse proxy → /auth/verify → proxy session → grant still stands? user allowed? → 200 + Remote-* headers
+LDAP client → LDAP_PORT → bind (checkPassword, shared throttle) | search → tree built from the stores
 app (setup URL) → /oidc/reg with the pairing's token → registration policy → client store (source: paired)
 store change → document in memory → write queue → tables;  audit.record → write queue → audit_entries
 backup: data set → archive (files) → restore: check → data set replaces all → stores reload → provider rebuilt
@@ -41,6 +43,7 @@ Who can change things, and through what. Read from the guards, not the docs.
 | Anyone in a browser | Nobody signed in | The interaction routes, `/setup`, `/set-password`, forgot password | Sign in; make the first admin while `setup.ts` allows; set a password with a valid password link; ask for a reset link when it is on |
 | App (client) | A registered OIDC client | `/oidc/*` (oidc-provider) | Its own grants and tokens; with a setup URL's token its own registration (RFC 7591), then its registration through RFC 7592 |
 | Reverse proxy | An address `createProxyTrust` believes | `/auth/verify`, `/auth/sign-in`, `/auth/callback`, `/auth/sign-out` | Proxy sessions (by signing a user in or out) |
+| LDAP client | Anyone who reaches `LDAP_PORT` | `server/ldap/server.ts`: anonymous searches, password binds | Nothing: writes answer `unwillingToPerform`; failed binds count against the sign-in throttle |
 | Upstream provider | Another OIDC provider or GitHub | `/upstream/:id/callback` | Nothing itself; its answer may create a user or link an identity, as the upstream's settings allow |
 | The server | The running process | Boot and timers | Makes keys on first boot, rotates them at boot when due, imports an older data directory once, sets an admin's password from `RESET_ADMIN_PASSWORD` once, prunes the audit log |
 | Shell operator | Someone with the data, the server stopped | `npm run backup`, `npm run db:migrate` | Replaces all data from an archive; applies migrations |
@@ -150,6 +153,8 @@ Owner: `server/store/audit.ts`.
 | `/graphql`, admin POSTs and the login POST take only same-origin JSON | `sameOriginJson` / `sameOriginPost` in `server/http/guards.ts` |
 | A setup URL works once, for `PAIRING_DEFAULTS.linkSeconds` | `server/oidc/pairing.ts`, `server/store/pairings.ts` |
 | A user outside a client's `allowedGroups`, or disabled, gets no code | `findAccount` in `server/oidc/provider.ts`, the `account_refused` policy check |
+| Every password check, web or LDAP, counts against one sign-in throttle | `checkPassword` in `server/account/credentials.ts`, on `services.throttle` |
+| The LDAP directory never shows a disabled user, a hash or a secret, and changes nothing | `server/ldap/directory.ts`, `server/ldap/server.ts` |
 | A protected site that requires a second factor sees only `acr` `mfa` sessions | `server/forward-auth/routes.ts` |
 | A rule or limit the web checks too (a site host, an upstream id, the archive and logo sizes, a password's guessable words) is the server's own, imported | `@server/` imports of `server/core/defaults.ts`, `server/core/password-words.ts`, `server/store/site-host.ts`, `server/store/upstream-id.ts`; `tests/web/server-imports.test.ts` keeps what the web imports free of Node-only code |
 | A restore writes nothing unless every file parses and every sealed value opens | `readBackup` in `server/store/backup.ts`, then one transaction in `server/db/data-set.ts` |
@@ -252,9 +257,18 @@ Owner: `server/store/audit.ts`.
 - **Verify:** the reverse proxy's per-request question "may this request through?". Owner:
   `/auth/verify` in `server/forward-auth/routes.ts`.
 
+### LDAP
+
+- **LDAP directory:** the users and groups served read-only over LDAP on `LDAP_PORT`, for apps
+  that sign users in with a bind. Anyone may search it; a bind checks the password alone.
+  Owner: `server/ldap/`.
+- **Base DN:** the name every entry is under, derived from the issuer's host unless the
+  operator sets one. Owner: `ldapBaseDn` in `server/store/settings.ts`, `server/ldap/dn.ts`.
+
 ### Operating it
 
-- **Settings:** the operator's choices: plain http redirect URIs, the password rules, email.
+- **Settings:** the operator's choices: plain http redirect URIs, the password rules, email,
+  the LDAP base DN.
   Owner: `server/store/settings.ts`, `server/store/mail.ts`.
 - **Branding:** the name and logo the pages and emails show. Owner: `server/store/branding.ts`.
 - **Email:** optional mail for invites, resets, forgot password and notifications, through

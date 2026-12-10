@@ -1,5 +1,6 @@
 // Boot only. Preflight is the first import: it exits with a sentence when the configuration is unusable.
 import './core/preflight.ts';
+import type { Server as NetServer } from 'node:net';
 import { adminUrls } from './admin/admin-client.ts';
 import { AdminPasswordResetOutcome } from './admin/password-reset.ts';
 import {
@@ -11,6 +12,7 @@ import {
   forwardAuthTrustedProxies,
   isProduction,
   issuerUrl,
+  ldapPort,
   port,
   s3Config,
   secretKeys,
@@ -29,6 +31,7 @@ import { importDataDirectory, isUnstarted } from './db/import.ts';
 import { openFailure } from './db/lock.ts';
 import { createApp } from './http/app.ts';
 import { stopOnSignals } from './http/shutdown.ts';
+import { closeLdapServer, createLdapServer } from './ldap/server.ts';
 import { mailServerFromEnv } from './mail/env.ts';
 import { cookieDomainProblem } from './store/protected-sites.ts';
 
@@ -106,6 +109,7 @@ async function openOrExit(database: OpenDatabase): Promise<Services> {
       proxyCookieDomain: forwardAuthCookieDomain(),
       trustedProxies: forwardAuthTrustedProxies(),
       adminPasswordReset: adminPasswordReset(),
+      ldapPort: ldapPort(),
     });
   } catch (error) {
     if (error instanceof SecretKeyError) {
@@ -137,6 +141,27 @@ if (domainProblem !== null) {
   console.warn(`[boot] FORWARD_AUTH_COOKIE_DOMAIN: ${domainProblem}. Signing in to protected sites will not stick.`);
 }
 
+/**
+ * Starts the LDAP directory.
+ *
+ * @param directoryPort - `LDAP_PORT`.
+ * @returns The listening server.
+ */
+function startDirectory(directoryPort: number): NetServer {
+  const directory = createLdapServer(services);
+  directory.on('error', (error) => {
+    console.error(`[ldap] Could not listen on port ${directoryPort}: ${errorMessage(error)}`);
+    process.exit(1);
+  });
+  return directory.listen(directoryPort, LISTEN_HOST, () => {
+    console.log(
+      `[ldap] Read-only directory on ldap://localhost:${directoryPort}, base ${services.settings.ldapBaseDn().baseDn}. Anyone on the network may search it.`,
+    );
+  });
+}
+
+const directory = services.ldapPort === null ? null : startDirectory(services.ldapPort);
+
 const server = createApp(services).listen(port(), LISTEN_HOST, () => {
   console.log(
     `[boot] heautou ${version()} on http://localhost:${port()}, issuer ${services.issuer}, data in ${database.label}`,
@@ -149,6 +174,11 @@ const server = createApp(services).listen(port(), LISTEN_HOST, () => {
     );
   }
   stopOnSignals(server, {
+    before: async () => {
+      if (directory !== null) {
+        await closeLdapServer(directory);
+      }
+    },
     after: async () => {
       await services.settled();
       await database.close();

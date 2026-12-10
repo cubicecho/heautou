@@ -1,7 +1,9 @@
 import { z } from 'zod';
 import { PASSWORD_RULE_DEFAULTS } from '../core/defaults.ts';
+import { badInput, errorMessage } from '../core/errors.ts';
 import { parseInput } from '../core/validation.ts';
 import type { DataDocument } from '../db/document.ts';
+import { deriveBaseDn, formatDn, parseDn } from '../ldap/dn.ts';
 
 /** The highest score zxcvbn gives a password. */
 export const MAX_PASSWORD_SCORE = 4;
@@ -14,6 +16,21 @@ export interface SettingsDocument {
   minPasswordScore?: number;
   /** Whether new passwords are looked up in Have I Been Pwned. */
   checkPasswordBreaches?: boolean;
+  /** The LDAP directory's base DN. Unset, it is derived from the issuer's host. */
+  ldapBaseDn?: string;
+}
+
+/** The attribute types a base DN may be made of. */
+const BASE_DN_TYPES = new Set(['dc', 'o', 'ou']);
+
+/** The LDAP directory's base DN, and where it comes from. */
+export interface LdapBaseDnSetting {
+  /** The base DN the directory serves. */
+  baseDn: string;
+  /** False while the operator has not chosen, so it follows the issuer. */
+  isSet: boolean;
+  /** The base DN derived from the issuer's host, which an unset one follows. */
+  derived: string;
 }
 
 /** What a new password must pass besides its length. */
@@ -72,13 +89,54 @@ export interface SettingsStore {
    * @throws BAD_USER_INPUT for a score outside 0 to `MAX_PASSWORD_SCORE`.
    */
   setPasswordRules: (changes: Partial<PasswordRules>) => Promise<PasswordRules>;
+  /**
+   * Reads the LDAP directory's base DN.
+   *
+   * @returns The setting. Unset, it is derived from the issuer's host.
+   */
+  ldapBaseDn: () => LdapBaseDnSetting;
+  /**
+   * Sets the LDAP directory's base DN.
+   *
+   * @param baseDn - A DN of `dc`, `o` and `ou` components, or null to follow the issuer again.
+   * @returns The setting.
+   * @throws BAD_USER_INPUT for an empty DN, one that does not parse, or one with another type of component.
+   */
+  setLdapBaseDn: (baseDn: string | null) => Promise<LdapBaseDnSetting>;
+}
+
+/**
+ * Checks a base DN and writes it in its usual form.
+ *
+ * @param baseDn - What the operator typed.
+ * @returns The DN with lower-case types and no spaces around the separators.
+ * @throws BAD_USER_INPUT for an empty DN, one that does not parse, or one with another type of component.
+ */
+function parseBaseDn(baseDn: string): string {
+  let parsed: ReturnType<typeof parseDn>;
+  try {
+    parsed = parseDn(baseDn);
+  } catch (error) {
+    throw badInput(`baseDn: ${errorMessage(error)}`);
+  }
+  if (parsed.length === 0) {
+    throw badInput('baseDn: give the base DN, such as dc=home,dc=lan');
+  }
+  const components = parsed.flat().map(({ type, value }) => ({ type: type.toLowerCase(), value }));
+  const isContainer = components.every(({ type, value }) => BASE_DN_TYPES.has(type) && value.trim() !== '');
+  if (isContainer === false) {
+    throw badInput('baseDn: use dc, o and ou components only, such as dc=home,dc=lan');
+  }
+  return formatDn(
+    parsed.map((rdn) => rdn.map(({ type, value }) => ({ type: type.toLowerCase(), value: value.trim() }))),
+  );
 }
 
 /**
  * Opens the settings store on its document.
  *
  * @param document - The document. Missing, every setting follows its default.
- * @param issuer - The provider's issuer, which the http redirect default follows.
+ * @param issuer - The provider's issuer, which the http redirect and LDAP base DN defaults follow.
  * @returns The store.
  */
 export function createSettingsStore(document: DataDocument<SettingsDocument>, issuer: string): SettingsStore {
@@ -93,6 +151,11 @@ export function createSettingsStore(document: DataDocument<SettingsDocument>, is
       minScore: minPasswordScore ?? PASSWORD_RULE_DEFAULTS.minScore,
       checkBreaches: checkPasswordBreaches ?? PASSWORD_RULE_DEFAULTS.checkBreaches,
     };
+  };
+  const derivedBaseDn = deriveBaseDn(issuer);
+  const ldapBaseDn = (): LdapBaseDnSetting => {
+    const chosen = document.read().ldapBaseDn;
+    return { baseDn: chosen ?? derivedBaseDn, isSet: chosen !== undefined, derived: derivedBaseDn };
   };
   return {
     httpRedirects,
@@ -112,6 +175,15 @@ export function createSettingsStore(document: DataDocument<SettingsDocument>, is
         ...(checkBreaches === undefined ? {} : { checkPasswordBreaches: checkBreaches }),
       }));
       return passwordRules();
+    },
+    ldapBaseDn,
+    setLdapBaseDn: async (baseDn) => {
+      const parsed = baseDn === null ? null : parseBaseDn(baseDn);
+      await document.update((current) => {
+        const { ldapBaseDn: _previous, ...rest } = current;
+        return parsed === null ? rest : { ...rest, ldapBaseDn: parsed };
+      });
+      return ldapBaseDn();
     },
   };
 }
