@@ -132,7 +132,7 @@ function GroupsPage() {
                   actionSlot={
                     <>
                       <Label
-                        className="gap-2 font-normal"
+                        className="flex items-center gap-2 font-normal"
                         title="Show in the LDAP directory: its members appear there and may bind."
                       >
                         <Switch
