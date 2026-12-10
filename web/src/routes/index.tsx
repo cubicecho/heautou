@@ -25,6 +25,8 @@ const ENDPOINTS = [
  * @param props - What the URL is called, and the URL.
  */
 function UrlRow({ label, url, hint }: { label: string; url: string; hint?: string }) {
+  // Mid-sentence the label is lower case, except an initialism such as JWKS.
+  const isInitialism = label === label.toUpperCase();
   return (
     <PropertyRow
       label={label}
@@ -32,7 +34,7 @@ function UrlRow({ label, url, hint }: { label: string; url: string; hint?: strin
       hint={hint}
       code
       copyValue={url}
-      copyLabel={`Copy ${label.toLowerCase()} URL`}
+      copyLabel={`Copy ${isInitialism ? label : label.toLowerCase()} URL`}
     />
   );
 }
