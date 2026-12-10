@@ -40,7 +40,7 @@ function AddSshKeyForm({ confirmWith }: { confirmWith: KeyConfirmation }) {
       <Alert
         variant="info"
         title="Confirm it is you first"
-        description="Adding a key is confirmed with your password or a second factor. Set a password, or add an authenticator app or a passkey, then add your key."
+        description="Adding a key is confirmed with your password or a second factor, and your account has neither. Set up an authenticator app or a passkey above, or ask your admin for a link to set a password, then add your key."
       />
     );
   }
