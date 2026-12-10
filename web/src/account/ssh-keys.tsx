@@ -1,3 +1,4 @@
+import { Link } from '@tanstack/react-router';
 import { SshKeyItem } from '@/account/ssh-key-item';
 import { InputField, PasswordField, TextareaField, useAppForm } from '@/components/app-form';
 import { EmptyState } from '@/components/empty-state';
@@ -20,7 +21,7 @@ const CONFIRM_DESCRIPTION = 'A key lets whoever holds it log in as you, so addin
 
 /**
  * Adds a key from a pasted line of a `.pub` file, confirmed with the user's password, authenticator code or
- * passkey, since a key lets whoever holds it log in to hosts.
+ * passkey, since a key lets whoever holds it log in to hosts. A user with none of those is sent to the Security tab.
  *
  * @param props - How the user confirms.
  * @param props.confirmWith - As the server says.
@@ -39,17 +40,26 @@ function AddSshKeyForm({ confirmWith }: { confirmWith: Confirmation }) {
       <Alert
         variant="info"
         title="Confirm it is you first"
-        description="Adding a key is confirmed with your password or a second factor, and your account has neither. Set a password or set up an authenticator app or a passkey above, then add your key."
+        description={
+          <>
+            Adding a key is confirmed with your password or a second factor, and your account has neither. Set a
+            password, or set up an authenticator app or a passkey, under{' '}
+            <Link to="/account" search={{ section: 'security' }} className="underline underline-offset-4">
+              Security
+            </Link>
+            , then add your key.
+          </>
+        }
       />
     );
   }
 
   return (
-    <FormElement onSubmit={() => submitForm(form)} className="grid gap-2">
+    <FormElement onSubmit={() => submitForm(form)} className="grid gap-4">
       <TextareaField
         form={form}
         name="key"
-        label="Add a public key"
+        label="Public key"
         rows={KEY_ROWS}
         spellCheck={false}
         autoComplete="off"
@@ -82,7 +92,7 @@ function AddSshKeyForm({ confirmWith }: { confirmWith: Confirmation }) {
         />
       )}
       {add.error !== null && <Alert variant="destructive" title="Key not added" description={messageOf(add.error)} />}
-      {add.isSuccess && <Alert variant="info" description="Your key is added, in the list above." />}
+      {add.isSuccess && <Alert variant="info" description="Your key is added, under Your keys." />}
       <div className="flex justify-end">
         <form.AppForm>
           <form.SubmitButton variant="outline" createLabel="Add key" />
@@ -102,39 +112,43 @@ export function SshKeysSection() {
   const list = keys.data?.keys ?? [];
 
   return (
-    <Section
-      title="SSH keys"
-      description="Hosts that log users in from this directory let you in with these keys. Heautou only ever holds the public half."
-      contentSlot={
-        keys.isError ? (
-          <LoadError error={keys.error} onRetry={keys.refetch} what="your SSH keys" />
-        ) : keys.isPending ? (
-          <Spinner />
-        ) : (
-          <div className="grid gap-4">
-            {list.length === 0 ? (
-              <EmptyState compact title="No SSH keys yet." />
-            ) : (
-              <List
-                label="SSH keys"
-                contentSlot={list.map((key) => (
-                  <SshKeyItem
-                    key={key.id}
-                    sshKey={key}
-                    owner="you"
-                    isRemoving={remove.isPending}
-                    onRemove={() => remove.mutate(key.id)}
-                  />
-                ))}
-              />
-            )}
-            {remove.error !== null && (
-              <Alert variant="destructive" title="Key not removed" description={messageOf(remove.error)} />
-            )}
-            <AddSshKeyForm confirmWith={keys.data.confirmWith} />
-          </div>
-        )
-      }
-    />
+    <>
+      <Section
+        title="Your keys"
+        description="Hosts that log users in from this directory let you in with these keys. Heautou only ever holds the public half."
+        contentSlot={
+          keys.isError ? (
+            <LoadError error={keys.error} onRetry={keys.refetch} what="your SSH keys" />
+          ) : keys.isPending ? (
+            <Spinner />
+          ) : (
+            <div className="grid gap-4">
+              {list.length === 0 ? (
+                <EmptyState compact title="No SSH keys yet." />
+              ) : (
+                <List
+                  label="SSH keys"
+                  contentSlot={list.map((key) => (
+                    <SshKeyItem
+                      key={key.id}
+                      sshKey={key}
+                      owner="you"
+                      isRemoving={remove.isPending}
+                      onRemove={() => remove.mutate(key.id)}
+                    />
+                  ))}
+                />
+              )}
+              {remove.error !== null && (
+                <Alert variant="destructive" title="Key not removed" description={messageOf(remove.error)} />
+              )}
+            </div>
+          )
+        }
+      />
+      {keys.data !== undefined && (
+        <Section title="Add a key" contentSlot={<AddSshKeyForm confirmWith={keys.data.confirmWith} />} />
+      )}
+    </>
   );
 }
