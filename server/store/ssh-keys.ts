@@ -37,8 +37,8 @@ export interface SshKeyStore {
    * @param userId - The user.
    * @param line - The public key line: type, base64 and an optional comment.
    * @returns Once saved: the key.
-   * @throws BAD_USER_INPUT for a key `parseSshPublicKey` refuses, one the user has already, or one past
-   * `maxKeysPerUser`.
+   * @throws BAD_USER_INPUT for a key `parseSshPublicKey` refuses, one the user or another account has already, or one
+   * past `maxKeysPerUser`.
    */
   add: (userId: string, line: string) => Promise<SshKey>;
   /**
@@ -89,9 +89,13 @@ export function createSshKeyStore(
     add: async (userId, line) => {
       const parsed = parseSshPublicKey(line, settings);
       const own = listFor(userId);
-      const isDuplicate = own.some((key) => key.fingerprint === parsed.fingerprint);
-      if (isDuplicate) {
+      const holder = document.read().find((key) => key.fingerprint === parsed.fingerprint);
+      if (holder?.userId === userId) {
         throw badInput(`key: you added this key already (${parsed.fingerprint}).`);
+      }
+      // Which account has it is not said: the key's fingerprint must not tell one user about another.
+      if (holder !== undefined) {
+        throw badInput('key: this key is already on another account. A key may be on one account only.');
       }
       if (own.length >= settings.maxKeysPerUser) {
         throw badInput(`key: a user may have at most ${settings.maxKeysPerUser} keys. Remove one first.`);

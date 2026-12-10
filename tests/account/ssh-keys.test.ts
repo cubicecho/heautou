@@ -77,6 +77,15 @@ describe('SSH keys on the account page', () => {
     expect(app.services.sshKeys.listFor(adaId)).toHaveLength(1);
   });
 
+  it('refuses a key already on another account, without naming it', async () => {
+    await postAndRead(browser, KEYS_PATH, { key: ED25519.line });
+    const grace = await createTestUser(app, { username: 'grace' });
+    const refusal = app.services.sshKeys.add(grace.id, ED25519.line);
+    await expect(refusal).rejects.toThrow(/already on another account/);
+    await expect(refusal).rejects.not.toThrow(/ada/);
+    expect(app.services.sshKeys.listFor(grace.id)).toHaveLength(0);
+  });
+
   it('caps how many keys a user may have', async () => {
     for (let index = 0; index < SSH_KEY_DEFAULTS.maxKeysPerUser; index += 1) {
       await app.services.sshKeys.add(adaId, freshEd25519Line(`key ${index}`));

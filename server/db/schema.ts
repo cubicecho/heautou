@@ -249,7 +249,8 @@ export const userSshKeys = pgTable(
   },
   (table) => [
     index('idx_user_ssh_keys_user_id').on(table.userId),
-    uniqueIndex('uq_user_ssh_keys_user_id_fingerprint').on(table.userId, table.fingerprint),
+    // A key belongs to one account: hosts would otherwise let either user in with it.
+    uniqueIndex('uq_user_ssh_keys_fingerprint').on(table.fingerprint),
   ],
 );
 
