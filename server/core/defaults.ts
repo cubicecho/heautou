@@ -310,12 +310,15 @@ export interface AuditSettings {
   pruneEveryEntries: number;
   /** How many of their own sign-ins a user sees on their account page. */
   accountEntries: number;
+  /** Longest username an entry keeps for a sign-in no user has, in characters. A longer one is cut short. */
+  maxUsernameLength: number;
 }
 
 export const AUDIT_DEFAULTS: Readonly<AuditSettings> = /* @__PURE__ */ Object.freeze({
   keptEntries: 20_000,
   pruneEveryEntries: 100,
   accountEntries: 20,
+  maxUsernameLength: 128,
 });
 
 /** How second factors (an authenticator app, recovery codes, passkeys) are made and checked. */
@@ -581,6 +584,14 @@ export interface LdapSettings {
   maxPendingRequests: number;
   /** Most answer bytes waiting to be sent on one connection before it stops reading requests until they are. */
   maxWriteBufferBytes: number;
+  /** Requests one address may send per window. Past it, each is answered `busy`. */
+  requestsPerIp: number;
+  /** Binds with a password one address may send per window. Past it, each is refused without checking it. */
+  bindsPerIp: number;
+  /** The window `requestsPerIp` and `bindsPerIp` are counted in, in seconds. */
+  requestWindowSeconds: number;
+  /** How long a refused bind is logged once per address and username, in seconds. */
+  refusalLogSeconds: number;
 }
 
 export const LDAP_DEFAULTS: Readonly<LdapSettings> = /* @__PURE__ */ Object.freeze({
@@ -595,4 +606,8 @@ export const LDAP_DEFAULTS: Readonly<LdapSettings> = /* @__PURE__ */ Object.free
   maxValueBytes: 1024,
   maxPendingRequests: 128,
   maxWriteBufferBytes: 1_048_576,
+  requestsPerIp: 600,
+  bindsPerIp: 60,
+  requestWindowSeconds: 60,
+  refusalLogSeconds: 300,
 });

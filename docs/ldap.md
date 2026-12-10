@@ -95,8 +95,13 @@ tree. Filters may use `&`, `|`, `!`, `=`, `~=` (the same as `=`), substrings (`u
 
 Binds have a sign-in throttle of their own, with the web sign-in's limits per address and per username but separate
 counts: guessing over LDAP slows binds for that username, never the web sign-in, and failures on the web never slow
-binds. Failed, throttled and refused binds are in the Activity log with the
-method `ldap`; an accepted bind is logged once per user every five minutes, since apps bind at every sign-in.
+binds. One address may also send at most 60 binds with a password and 600 requests a minute; past that a bind is
+refused without its password being checked and any other request answers `busy` (51).
+
+Failed, throttled and refused binds are in the Activity log with the method `ldap`, each once per address and
+username every five minutes; a name that is neither a person's DN nor a username is logged as `not_a_user`, without
+the name, and an unknown username is cut to 128 characters. An accepted bind is logged once per user every five
+minutes, since apps bind at every sign-in.
 
 ## Examples
 

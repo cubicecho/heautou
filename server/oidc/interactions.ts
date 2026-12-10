@@ -11,7 +11,7 @@ import { authenticationOptions, relyingPartyOf, verifyAuthentication } from '../
 import { HttpStatus } from '../core/wire.ts';
 import { sameOriginJson, sendRefusal } from '../http/guards.ts';
 import { type LoginThrottle, sendTooMany } from '../http/rate-limit.ts';
-import { type AuditEvent, type AuditLog, AuditType, actorOf } from '../store/audit.ts';
+import { type AuditEvent, type AuditLog, AuditType, actorOf, typedUsername } from '../store/audit.ts';
 import type { ClientStore } from '../store/clients.ts';
 import type { FactorStore } from '../store/factors.ts';
 import type { UpstreamProvider, UpstreamStore } from '../store/upstreams.ts';
@@ -517,7 +517,7 @@ export function createInteractionRouter(deps: InteractionDeps): Router {
         actor: named === null ? null : actorOf(named),
         ip: req.ip ?? null,
         target: clientId === null ? undefined : clientTargetIn(clients, clientId),
-        detail: named === null ? { username, ...detail } : detail,
+        detail: named === null ? { username: typedUsername(username), ...detail } : detail,
       });
     };
     try {

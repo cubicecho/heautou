@@ -7,7 +7,8 @@ import { errorMessage } from '../core/errors.ts';
 import { createExpiringMap } from '../core/expiring-map.ts';
 import type { Services } from '../core/services.ts';
 import { MS_PER_SECOND } from '../core/wire.ts';
-import { type AuditEvent, AuditType, actorOf } from '../store/audit.ts';
+import { createRateLimiter } from '../http/rate-limit.ts';
+import { type AuditEvent, AuditType, actorOf, typedUsername } from '../store/audit.ts';
 import type { PublicUser } from '../store/users.ts';
 import { BerError, readElement, readHeader } from './ber.ts';
 import { PEOPLE_OU, personDn, searchDirectory } from './directory.ts';
@@ -44,6 +45,19 @@ const BIND_REFUSED = 'The name or password is wrong.';
 const READ_ONLY = 'This directory is read-only.';
 /** Who an anonymous connection is bound as. */
 const ANONYMOUS = '';
+/** Why a bind whose name is neither a person's DN nor a username was refused, in its `reason` detail. */
+const NOT_A_USER = 'not_a_user';
+/** What a request past the address's rate is told. */
+const TOO_MANY = 'Too many requests from this address. Try again later.';
+
+/** The response each kind of request gets, or null for one that has none. A write's is on the request. */
+const RESPONSE_OPS: Readonly<Record<Exclude<RequestKind, typeof RequestKind.Write>, LdapOp | null>> = Object.freeze({
+  [RequestKind.Bind]: LdapOp.BindResponse,
+  [RequestKind.Search]: LdapOp.SearchResultDone,
+  [RequestKind.Extended]: LdapOp.ExtendedResponse,
+  [RequestKind.Unbind]: null,
+  [RequestKind.Abandon]: null,
+});
 
 /** Each server's open connections, so it can be stopped at once. */
 const openSockets = new WeakMap<Server, Set<Socket>>();
@@ -92,30 +106,62 @@ export function createLdapServer(
   const settings = { ...LDAP_DEFAULTS, ...overrides };
   const { users, settings: providerSettings, ldapThrottle, audit } = services;
   const bindsLogged = createExpiringMap<true>(settings.bindLogSeconds, now);
+  const refusalsLogged = createExpiringMap<true>(settings.refusalLogSeconds, now);
+  const windowSeconds = settings.requestWindowSeconds;
+  const requestsByIp = createRateLimiter({ limit: settings.requestsPerIp, windowSeconds, now });
+  const bindsByIp = createRateLimiter({ limit: settings.bindsPerIp, windowSeconds, now });
   const sockets = new Set<Socket>();
 
   /**
-   * Records a bind against the user it named.
+   * Records a bind against the user it named. A username no user has is kept cut short.
    *
    * @param type - How it went.
    * @param ip - The client's address.
-   * @param username - The username tried.
+   * @param username - The username tried, or null when the name was not a user's.
    * @param named - The user with that username, or null.
    * @param [detail] - What else to keep.
    */
   const recordBind = (
     type: AuditType,
     ip: string,
-    username: string,
+    username: string | null,
     named: PublicUser | null,
     detail: AuditEvent['detail'] = {},
   ): void => {
+    const isUnknownUsername = named === null && username !== null;
     audit.record({
       type,
       actor: named === null ? null : actorOf(named),
       ip,
-      detail: named === null ? { method: LDAP_METHOD, username, ...detail } : { method: LDAP_METHOD, ...detail },
+      detail: isUnknownUsername
+        ? { method: LDAP_METHOD, username: typedUsername(username), ...detail }
+        : { method: LDAP_METHOD, ...detail },
     });
+  };
+
+  /**
+   * Records a refused bind once per address, username and outcome every `refusalLogSeconds`.
+   *
+   * @param type - How it went.
+   * @param ip - The client's address.
+   * @param username - The username tried, or null when the name was not a user's.
+   * @param named - The user with that username, or null.
+   * @param [detail] - What else to keep.
+   */
+  const recordRefusal = (
+    type: AuditType,
+    ip: string,
+    username: string | null,
+    named: PublicUser | null,
+    detail: AuditEvent['detail'] = {},
+  ): void => {
+    const key = `${type} ${ip} ${username?.toLowerCase() ?? ''}`;
+    const isLogged = refusalsLogged.get(key) !== null;
+    if (isLogged) {
+      return;
+    }
+    refusalsLogged.set(key, true);
+    recordBind(type, ip, username, named, detail);
   };
 
   /**
@@ -129,23 +175,29 @@ export function createLdapServer(
   const bindAs = async (name: string, password: string, ip: string): Promise<string | null> => {
     const baseDn = providerSettings.ldapBaseDn().baseDn;
     const username = usernameOf(name, baseDn);
-    if (username === null) {
-      recordBind(AuditType.SignInFailed, ip, name, null);
+    const named =
+      username === null ? null : (users.list().find((candidate) => candidate.username === username) ?? null);
+    if (bindsByIp.isBlocked(ip)) {
+      recordRefusal(AuditType.SignInThrottled, ip, username, named);
       return null;
     }
-    const named = users.list().find((candidate) => candidate.username === username) ?? null;
+    bindsByIp.add(ip);
+    if (username === null) {
+      recordRefusal(AuditType.SignInFailed, ip, null, null, { reason: NOT_A_USER });
+      return null;
+    }
     const checked = await checkPassword({ users, throttle: ldapThrottle }, { ip, username, password });
     if (checked.outcome === PasswordCheck.Throttled) {
-      recordBind(AuditType.SignInThrottled, ip, username, named);
+      recordRefusal(AuditType.SignInThrottled, ip, username, named);
       return null;
     }
     if (checked.outcome === PasswordCheck.Wrong) {
-      recordBind(AuditType.SignInFailed, ip, username, named);
+      recordRefusal(AuditType.SignInFailed, ip, username, named);
       return null;
     }
     const { user } = checked;
     if (user.disabled) {
-      recordBind(AuditType.SignInRefused, ip, username, user, { reason: 'disabled' });
+      recordRefusal(AuditType.SignInRefused, ip, username, user, { reason: 'disabled' });
       return null;
     }
     const isLogged = bindsLogged.get(user.id) !== null;
@@ -243,6 +295,14 @@ export function createLdapServer(
      */
     const answer = async (request: LdapRequest): Promise<void> => {
       const { messageId } = request;
+      const responseOp = request.kind === RequestKind.Write ? request.responseOp : RESPONSE_OPS[request.kind];
+      if (responseOp !== null) {
+        if (requestsByIp.isBlocked(ip)) {
+          send([encodeResult(messageId, responseOp, ResultCode.Busy, TOO_MANY)]);
+          return;
+        }
+        requestsByIp.add(ip);
+      }
       switch (request.kind) {
         case RequestKind.Bind: {
           boundAs = ANONYMOUS;

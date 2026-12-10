@@ -186,8 +186,12 @@ The LDAP directory (`LDAP_PORT`) is plain LDAP with no TLS: anyone who reaches t
 anonymously (names, usernames, emails and groups, never a hash or secret), and a bind sends the password in the
 clear. A bind checks the password alone, so a user with a second factor binds without it. Every failed bind
 answers `invalidCredentials` whatever the reason, a name with an empty password `unwillingToPerform`, and nothing
-can be written over LDAP. A message over `LDAP_DEFAULTS.maxMessageBytes`, malformed, or with a filter nested past
-`maxFilterDepth` closes the connection.
+can be written over LDAP. A message over `LDAP_DEFAULTS.maxMessageBytes`, malformed, with a filter nested past
+`maxFilterDepth` or with more than `maxFilterNodes` parts, or with a DN or value past `maxDnBytes` or `maxValueBytes`
+closes the connection, as do more than `maxPendingRequests` unanswered requests; a connection stops being read while
+its unsent answers pass `maxWriteBufferBytes`. One address gets `requestsPerIp` requests (then `busy`) and
+`bindsPerIp` binds a window, and a refused bind is logged once per address and username every `refusalLogSeconds`,
+an unknown username cut to `AUDIT_DEFAULTS.maxUsernameLength` and a name that is not a user's never kept.
 Profile pictures (`picture`, with `profile`) are in the S3 bucket, never in the database and so never in a backup; the bucket stays private and `/users/:id/picture` is public by the user's id, as apps show it. An upload is same-origin only (`image/*` is not a type a cross-site form can send), at most `PROFILE_DEFAULTS.maxPictureBytes`, checked by its magic bytes against its `Content-Type`, decoded within `maxInputPixels` and re-encoded as PNG, so no metadata or trailing bytes survive; it is served with `nosniff` and a `sandbox` CSP. Deleting a user deletes their picture; a bucket that fails then is logged. `picture_set` and `picture_removed` go in the audit log.
 
 Subscriptions are Yoga's server-sent events on the same `/graphql` POST (`Accept: text/event-stream`), behind the same

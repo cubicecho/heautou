@@ -2,6 +2,7 @@ import { once } from 'node:events';
 import type { Server } from 'node:net';
 import {
   Attribute,
+  BusyError,
   Change,
   Client,
   InvalidCredentialsError,
@@ -9,7 +10,7 @@ import {
   UnwillingToPerformError,
 } from 'ldapts';
 import type { LdapSettings } from '../../server/core/defaults.ts';
-import { RATE_LIMIT_DEFAULTS } from '../../server/core/defaults.ts';
+import { AUDIT_DEFAULTS, RATE_LIMIT_DEFAULTS } from '../../server/core/defaults.ts';
 import { ExtendedOid } from '../../server/ldap/protocol.ts';
 import { closeLdapServer, createLdapServer } from '../../server/ldap/server.ts';
 import { AuditType } from '../../server/store/audit.ts';
@@ -151,9 +152,23 @@ describe('the LDAP directory', () => {
       types: [AuditType.SignInFailed, AuditType.SignInRefused],
     });
     expect(entries.map(({ type, actor, detail }) => ({ type, username: actor?.username, detail }))).toEqual([
-      { type: AuditType.SignInFailed, username: undefined, detail: { method: 'ldap', username: `cn=alice,${GROUPS}` } },
+      { type: AuditType.SignInFailed, username: undefined, detail: { method: 'ldap', reason: 'not_a_user' } },
       { type: AuditType.SignInRefused, username: 'bob', detail: { method: 'ldap', reason: 'disabled' } },
       { type: AuditType.SignInFailed, username: 'alice', detail: { method: 'ldap' } },
+    ]);
+  });
+
+  it('logs a refused bind once per address and username, and a long unknown username cut short', async () => {
+    const before = (await app.services.audit.list({ types: [AuditType.SignInFailed] })).entries.length;
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      await expect(connect().bind('alicia', 'wrong horse')).rejects.toBeInstanceOf(InvalidCredentialsError);
+    }
+    const long = 'y'.repeat(AUDIT_DEFAULTS.maxUsernameLength * 4);
+    await expect(connect().bind(long, 'wrong horse')).rejects.toBeInstanceOf(InvalidCredentialsError);
+    const { entries } = await app.services.audit.list({ types: [AuditType.SignInFailed] });
+    expect(entries.slice(0, entries.length - before).map(({ actor, detail }) => [actor?.username, detail])).toEqual([
+      [undefined, { method: 'ldap', username: long.slice(0, AUDIT_DEFAULTS.maxUsernameLength) }],
+      ['alicia', { method: 'ldap' }],
     ]);
   });
 
@@ -186,6 +201,53 @@ describe('the LDAP directory', () => {
     } finally {
       await client.unbind();
       await closeLdapServer(small.server);
+    }
+  });
+});
+
+describe('LDAP limits per address', () => {
+  let app: TestApp;
+
+  beforeAll(async () => {
+    app = await startTestApp();
+    await createTestUser(app, { username: 'ada' });
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  it('refuses binds past bindsPerIp without checking the password, and logs it once', async () => {
+    const ldap = await startLdap(app, { bindsPerIp: 2 });
+    try {
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        const client = new Client({ url: ldap.url });
+        await client.bind('ada', PASSWORD);
+        await client.unbind();
+      }
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        const client = new Client({ url: ldap.url });
+        await expect(client.bind('ada', PASSWORD)).rejects.toBeInstanceOf(InvalidCredentialsError);
+        await client.unbind();
+      }
+      const { entries } = await app.services.audit.list({ types: [AuditType.SignInThrottled] });
+      expect(entries).toHaveLength(1);
+      expect(app.services.ldapThrottle.wait('127.0.0.1', 'ada')).toBe(0);
+    } finally {
+      await closeLdapServer(ldap.server);
+    }
+  });
+
+  it('answers busy past requestsPerIp', async () => {
+    const ldap = await startLdap(app, { requestsPerIp: 2 });
+    const client = new Client({ url: ldap.url });
+    try {
+      await client.search(BASE, { scope: 'base' });
+      await client.search(BASE, { scope: 'base' });
+      await expect(client.search(BASE, { scope: 'base' })).rejects.toBeInstanceOf(BusyError);
+    } finally {
+      await client.unbind();
+      await closeLdapServer(ldap.server);
     }
   });
 });

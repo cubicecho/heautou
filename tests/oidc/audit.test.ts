@@ -1,4 +1,4 @@
-import { KEY_DEFAULTS } from '../../server/core/defaults.ts';
+import { AUDIT_DEFAULTS, KEY_DEFAULTS } from '../../server/core/defaults.ts';
 import { HttpStatus } from '../../server/core/wire.ts';
 import { AuditType, actorOf } from '../../server/store/audit.ts';
 import { ClientAuthMethod } from '../../server/store/clients.ts';
@@ -224,6 +224,18 @@ describe('the audit log', () => {
     expect(entries[0]).toMatchObject({ type: AuditType.SignInFailed, actor: null, detail: { username: 'nobody' } });
     expect(text).not.toContain('wrong horse');
     expect(text).not.toContain('guess one');
+  });
+
+  it('keeps a long username no one has cut short', async () => {
+    const typed = 'x'.repeat(AUDIT_DEFAULTS.maxUsernameLength * 4);
+    await expect(signIn(app, authorizePath(), typed, 'guess one')).rejects.toMatchObject({
+      actual: HttpStatus.Unauthorized,
+    });
+    const { entries } = await everything();
+    expect(entries[0]).toMatchObject({
+      type: AuditType.SignInFailed,
+      detail: { username: typed.slice(0, AUDIT_DEFAULTS.maxUsernameLength) },
+    });
   });
 
   it('records a mutation with the admin who made it, and never the secret or link it returns', async () => {
