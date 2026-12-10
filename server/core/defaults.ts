@@ -605,6 +605,8 @@ export interface LdapSettings {
   maxConnectionsPerIp: number;
   /** How long the rest of a request may take to arrive once it has begun, in seconds. */
   incompleteMessageSeconds: number;
+  /** How long an LDAPS client has to finish its TLS handshake, in seconds. */
+  tlsHandshakeSeconds: number;
 }
 
 export const LDAP_DEFAULTS: Readonly<LdapSettings> = /* @__PURE__ */ Object.freeze({
@@ -628,6 +630,7 @@ export const LDAP_DEFAULTS: Readonly<LdapSettings> = /* @__PURE__ */ Object.free
   maxRefusalsLogged: 10_000,
   maxConnectionsPerIp: 32,
   incompleteMessageSeconds: 15,
+  tlsHandshakeSeconds: 10,
 });
 
 /**

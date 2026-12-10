@@ -189,8 +189,18 @@ export function LdapSection() {
                     <CopyRow
                       key="url"
                       label="Server URL"
-                      value={`ldap://${host}:${ldap.port}`}
+                      value={`${ldap.tls ? 'ldaps' : 'ldap'}://${host}:${ldap.port}`}
                       hint={`On, on port ${ldap.port} (LDAP_PORT).`}
+                    />,
+                    <PropertyRow
+                      key="tls"
+                      label="TLS"
+                      value={ldap.tls ? 'On (LDAPS)' : 'Off'}
+                      hint={
+                        ldap.tls
+                          ? 'Every connection speaks TLS from its first byte, with LDAP_TLS_CERT_FILE and LDAP_TLS_KEY_FILE.'
+                          : 'Set LDAP_TLS_CERT_FILE and LDAP_TLS_KEY_FILE to serve LDAPS, or keep a TLS proxy in front.'
+                      }
                     />,
                     <CopyRow
                       key="bind"
@@ -241,8 +251,8 @@ export function LdapSection() {
               <PosixAccountsForm key={`${ldap.homeDirectory} ${ldap.loginShell}`} ldap={ldap} />
               <Alert
                 variant="warning"
-                title="Plain LDAP, read-only"
-                description="Anyone on the network may search the directory, and passwords cross it in plain text, so keep it on a network you trust. A bind takes a user's password alone, even when they have a second factor. Nothing can be changed over LDAP."
+                title={ldap.tls ? 'Read-only' : 'Plain LDAP, read-only'}
+                description={`${ldap.tls ? 'Passwords cross the network inside TLS.' : 'Passwords cross the network in plain text unless a TLS proxy is in front, so keep it on a network you trust.'} A bind takes a user's password alone, even when they have a second factor. Nothing can be changed over LDAP.`}
               />
             </>
           )}

@@ -1,3 +1,4 @@
+import type { SecureContext } from 'node:tls';
 import type Provider from 'oidc-provider';
 import type { Client, KoaContextWithOIDC } from 'oidc-provider';
 import { adminClientMetadata, adminUrls } from '../admin/admin-client.ts';
@@ -135,6 +136,8 @@ export interface ServiceSettings {
   ldapPort?: number | null;
   /** `LDAP_TRUSTED_PROXIES`. Unset or null, every address may connect and no PROXY header is believed. */
   ldapTrustedProxies?: readonly string[] | null;
+  /** The certificate and key the LDAP directory serves LDAPS with, or null (the default) for plain LDAP. */
+  ldapTls?: SecureContext | null;
 }
 
 /** Everything the HTTP app is built from. */
@@ -203,6 +206,8 @@ export interface Services {
   ldapPort: number | null;
   /** The addresses and ranges the LDAP directory takes connections and PROXY headers from, or null for any. */
   ldapTrustedProxies: readonly string[] | null;
+  /** The certificate and key the LDAP directory speaks TLS with from the first byte, or null for plain LDAP. */
+  ldapTls: SecureContext | null;
   /** Users' uids and groups' gids, for the POSIX accounts and groups in the LDAP directory. */
   posixIds: PosixIdStore;
   /** Users' SSH public keys, which the LDAP directory serves to hosts. */
@@ -442,6 +447,7 @@ export async function openServices(settings: ServiceSettings): Promise<Services>
     ldapThrottle: createLoginThrottle(now),
     ldapPort: settings.ldapPort ?? null,
     ldapTrustedProxies: settings.ldapTrustedProxies ?? null,
+    ldapTls: settings.ldapTls ?? null,
     posixIds,
     sshKeys,
   };

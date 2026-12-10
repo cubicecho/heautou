@@ -1,6 +1,7 @@
 // The LDAP listener: a read-only LDAPv3 directory of the users and groups, with password binds.
 import { createServer, type Server, type Socket } from 'node:net';
 import { setImmediate as nextTurn } from 'node:timers/promises';
+import { type SecureContext, TLSSocket } from 'node:tls';
 import { checkPassword, PasswordCheck } from '../account/credentials.ts';
 import { canonicalAddress, createAddressCheck } from '../core/address-list.ts';
 import { LDAP_TRUSTED_PROXIES_VARIABLE } from '../core/config.ts';
@@ -48,6 +49,7 @@ export type LdapServices = Pick<
   | 'posixIds'
   | 'sshKeys'
   | 'ldapTrustedProxies'
+  | 'ldapTls'
 >;
 
 /** The only LDAP version this directory speaks. */
@@ -127,6 +129,9 @@ function usernameOf(name: string, baseDn: string): string | null {
  * trusted proxy must start with a PROXY protocol header (version 1 or 2) whose source address the per-address limits,
  * the throttle and the audit log then use. Unset, every address may connect and one whose bytes start with a PROXY
  * signature is closed.
+ *
+ * With `ldapTls` set, every connection speaks TLS (LDAPS) once its PROXY header, which a proxy sends in clear, is
+ * read; without it, plain LDAP.
  */
 export function createLdapServer(
   services: LdapServices,
@@ -135,6 +140,7 @@ export function createLdapServer(
 ): Server {
   const settings = { ...LDAP_DEFAULTS, ...overrides };
   const { users, settings: providerSettings, ldapThrottle, audit } = services;
+  const secureContext = services.ldapTls;
   const bindsLogged = createExpiringMap<true>(settings.bindLogSeconds, now);
   const connectionRefusalsLogged = createExpiringMap<true>(settings.refusalLogSeconds, now, settings.maxRefusalsLogged);
   const bindRefusalsLogged = createExpiringMap<true>(settings.refusalLogSeconds, now, settings.maxRefusalsLogged);
@@ -544,6 +550,38 @@ export function createLdapServer(
   };
 
   /**
+   * Speaks TLS on a connection whose PROXY header, if any, has been read in clear, then serves LDAP over it. A
+   * handshake that fails or takes longer than `tlsHandshakeSeconds` closes the connection.
+   *
+   * @param socket - The connection, paused.
+   * @param ip - The client's address.
+   * @param rest - What followed the header: the start of the TLS handshake.
+   * @param context - The certificate and key.
+   */
+  const startTls = (socket: Socket, ip: string, rest: Buffer, context: SecureContext): void => {
+    if (rest.length > 0) {
+      socket.unshift(rest);
+    }
+    const secure = new TLSSocket(socket, { isServer: true, secureContext: context });
+    sockets.add(secure);
+    secure.setTimeout(settings.idleSeconds * MS_PER_SECOND, () => secure.destroy());
+    const handshakeTimer = setTimeout(() => secure.destroy(), settings.tlsHandshakeSeconds * MS_PER_SECOND);
+    secure.on('error', () => {
+      secure.destroy();
+      socket.destroy();
+    });
+    secure.once('close', () => {
+      clearTimeout(handshakeTimer);
+      sockets.delete(secure);
+      socket.destroy();
+    });
+    secure.once('secure', () => {
+      clearTimeout(handshakeTimer);
+      serve(secure, ip, Buffer.alloc(0));
+    });
+  };
+
+  /**
    * Reads what a connection starts with before LDAP. A trusted proxy must start with a PROXY header, which names the
    * client (a v2 LOCAL header, as a health check sends, names the proxy itself); no header, a malformed or oversized
    * one, or one not whole within `proxyHeaderTimeoutMs` closes the connection. Anyone else is closed as soon as their
@@ -585,9 +623,14 @@ export function createLdapServer(
       socket.pause();
       socket.off('data', onData);
       const isAdmitted = !isTrusted || admit(socket, ip);
-      if (isAdmitted) {
-        serve(socket, ip, rest);
+      if (!isAdmitted) {
+        return;
       }
+      if (secureContext === null) {
+        serve(socket, ip, rest);
+        return;
+      }
+      startTls(socket, ip, rest, secureContext);
     };
 
     /** Reads a trusted proxy's header. */

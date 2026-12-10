@@ -44,6 +44,34 @@ export const LDAP_TRUSTED_PROXIES_VARIABLE = 'LDAP_TRUSTED_PROXIES';
 /** The highest TCP port. */
 const MAX_PORT = 65_535;
 
+/** The files the LDAP directory's TLS certificate and key are read from. */
+export interface LdapTlsFiles {
+  /** `LDAP_TLS_CERT_FILE`: the certificate chain, PEM. */
+  certFile: string;
+  /** `LDAP_TLS_KEY_FILE`: its private key, PEM. */
+  keyFile: string;
+}
+
+/**
+ * The certificate and key the LDAP directory serves LDAPS with.
+ *
+ * @returns Both paths, or null when neither is set, which leaves the directory plain LDAP.
+ * @throws When only one of `LDAP_TLS_CERT_FILE` and `LDAP_TLS_KEY_FILE` is set.
+ */
+export const ldapTlsFiles = (): LdapTlsFiles | null => {
+  const certFile = process.env.LDAP_TLS_CERT_FILE?.trim() ?? '';
+  const keyFile = process.env.LDAP_TLS_KEY_FILE?.trim() ?? '';
+  if (certFile === '' && keyFile === '') {
+    return null;
+  }
+  if (certFile === '' || keyFile === '') {
+    throw new Error(
+      'Set both LDAP_TLS_CERT_FILE and LDAP_TLS_KEY_FILE to serve LDAPS, or neither to serve plain LDAP.',
+    );
+  }
+  return { certFile, keyFile };
+};
+
 /**
  * The port the LDAP directory listens on.
  *

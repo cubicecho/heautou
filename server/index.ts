@@ -15,6 +15,7 @@ import {
   issuerUrl,
   LDAP_TRUSTED_PROXIES_VARIABLE,
   ldapPort,
+  ldapTlsFiles,
   ldapTrustedProxies,
   port,
   s3Config,
@@ -35,6 +36,7 @@ import { openFailure } from './db/lock.ts';
 import { createApp } from './http/app.ts';
 import { stopOnSignals } from './http/shutdown.ts';
 import { closeLdapServer, createLdapServer } from './ldap/server.ts';
+import { loadLdapTls } from './ldap/tls.ts';
 import { mailServerFromEnv } from './mail/env.ts';
 import { cookieDomainProblem } from './store/protected-sites.ts';
 
@@ -101,6 +103,7 @@ async function importOrExit(database: OpenDatabase): Promise<void> {
  * @returns The services.
  */
 async function openOrExit(database: OpenDatabase): Promise<Services> {
+  const tlsFiles = ldapTlsFiles();
   try {
     return await openServices({
       database: database.db,
@@ -114,6 +117,7 @@ async function openOrExit(database: OpenDatabase): Promise<Services> {
       adminPasswordReset: adminPasswordReset(),
       ldapPort: ldapPort(),
       ldapTrustedProxies: ldapTrustedProxies(),
+      ldapTls: tlsFiles === null ? null : loadLdapTls(tlsFiles),
     });
   } catch (error) {
     if (error instanceof SecretKeyError) {
@@ -181,8 +185,13 @@ function startDirectory(directoryPort: number): NetServer {
   return directory.listen(directoryPort, LISTEN_HOST, () => {
     directory.off('error', failToListen);
     directory.on('error', (error) => console.error(`[ldap] ${errorMessage(error)}`));
+    const scheme = services.ldapTls === null ? 'ldap' : 'ldaps';
+    const tls =
+      services.ldapTls === null
+        ? 'TLS is off: set LDAP_TLS_CERT_FILE and LDAP_TLS_KEY_FILE to serve LDAPS.'
+        : 'TLS is on, from the first byte (LDAPS).';
     console.log(
-      `[ldap] Read-only directory on ldap://localhost:${directoryPort}, base ${services.settings.ldapBaseDn().baseDn}. ${reach}`,
+      `[ldap] Read-only directory on ${scheme}://localhost:${directoryPort}, base ${services.settings.ldapBaseDn().baseDn}. ${tls} ${reach}`,
     );
   });
 }

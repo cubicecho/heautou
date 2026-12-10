@@ -6,6 +6,7 @@ fragment LdapFields on Ldap {
   homeDirectory
   loginShell
   trustedProxies
+  tls
 }
 
 query Ldap {
