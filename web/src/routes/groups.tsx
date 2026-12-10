@@ -140,7 +140,6 @@ function GroupsPage() {
                         aria-label={`Show ${group.name} in LDAP`}
                         title="Show in the LDAP directory: its members appear there and may bind."
                         checked={group.isLdapExposed}
-                        disabled={expose.isPending}
                         onCheckedChange={(exposed) => expose.mutate({ name: group.name, exposed })}
                       />
                       <Button

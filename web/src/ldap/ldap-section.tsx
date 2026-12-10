@@ -257,7 +257,6 @@ function AnonymousSearchRow({ ldap }: { ldap: LdapFieldsFragment }) {
           <Switch
             aria-labelledby={titleId}
             checked={ldap.anonymousSearch}
-            disabled={save.isPending}
             onCheckedChange={(checked) => save.mutate(checked)}
           />
         )}
