@@ -39,6 +39,11 @@ const OPTIONS = [
     title: 'Tell users when a second factor is removed',
     description: 'By them, or by an admin resetting their two-factor sign-in.',
   },
+  {
+    key: 'notifySshKeyAdded',
+    title: 'Tell users when an SSH key is added',
+    description: 'With its fingerprint, comment, time and address, never the key: a key logs in to hosts over LDAP.',
+  },
 ] as const;
 
 /** The port a new server starts on: submission with STARTTLS. */

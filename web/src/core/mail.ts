@@ -90,13 +90,14 @@ export function useSendTestEmail() {
 }
 
 /**
- * Makes a user's invite or reset link and emails it to them.
+ * Makes a user's invite or reset link and emails it to them, and with `removeSshKeys` removes their SSH keys.
  *
  * @returns The mutation; it resolves to the link, the address and the error when the email did not go.
  */
 export function useEmailPasswordLink() {
   return useMutation({
-    mutationFn: async (id: string) => (await request(EmailPasswordLinkDocument, { id })).emailPasswordLink,
+    mutationFn: async (vars: { id: string; removeSshKeys?: boolean }) =>
+      (await request(EmailPasswordLinkDocument, vars)).emailPasswordLink,
   });
 }
 

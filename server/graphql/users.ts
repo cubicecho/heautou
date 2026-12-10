@@ -114,22 +114,22 @@ export const USER_TYPE_DEFS = /* GraphQL */ `
     createUser(input: NewUserInput!): User!
     "Changes a user's details."
     updateUser(id: ID!, input: UserInput!): User!
-    "Sets a user's password."
-    setUserPassword(id: ID!, password: String!): User!
+    "Sets a user's password. With removeSshKeys, also removes every SSH key they have, each audited."
+    setUserPassword(id: ID!, password: String!, removeSshKeys: Boolean = false): User!
     "Removes a user, and ends their sessions and tokens."
     deleteUser(id: ID!): User!
     "Disables or enables a user. Disabling ends their sessions and tokens."
     setUserDisabled(id: ID!, disabled: Boolean!): User!
     "Ends one of a user's sessions, and the tokens it gave clients."
     endUserSession(id: ID!, sessionId: ID!): User!
-    "Ends every session and token of a user."
-    signOutUser(id: ID!): User!
+    "Ends every session and token of a user. With removeSshKeys, also removes every SSH key they have, each audited."
+    signOutUser(id: ID!, removeSshKeys: Boolean = false): User!
     "Removes one of a user's SSH public keys, so hosts stop letting it log in as them."
     removeUserSshKey(id: ID!, keyId: ID!): User!
     "Removes every second factor a user has, as for a lost phone. They sign in with their password alone until they add one again."
     resetSecondFactors(id: ID!): User!
-    "Makes a link that sets a user's password, for an invite or a reset. Their previous link stops working."
-    createPasswordLink(id: ID!): PasswordLink!
+    "Makes a link that sets a user's password, for an invite or a reset. Their previous link stops working. With removeSshKeys, also removes every SSH key they have, each audited."
+    createPasswordLink(id: ID!, removeSshKeys: Boolean = false): PasswordLink!
   }
 `;
 
@@ -171,6 +171,35 @@ export const userById = (id: string) => ({ id: { eq: id } });
 async function signOutEverywhere(ctx: Context, userId: string): Promise<void> {
   await ctx.webSessions.removeUser(userId);
   await ctx.sessions.revokeAccount(userId, ctx.ip);
+}
+
+/**
+ * Removes every SSH key a user has, as an admin asks with a sign-out, a password set or a reset link, so a key a
+ * thief added stops working too. Each key removed is audited with its fingerprint.
+ *
+ * @param ctx - Request context.
+ * @param user - The user.
+ * @param isAsked - Whether the admin asked for it; false does nothing.
+ * @returns Once removed.
+ */
+export async function removeSshKeysIfAsked(
+  ctx: Context,
+  user: PublicUser,
+  isAsked: boolean | undefined,
+): Promise<void> {
+  if (isAsked !== true) {
+    return;
+  }
+  const keys = ctx.sshKeys.listFor(user.id);
+  await ctx.sshKeys.removeUser(user.id);
+  for (const key of keys) {
+    recordAdminChange(ctx, AuditType.SshKeyRemoved, userTarget(user), {
+      fingerprint: key.fingerprint,
+      keyType: key.type,
+      comment: key.comment,
+      reason: 'all_removed',
+    });
+  }
 }
 
 /**
@@ -356,7 +385,7 @@ export const userResolvers = {
      */
     setUserPassword: async (
       _parent: unknown,
-      args: { id: string; password: string },
+      args: { id: string; password: string; removeSshKeys?: boolean },
       ctx: Context,
       info: GraphQLResolveInfo,
     ) => {
@@ -365,6 +394,7 @@ export const userResolvers = {
       const user = await ctx.users.setPassword(args.id, args.password);
       await ctx.passwordLinks.cancelFor(user.id);
       recordAdminChange(ctx, AuditType.UserPasswordSet, userTarget(user));
+      await removeSshKeysIfAsked(ctx, user, args.removeSshKeys);
       return requiredRow(ctx, info, GeneratedTable.Users, userById(user.id));
     },
     /**
@@ -445,10 +475,16 @@ export const userResolvers = {
      * @param info - The field, for the row's selection.
      * @returns The user.
      */
-    signOutUser: async (_parent: unknown, args: { id: string }, ctx: Context, info: GraphQLResolveInfo) => {
+    signOutUser: async (
+      _parent: unknown,
+      args: { id: string; removeSshKeys?: boolean },
+      ctx: Context,
+      info: GraphQLResolveInfo,
+    ) => {
       const user = loadUser(ctx, args.id);
       await signOutEverywhere(ctx, user.id);
       recordAdminChange(ctx, AuditType.UserSignedOut, userTarget(user));
+      await removeSshKeysIfAsked(ctx, user, args.removeSshKeys);
       return requiredRow(ctx, info, GeneratedTable.Users, userById(user.id));
     },
     /**
@@ -501,7 +537,7 @@ export const userResolvers = {
      */
     createPasswordLink: async (
       _parent: unknown,
-      args: { id: string },
+      args: { id: string; removeSshKeys?: boolean },
       ctx: Context,
     ): Promise<{ url: string; expiresAt: string }> => {
       const user = loadUser(ctx, args.id);
@@ -509,6 +545,7 @@ export const userResolvers = {
       const url = `${adminUrls(ctx.issuer).base}${WEB_APP_PAGE.setPassword}#token=${token}`;
       // The URL holds the token, so only that a link was made is kept.
       recordAdminChange(ctx, AuditType.PasswordLinkCreated, userTarget(user));
+      await removeSshKeysIfAsked(ctx, user, args.removeSshKeys);
       return { url, expiresAt: new Date(expiresAt).toISOString() };
     },
   },

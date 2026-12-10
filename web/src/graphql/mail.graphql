@@ -13,6 +13,7 @@ fragment MailSettingsFields on MailSettings {
   notifyPasswordChanged
   notifyFactorAdded
   notifyFactorRemoved
+  notifySshKeyAdded
 }
 
 query Mail {
@@ -38,12 +39,14 @@ mutation SetMailOptions(
   $notifyPasswordChanged: Boolean
   $notifyFactorAdded: Boolean
   $notifyFactorRemoved: Boolean
+  $notifySshKeyAdded: Boolean
 ) {
   setMailOptions(
     forgotPassword: $forgotPassword
     notifyPasswordChanged: $notifyPasswordChanged
     notifyFactorAdded: $notifyFactorAdded
     notifyFactorRemoved: $notifyFactorRemoved
+    notifySshKeyAdded: $notifySshKeyAdded
   ) {
     ...MailSettingsFields
   }
@@ -53,8 +56,8 @@ mutation SendTestEmail($to: String) {
   sendTestEmail(to: $to)
 }
 
-mutation EmailPasswordLink($id: ID!) {
-  emailPasswordLink(id: $id) {
+mutation EmailPasswordLink($id: ID!, $removeSshKeys: Boolean) {
+  emailPasswordLink(id: $id, removeSshKeys: $removeSshKeys) {
     link {
       url
       expiresAt

@@ -1,6 +1,8 @@
 import { createFileRoute } from '@tanstack/react-router';
+import { useState } from 'react';
 import { LinkedAccountsSection } from '@/account/linked-accounts';
 import { ProfilePictureSection } from '@/account/profile-picture';
+import { RemoveSshKeysCheckbox } from '@/account/remove-ssh-keys-checkbox';
 import { SshKeysSection } from '@/account/ssh-keys';
 import { TwoFactorSection } from '@/account/two-factor';
 import { auditTypeLabel } from '@/activity/audit-types';
@@ -139,6 +141,7 @@ function RecentSignIns() {
 function SessionsSection({ sessions }: { sessions: AccountSession[] }) {
   const hasNoSessions = sessions.length === 0;
   const signOutEverywhere = useSignOutEverywhere();
+  const [removeSshKeys, setRemoveSshKeys] = useState(false);
   return (
     <Section
       title="Where you are signed in"
@@ -149,14 +152,15 @@ function SessionsSection({ sessions }: { sessions: AccountSession[] }) {
           size="sm"
           content="Sign out everywhere"
           title="Sign out everywhere?"
-          description="Every browser and application signed in as you has to sign in again, this one too."
+          description={`Every browser and application signed in as you has to sign in again, this one too.${removeSshKeys ? ' Every SSH key you have is removed too.' : ''}`}
           confirmLabel="Sign out"
-          onConfirm={() => signOutEverywhere.mutate()}
+          onConfirm={() => signOutEverywhere.mutate(removeSshKeys)}
         />
       }
       contentSlot={
         <div className="grid gap-2">
           {hasNoSessions && <EmptyState compact title="Not signed in anywhere else." />}
+          <RemoveSshKeysCheckbox checked={removeSshKeys} onCheckedChange={setRemoveSshKeys} />
           <List
             label="Sessions"
             contentSlot={sessions.map((session) => (

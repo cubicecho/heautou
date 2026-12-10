@@ -3,7 +3,7 @@ import type { BrandingStore } from '../store/branding.ts';
 import type { MailOptions } from '../store/mail.ts';
 import type { PublicUser, UserStore } from '../store/users.ts';
 import type { Mailer } from './mailer.ts';
-import { factorContent, type MailContent, MailKind, passwordChangedContent } from './messages.ts';
+import { factorContent, type MailContent, MailKind, passwordChangedContent, sshKeyAddedContent } from './messages.ts';
 
 /** Which user an entry is about: the one who did it, or the one it was done to. */
 const Whose = { Actor: 'actor', Target: 'target' } as const;
@@ -86,6 +86,18 @@ const NOTICES: Partial<Record<AuditType, Notice>> = {
     whose: Whose.Actor,
     content: (user, brandName, entry) => factorContent(false, user, brandName, passkeyOf(entry)),
   },
+  [AuditType.SshKeyAdded]: {
+    option: 'notifySshKeyAdded',
+    kind: MailKind.SshKeyAdded,
+    whose: Whose.Actor,
+    content: (user, brandName, entry) =>
+      sshKeyAddedContent(user, brandName, {
+        fingerprint: entry.detail?.fingerprint ?? '',
+        comment: entry.detail?.comment ?? '',
+        at: entry.at,
+        ip: entry.ip,
+      }),
+  },
   [AuditType.UserSecondFactorsReset]: {
     option: 'notifyFactorRemoved',
     kind: MailKind.FactorRemoved,
@@ -118,7 +130,7 @@ export interface NotificationDeps {
 }
 
 /**
- * Emails a user when their password or second factors change, each kind only while its option is on. It follows
+ * Emails a user when their password or second factors change, or an SSH key is added, each kind only while its option is on. It follows
  * the audit log, so every route that records the change sends the notice.
  *
  * @param deps - The audit log, the mailer and the stores.

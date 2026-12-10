@@ -1,5 +1,6 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import type { UserFieldsFragment } from '@/__generated__/graphql';
+import { RemoveSshKeysCheckbox } from '@/account/remove-ssh-keys-checkbox';
 import { DialogLayout } from '@/components/dialog-layout';
 import { PropertyList, PropertyRow } from '@/components/property-list';
 import { Alert } from '@/components/ui/alert';
@@ -31,10 +32,11 @@ export function PasswordLinkDialog({ user, open, onOpenChange }: PasswordLinkDia
   const isInvite = !user.hasPassword;
   const canEmail = mail.data?.isConfigured === true && user.email !== '';
   const link = email.data?.link ?? made;
+  const [removeSshKeys, setRemoveSshKeys] = useState(false);
   const sendFailure = email.data?.error ?? null;
 
   useEffect(() => {
-    mutate(user.id);
+    mutate({ id: user.id });
   }, [mutate, user.id]);
 
   return (
@@ -69,13 +71,26 @@ export function PasswordLinkDialog({ user, open, onOpenChange }: PasswordLinkDia
                         size="icon-sm"
                         iconSlot={<Mail />}
                         loading={email.isPending}
-                        onClick={() => email.mutate(user.id)}
+                        onClick={() => email.mutate({ id: user.id, removeSshKeys })}
                       />
                     )
                   }
                 />,
                 <PropertyRow key="expires" label="Works until" value={formatDateTime(link.expiresAt)} />,
               ]}
+            />
+          )}
+          {!isInvite && (
+            <RemoveSshKeysCheckbox
+              checked={removeSshKeys}
+              disabled={removeSshKeys || isPending}
+              onCheckedChange={(checked) => {
+                // Turning it on makes a new link with the keys removed; the link shown is again the one that works.
+                setRemoveSshKeys(checked);
+                if (checked) {
+                  mutate({ id: user.id, removeSshKeys: true });
+                }
+              }}
             />
           )}
           {error !== null && <Alert variant="destructive" title="No link made" description={messageOf(error)} />}

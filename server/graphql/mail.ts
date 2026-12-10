@@ -5,6 +5,7 @@ import { MailKind, passwordLinkContent, testContent } from '../mail/messages.ts'
 import { type AuditEvent, AuditType, actorOf, MAIL_TARGET, recordAdminChange, userTarget } from '../store/audit.ts';
 import type { MailOptions, MailServerInput } from '../store/mail.ts';
 import type { PublicUser } from '../store/users.ts';
+import { removeSshKeysIfAsked } from './users.ts';
 
 /** The email part of the admin schema: the SMTP server, the options, the test and sending a password link. */
 export const MAIL_TYPE_DEFS = /* GraphQL */ `
@@ -46,6 +47,8 @@ export const MAIL_TYPE_DEFS = /* GraphQL */ `
     notifyFactorAdded: Boolean!
     "Email a user when a second factor is removed, by them or by an admin's reset."
     notifyFactorRemoved: Boolean!
+    "Email a user when an SSH key is added to their account, naming its fingerprint, comment, time and address, never the key."
+    notifySshKeyAdded: Boolean!
   }
 
   "An SMTP server to save under Settings."
@@ -87,11 +90,12 @@ export const MAIL_TYPE_DEFS = /* GraphQL */ `
       notifyPasswordChanged: Boolean
       notifyFactorAdded: Boolean
       notifyFactorRemoved: Boolean
+      notifySshKeyAdded: Boolean
     ): MailSettings!
     "Sends a test email, to the signed-in admin's address unless another is given. Returns where it went."
     sendTestEmail(to: String): String!
-    "Makes a user's invite or reset link, as createPasswordLink does, and emails it to them."
-    emailPasswordLink(id: ID!): SentPasswordLink!
+    "Makes a user's invite or reset link, as createPasswordLink does, and emails it to them. With removeSshKeys, also removes every SSH key they have, each audited."
+    emailPasswordLink(id: ID!, removeSshKeys: Boolean = false): SentPasswordLink!
   }
 `;
 
@@ -251,7 +255,7 @@ export const mailResolvers = {
      */
     emailPasswordLink: async (
       _parent: unknown,
-      args: { id: string },
+      args: { id: string; removeSshKeys?: boolean },
       ctx: Context,
     ): Promise<{ link: { url: string; expiresAt: string }; sentTo: string; error: string | null }> => {
       const user = loadUser(ctx, args.id);
@@ -267,6 +271,7 @@ export const mailResolvers = {
       const content = passwordLinkContent(kind, user, ctx.branding.read().name, url, new Date(expiresAt));
       // The URL holds the token, so only that a link was made is kept.
       recordAdminChange(ctx, AuditType.PasswordLinkCreated, userTarget(user), { sent: 'email' });
+      await removeSshKeysIfAsked(ctx, user, args.removeSshKeys);
       let error: string | null = null;
       try {
         await ctx.mail.send(kind, user.email, content, {

@@ -13,6 +13,7 @@ import type { BrandingStore } from '../store/branding.ts';
 import type { ClientStore } from '../store/clients.ts';
 import type { PasswordLinkStore } from '../store/password-links.ts';
 import type { SettingsStore } from '../store/settings.ts';
+import type { SshKeyStore } from '../store/ssh-keys.ts';
 import { isAdmin, type UserStore } from '../store/users.ts';
 import type { WebSessionStore } from '../store/web-sessions.ts';
 import { PUBLIC_PATH } from './paths.ts';
@@ -44,10 +45,13 @@ export interface AccountDeps {
   /** Holds the password rules, which the strength meters read. */
   settings: SettingsStore;
   passwordPolicy: PasswordPolicy;
+  /** Removed with a sign-out everywhere when the user asks. */
+  sshKeys: SshKeyStore;
 }
 
 const changePasswordSchema = z.object({ currentPassword: z.string(), newPassword: z.string() });
 const linkSchema = z.object({ token: z.string().min(1) });
+const signOutSchema = z.object({ removeSshKeys: z.boolean().optional() });
 const setWithLinkSchema = linkSchema.extend({ password: z.string() });
 
 /**
@@ -79,7 +83,7 @@ function sendDeadLink(res: Response): void {
  * `/api/password-rules` are public: the sign-in and set-password pages show them.
  */
 export function createAccountRouter(deps: AccountDeps): Router {
-  const { users, clients, webSessions, passwordLinks, sessions, branding, issuer, throttle, audit } = deps;
+  const { users, clients, webSessions, passwordLinks, sessions, branding, issuer, throttle, audit, sshKeys } = deps;
   const { settings, passwordPolicy } = deps;
   const urls = adminUrls(issuer);
   const json = [sameOriginJson(urls.origin), express.json({ limit: HTTP_DEFAULTS.bodyLimit })];
@@ -168,6 +172,20 @@ export function createAccountRouter(deps: AccountDeps): Router {
       await webSessions.removeUser(user.id);
       await sessions.revokeAccount(user.id, req.ip ?? null);
       audit.record({ type: AuditType.AccountSignedOutEverywhere, actor: actorOf(user), ip: req.ip ?? null });
+      // Asked for with the sign-out, so a key someone else added with the session stops working too.
+      const isRemovingKeys = signOutSchema.safeParse(req.body).data?.removeSshKeys === true;
+      if (isRemovingKeys) {
+        const keys = sshKeys.listFor(user.id);
+        await sshKeys.removeUser(user.id);
+        for (const key of keys) {
+          audit.record({
+            type: AuditType.SshKeyRemoved,
+            actor: actorOf(user),
+            ip: req.ip ?? null,
+            detail: { fingerprint: key.fingerprint, keyType: key.type, comment: key.comment, reason: 'all_removed' },
+          });
+        }
+      }
     }
     clearSessionCookie(res, issuer);
     res.json({ redirectTo: `${ADMIN_PATH.login}?return=${encodeURIComponent(WEB_APP_PAGE.account)}` });

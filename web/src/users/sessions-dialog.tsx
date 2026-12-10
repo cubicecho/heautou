@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import type { UserFieldsFragment } from '@/__generated__/graphql';
+import { RemoveSshKeysCheckbox } from '@/account/remove-ssh-keys-checkbox';
 import { ConfirmButton } from '@/components/confirm-button';
 import { DialogLayout } from '@/components/dialog-layout';
 import { EmptyState } from '@/components/empty-state';
@@ -27,6 +29,7 @@ export function SessionsDialog({ user, open, onOpenChange }: SessionsDialogProps
   const query = useUserSessions(user.id);
   const end = useEndUserSession();
   const signOut = useSignOutUser();
+  const [removeSshKeys, setRemoveSshKeys] = useState(false);
   const sessions = query.data ?? [];
   const failure = end.error ?? signOut.error;
 
@@ -69,6 +72,7 @@ export function SessionsDialog({ user, open, onOpenChange }: SessionsDialogProps
               />
             ))}
           />
+          <RemoveSshKeysCheckbox checked={removeSshKeys} onCheckedChange={setRemoveSshKeys} />
           {failure !== null && <Alert variant="destructive" title="Not signed out" description={messageOf(failure)} />}
         </div>
       }
@@ -79,10 +83,10 @@ export function SessionsDialog({ user, open, onOpenChange }: SessionsDialogProps
             iconSlot={<LogOut />}
             content="Sign out everywhere"
             title={`Sign ${user.username} out everywhere?`}
-            description="Every browser and application signed in as them has to sign in again."
+            description={`Every browser and application signed in as them has to sign in again.${removeSshKeys ? ' Every SSH key they have is removed too.' : ''}`}
             confirmLabel="Sign out"
-            disabled={sessions.length === 0}
-            onConfirm={() => signOut.mutate(user.id)}
+            disabled={sessions.length === 0 && !removeSshKeys}
+            onConfirm={() => signOut.mutate({ id: user.id, removeSshKeys })}
           />
           <Button variant="outline" onClick={close} content="Done" />
         </>

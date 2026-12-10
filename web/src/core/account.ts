@@ -89,14 +89,16 @@ export function useChangePassword() {
 }
 
 /**
- * Ends every session and token of the signed-in user, this browser's too, and sends it to sign in again.
+ * Ends every session and token of the signed-in user, this browser's too, and sends it to sign in again. Given
+ * true, it also removes their SSH keys.
  *
  * @returns The mutation.
  */
 export function useSignOutEverywhere() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async () => jsonReply(await postJson('/api/account/sign-out-everywhere', {}), redirectReplySchema),
+    mutationFn: async (removeSshKeys: boolean) =>
+      jsonReply(await postJson('/api/account/sign-out-everywhere', { removeSshKeys }), redirectReplySchema),
     onSuccess: ({ redirectTo }) => {
       queryClient.removeQueries({ queryKey: QUERY_KEYS.account });
       window.location.assign(redirectTo);

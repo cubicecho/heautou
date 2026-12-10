@@ -191,8 +191,8 @@ mutation UpdateUser($id: ID!, $input: UserInput!) {
   }
 }
 
-mutation SetUserPassword($id: ID!, $password: String!) {
-  setUserPassword(id: $id, password: $password) {
+mutation SetUserPassword($id: ID!, $password: String!, $removeSshKeys: Boolean) {
+  setUserPassword(id: $id, password: $password, removeSshKeys: $removeSshKeys) {
     id
   }
 }
@@ -239,14 +239,14 @@ mutation ResetSecondFactors($id: ID!) {
   }
 }
 
-mutation SignOutUser($id: ID!) {
-  signOutUser(id: $id) {
+mutation SignOutUser($id: ID!, $removeSshKeys: Boolean) {
+  signOutUser(id: $id, removeSshKeys: $removeSshKeys) {
     id
   }
 }
 
-mutation CreatePasswordLink($id: ID!) {
-  createPasswordLink(id: $id) {
+mutation CreatePasswordLink($id: ID!, $removeSshKeys: Boolean) {
+  createPasswordLink(id: $id, removeSshKeys: $removeSshKeys) {
     url
     expiresAt
   }
