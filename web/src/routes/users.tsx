@@ -242,32 +242,34 @@ function UsersPage() {
                         />
                         <MenuItem
                           iconSlot={<Link2 />}
-                          label={user.hasPassword ? 'Reset link' : 'Invite link'}
+                          label={user.hasPassword ? 'Create reset link' : 'Create invite link'}
                           onSelect={() => setDialog({ kind: 'link', user })}
                         />
                         {pictures?.isEnabled && (
                           <MenuItem
                             iconSlot={<ImageUp />}
-                            label="Picture"
+                            label="Change picture"
                             onSelect={() => setDialog({ kind: 'picture', user })}
                           />
                         )}
                         <MenuItem
                           iconSlot={<MonitorSmartphone />}
-                          label="Sessions"
+                          label="Show sessions"
                           onSelect={() => setDialog({ kind: 'sessions', user })}
                         />
                         <MenuItem
                           iconSlot={<Terminal />}
                           label={
-                            user.sshKeysAggregate.count === 0 ? 'SSH keys' : `SSH keys (${user.sshKeysAggregate.count})`
+                            user.sshKeysAggregate.count === 0
+                              ? 'Show SSH keys'
+                              : `Show SSH keys (${user.sshKeysAggregate.count})`
                           }
                           onSelect={() => setDialog({ kind: 'sshKeys', user })}
                         />
                         {user.upstreamLinks.length > 0 && (
                           <MenuItem
                             iconSlot={<ShieldCheck />}
-                            label="Linked accounts"
+                            label="Show linked accounts"
                             onSelect={() => setDialog({ kind: 'linked', user })}
                           />
                         )}
