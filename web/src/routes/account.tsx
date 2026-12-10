@@ -31,6 +31,7 @@ import {
 import { useBrandName } from '@/core/brand';
 import { messageOf } from '@/core/errors';
 import { signOut } from '@/core/session';
+import { useSshKeys } from '@/core/ssh-keys';
 import { formatAgo, formatDateTime, joinStats } from '@/lib/format';
 import { PasswordStrengthMeter } from '@/passwords/strength-meter';
 import { passwordProblem } from '@/users/user-form-dialog';
@@ -142,6 +143,8 @@ function SessionsSection({ sessions }: { sessions: AccountSession[] }) {
   const hasNoSessions = sessions.length === 0;
   const signOutEverywhere = useSignOutEverywhere();
   const [removeSshKeys, setRemoveSshKeys] = useState(false);
+  const sshKeys = useSshKeys();
+  const hasSshKeys = (sshKeys.data?.keys.length ?? 0) > 0;
   return (
     <Section
       title="Where you are signed in"
@@ -152,15 +155,15 @@ function SessionsSection({ sessions }: { sessions: AccountSession[] }) {
           size="sm"
           content="Sign out everywhere"
           title="Sign out everywhere?"
-          description={`Every browser and application signed in as you has to sign in again, this one too.${removeSshKeys ? ' Every SSH key you have is removed too.' : ''}`}
+          description={`Every browser and application signed in as you has to sign in again, this one too.${removeSshKeys && hasSshKeys ? ' Every SSH key you have is removed too.' : ''}`}
           confirmLabel="Sign out"
-          onConfirm={() => signOutEverywhere.mutate(removeSshKeys)}
+          onConfirm={() => signOutEverywhere.mutate(removeSshKeys && hasSshKeys)}
         />
       }
       contentSlot={
         <div className="grid gap-2">
           {hasNoSessions && <EmptyState compact title="Not signed in anywhere else." />}
-          <RemoveSshKeysCheckbox checked={removeSshKeys} onCheckedChange={setRemoveSshKeys} />
+          {hasSshKeys && <RemoveSshKeysCheckbox checked={removeSshKeys} onCheckedChange={setRemoveSshKeys} />}
           <List
             label="Sessions"
             contentSlot={sessions.map((session) => (

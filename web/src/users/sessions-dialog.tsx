@@ -72,7 +72,9 @@ export function SessionsDialog({ user, open, onOpenChange }: SessionsDialogProps
               />
             ))}
           />
-          <RemoveSshKeysCheckbox checked={removeSshKeys} onCheckedChange={setRemoveSshKeys} />
+          {user.sshKeysAggregate.count > 0 && (
+            <RemoveSshKeysCheckbox checked={removeSshKeys} onCheckedChange={setRemoveSshKeys} />
+          )}
           {failure !== null && <Alert variant="destructive" title="Not signed out" description={messageOf(failure)} />}
         </div>
       }

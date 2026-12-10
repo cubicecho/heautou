@@ -61,7 +61,9 @@ export function PasswordDialog({ user, open, onOpenChange }: PasswordDialogProps
           <form.Subscribe selector={(state) => state.values.password}>
             {(password) => <PasswordStrengthMeter password={password} owner={[user.username, user.name, user.email]} />}
           </form.Subscribe>
-          <RemoveSshKeysCheckbox checked={removeSshKeys} onCheckedChange={setRemoveSshKeys} />
+          {user.sshKeysAggregate.count > 0 && (
+            <RemoveSshKeysCheckbox checked={removeSshKeys} onCheckedChange={setRemoveSshKeys} />
+          )}
           {setPassword.error !== null && (
             <Alert variant="destructive" title="Password not set" description={messageOf(setPassword.error)} />
           )}
