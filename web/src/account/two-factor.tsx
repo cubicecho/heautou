@@ -13,7 +13,7 @@ import { Button } from '@/components/ui/button';
 import { CodeBlock } from '@/components/ui/code';
 import { CopyButton } from '@/components/ui/copy-button';
 import { FormElement } from '@/components/ui/form-element';
-import { KeyRound, Plus, Trash2 } from '@/components/ui/icons';
+import { KeyRound, ListChecks, Plus, Trash2 } from '@/components/ui/icons';
 import { Spinner } from '@/components/ui/spinner';
 import { ShieldCheck } from '@/core/app-icons';
 import { QR_CODE_DEFAULTS } from '@/core/defaults';
@@ -440,6 +440,7 @@ export function TwoFactorSection() {
                     ? [
                         <ListItem
                           key="codes"
+                          leadingSlot={<ListChecks className="size-4 text-foreground/60" />}
                           title="Recovery codes"
                           description={`${data.recoveryCodesLeft} left. Each signs you in once without your phone or passkey.`}
                           actionSlot={
