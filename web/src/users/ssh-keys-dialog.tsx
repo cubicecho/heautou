@@ -4,11 +4,12 @@ import { DialogLayout } from '@/components/dialog-layout';
 import { EmptyState } from '@/components/empty-state';
 import { List } from '@/components/list';
 import { ListItem } from '@/components/list-item';
+import { LoadState } from '@/components/load-state';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Trash2 } from '@/components/ui/icons';
 import { messageOf } from '@/core/errors';
-import { useRemoveUserSshKey } from '@/core/users';
+import { useRemoveUserSshKey, useUserSshKeys } from '@/core/users';
 import { formatDateTime, joinStats } from '@/lib/format';
 
 interface SshKeysDialogProps {
@@ -23,7 +24,9 @@ interface SshKeysDialogProps {
  * @param props - The user and the dialog's open state.
  */
 export function SshKeysDialog({ user, open, onOpenChange }: SshKeysDialogProps) {
+  const query = useUserSshKeys(user.id);
   const remove = useRemoveUserSshKey();
+  const keys = query.data ?? [];
 
   return (
     <DialogLayout
@@ -34,34 +37,36 @@ export function SshKeysDialog({ user, open, onOpenChange }: SshKeysDialogProps) 
       size="lg"
       contentSlot={
         <div className="grid gap-4">
-          {user.sshKeys.length === 0 ? (
-            <EmptyState compact title="No SSH keys." />
-          ) : (
-            <List
-              label="SSH keys"
-              contentSlot={user.sshKeys.map((key) => (
-                <ListItem
-                  key={key.id}
-                  title={key.comment === '' ? key.fingerprint : key.comment}
-                  description={joinStats(key.fingerprint, `added ${formatDateTime(key.createdAt)}`)}
-                  actionSlot={
-                    <ConfirmButton
-                      aria-label={`Remove ${key.comment === '' ? key.fingerprint : key.comment}`}
-                      hint="Remove"
-                      variant="destructive-outline"
-                      size="icon-sm"
-                      iconSlot={<Trash2 />}
-                      disabled={remove.isPending}
-                      title="Remove this key?"
-                      description={`Hosts stop letting ${key.fingerprint} log in as ${user.username}.`}
-                      confirmLabel="Remove"
-                      onConfirm={() => remove.mutate({ id: user.id, keyId: key.id })}
-                    />
-                  }
-                />
-              ))}
-            />
-          )}
+          <LoadState
+            query={query}
+            what="the SSH keys"
+            count={keys.length}
+            emptySlot={<EmptyState compact title="No SSH keys." />}
+          />
+          <List
+            label="SSH keys"
+            contentSlot={keys.map((key) => (
+              <ListItem
+                key={key.id}
+                title={key.comment === '' ? key.fingerprint : key.comment}
+                description={joinStats(key.fingerprint, `added ${formatDateTime(key.createdAt)}`)}
+                actionSlot={
+                  <ConfirmButton
+                    aria-label={`Remove ${key.comment === '' ? key.fingerprint : key.comment}`}
+                    hint="Remove"
+                    variant="destructive-outline"
+                    size="icon-sm"
+                    iconSlot={<Trash2 />}
+                    disabled={remove.isPending}
+                    title="Remove this key?"
+                    description={`Hosts stop letting ${key.fingerprint} log in as ${user.username}.`}
+                    confirmLabel="Remove"
+                    onConfirm={() => remove.mutate({ id: user.id, keyId: key.id })}
+                  />
+                }
+              />
+            ))}
+          />
           {remove.error !== null && (
             <Alert variant="destructive" title="Key not removed" description={messageOf(remove.error)} />
           )}

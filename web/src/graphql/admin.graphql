@@ -81,12 +81,8 @@ fragment UserFields on User {
     lastUsedAt
   }
   pictureUrl
-  sshKeys {
-    id
-    type
-    comment
-    fingerprint
-    createdAt
+  sshKeysAggregate {
+    count
   }
   posix {
     refusal
@@ -217,6 +213,19 @@ query UserSessions($id: String!) {
       signedInAt
       expiresAt
       clientNames
+    }
+  }
+}
+
+query UserSshKeys($id: String!) {
+  user(where: { id: { eq: $id } }) {
+    id
+    sshKeys {
+      id
+      type
+      comment
+      fingerprint
+      createdAt
     }
   }
 }

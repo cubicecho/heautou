@@ -13,6 +13,7 @@ import {
   UpdateUserDocument,
   type UserInput,
   UserSessionsDocument,
+  UserSshKeysDocument,
   UsersDocument,
 } from '@/__generated__/graphql';
 import { request } from '@/core/gql';
@@ -149,6 +150,20 @@ export function useResetSecondFactors() {
 }
 
 /**
+ * Reads the SSH public keys a user added. The users list only counts them: every user's keys at once would cost more
+ * than the server takes in one query.
+ *
+ * @param id - The user.
+ * @returns The query; it resolves to the keys, oldest first.
+ */
+export function useUserSshKeys(id: string) {
+  return useQuery({
+    queryKey: [...QUERY_KEYS.userSshKeys, id],
+    queryFn: async () => (await request(UserSshKeysDocument, { id })).user?.sshKeys ?? [],
+  });
+}
+
+/**
  * Removes one of a user's SSH public keys.
  *
  * @returns The mutation; it resolves to the user.
@@ -158,7 +173,7 @@ export function useRemoveUserSshKey() {
   return useMutation({
     mutationFn: async (variables: { id: string; keyId: string }) =>
       (await request(RemoveUserSshKeyDocument, variables)).removeUserSshKey,
-    onSuccess: refetching(queryClient, QUERY_KEYS.users),
+    onSuccess: refetching(queryClient, QUERY_KEYS.userSshKeys, QUERY_KEYS.users),
   });
 }
 

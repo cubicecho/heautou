@@ -1,8 +1,9 @@
 import { drizzleExtension } from '@vantreeseba/drizzle-graphql';
-import { type GraphQLSchema, graphql, isInputObjectType, isObjectType } from 'graphql';
+import { type GraphQLSchema, graphql, isInputObjectType, isObjectType, print } from 'graphql';
 import { OPERATION_LIMIT_DEFAULTS } from '../../server/core/defaults.ts';
 import { createSchema } from '../../server/graphql/build-schema.ts';
 import { AuditType, openAuditLog } from '../../server/store/audit.ts';
+import { UsersDocument } from '../../web/src/__generated__/graphql.ts';
 import { adminGql, signInAsAdmin } from '../browser.ts';
 import { createTestDatabase, createTestStore } from '../db.ts';
 import { startTestApp, type TestApp } from '../helpers.ts';
@@ -65,6 +66,13 @@ describe('the admin API', () => {
     const admin = await signInAsAdmin(app);
     const reply = await adminGql(admin, 'fragment Who on User { username hasPassword } { viewer { ...Who } }');
     expect(reply.data.viewer).toEqual({ username: 'root', hasPassword: true });
+  });
+
+  it('answers the users list as the Users page asks for it, within the cost limit', async () => {
+    const admin = await signInAsAdmin(app);
+    const reply = await adminGql(admin, print(UsersDocument));
+    expect(reply.errors).toBeUndefined();
+    expect(reply.data.users).toHaveLength(1);
   });
 
   it('refuses a page larger than the largest', async () => {

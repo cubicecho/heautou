@@ -12,6 +12,8 @@ export const QUERY_KEYS = {
   users: ['users'],
   /** A user's sessions, by the user's id. */
   sessions: ['sessions'],
+  /** A user's SSH keys, by the user's id. */
+  userSshKeys: ['user-ssh-keys'],
   groups: ['groups'],
   /** A pairing, by its id. */
   pairings: ['pairings'],

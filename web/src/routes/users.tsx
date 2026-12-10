@@ -259,7 +259,9 @@ function UsersPage() {
                         />
                         <MenuItem
                           iconSlot={<Terminal />}
-                          label={user.sshKeys.length === 0 ? 'SSH keys' : `SSH keys (${user.sshKeys.length})`}
+                          label={
+                            user.sshKeysAggregate.count === 0 ? 'SSH keys' : `SSH keys (${user.sshKeysAggregate.count})`
+                          }
                           onSelect={() => setDialog({ kind: 'sshKeys', user })}
                         />
                         {user.upstreamLinks.length > 0 && (
