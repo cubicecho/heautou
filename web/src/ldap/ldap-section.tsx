@@ -357,7 +357,7 @@ export function LdapSection() {
                   ]}
                 />
               )}
-              {isOn && !ldap.trustedProxies && (
+              {isOn && !ldap.tls && !ldap.trustedProxies && (
                 <Alert
                   variant="warning"
                   title="Any address may connect"
