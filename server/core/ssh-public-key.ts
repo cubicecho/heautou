@@ -42,17 +42,32 @@ const FINGERPRINT_PREFIX = 'SHA256:';
 const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
 /** Whitespace between the parts of the line. */
 const SEPARATOR = /\s+/;
-/** A character no comment may hold: a control character. */
-const CONTROL_CHARACTER = /\p{Cc}/u;
+/** A character no comment may hold: a control character, or a format character such as U+202E, which reorders text. */
+const HIDDEN_CHARACTER = /[\p{Cc}\p{Cf}]/u;
+/** What an uncompressed elliptic curve point starts with. */
+const UNCOMPRESSED_POINT = 0x04;
+/** The smallest RSA public exponent taken. */
+const MIN_RSA_EXPONENT = 3;
 /** What every refusal starts with, naming the field. */
 const FIELD = 'key';
 
+/** An ECDSA curve as a key names it, and the length of its uncompressed point: 0x04, then X and Y. */
+interface Curve {
+  name: string;
+  pointBytes: number;
+}
+
+/** P-256: 32-byte coordinates. */
+const NISTP256: Curve = Object.freeze({ name: 'nistp256', pointBytes: 65 });
+
 /** The curve an ECDSA key names inside its blob, by key type. */
-const CURVE_OF: Readonly<Partial<Record<SshKeyType, string>>> = Object.freeze({
-  [SshKeyType.EcdsaP256]: 'nistp256',
-  [SshKeyType.EcdsaP384]: 'nistp384',
-  [SshKeyType.EcdsaP521]: 'nistp521',
-  [SshKeyType.SkEcdsaP256]: 'nistp256',
+const CURVE_OF: Readonly<Partial<Record<SshKeyType, Curve>>> = Object.freeze({
+  [SshKeyType.EcdsaP256]: NISTP256,
+  // P-384: 48-byte coordinates.
+  [SshKeyType.EcdsaP384]: Object.freeze({ name: 'nistp384', pointBytes: 97 }),
+  // P-521: 66-byte coordinates.
+  [SshKeyType.EcdsaP521]: Object.freeze({ name: 'nistp521', pointBytes: 133 }),
+  [SshKeyType.SkEcdsaP256]: NISTP256,
 });
 
 /**
@@ -124,19 +139,43 @@ const checkEd25519: BodyCheck = (reader) => {
 };
 
 /**
- * Checks an ECDSA key: its curve, named as its type names it, then its point.
+ * Checks an ECDSA key: its curve, named as its type names it, then its point, uncompressed and of the curve's length.
  *
  * @param reader - The blob, past its type.
  * @param _settings - Unused.
  * @param type - The key's type.
  */
 const checkEcdsa: BodyCheck = (reader, _settings, type) => {
-  const curve = reader.next().toString('latin1');
-  if (curve !== CURVE_OF[type]) {
-    throw refuse(`this ${type} key names the curve "${curve}".`);
+  const named = reader.next().toString('latin1');
+  const curve = CURVE_OF[type];
+  if (named !== curve?.name) {
+    throw refuse(`this ${type} key names the curve "${named.slice(0, SSH_KEY_DEFAULTS.maxCommentLength)}".`);
   }
-  reader.next();
+  const point = reader.next();
+  const isWellFormed = point.length === curve.pointBytes && point[0] === UNCOMPRESSED_POINT;
+  if (!isWellFormed) {
+    throw refuse(`this ${type} key's point is not an uncompressed ${curve.name} point.`);
+  }
 };
+
+/**
+ * Checks an RSA public exponent: odd, and at least 3.
+ *
+ * @param exponent - The mpint's bytes, big-endian.
+ * @returns True when it is.
+ */
+function isUsableExponent(exponent: Buffer): boolean {
+  const significant = exponent.subarray(
+    Math.max(
+      0,
+      exponent.findIndex((byte) => byte !== 0),
+    ),
+  );
+  const isZero = exponent.every((byte) => byte === 0);
+  const isOdd = ((significant.at(-1) ?? 0) & 1) === 1;
+  const isAboveOne = significant.length > 1 || (significant[0] ?? 0) >= MIN_RSA_EXPONENT;
+  return !isZero && isOdd && isAboveOne;
+}
 
 /** What every key type's blob holds after its type. */
 const BODY_CHECKS: Readonly<Record<SshKeyType, BodyCheck>> = Object.freeze({
@@ -155,7 +194,9 @@ const BODY_CHECKS: Readonly<Record<SshKeyType, BodyCheck>> = Object.freeze({
   },
   [SshKeyType.Rsa]: (reader, settings) => {
     // The public exponent, then the modulus.
-    reader.next();
+    if (!isUsableExponent(reader.next())) {
+      throw refuse('this RSA key’s public exponent is not an odd number of at least 3.');
+    }
     const bits = bitLength(reader.next());
     if (bits < settings.minRsaBits) {
       throw refuse(`this RSA key has ${bits} bits. Use one of at least ${settings.minRsaBits}, or an Ed25519 key.`);
@@ -190,7 +231,8 @@ export function fingerprintOf(blob: Buffer): string {
  * @param [overrides] - SSH key settings to replace, such as the smallest RSA key.
  * @returns The key, its comment and its fingerprint.
  * @throws BAD_USER_INPUT for a type not allowed, a blob that does not decode or names another type, a key cut short
- * or with bytes left over, an RSA key below `minRsaBits`, or a comment too long or holding control characters.
+ * or with bytes left over, an RSA key below `minRsaBits` or with an even or tiny exponent, an ECDSA point of the
+ * wrong length, or a comment too long or holding control or format characters.
  */
 export function parseSshPublicKey(line: string, overrides: Partial<SshKeySettings> = {}): SshPublicKey {
   const settings = { ...SSH_KEY_DEFAULTS, ...overrides };
@@ -225,8 +267,8 @@ export function parseSshPublicKey(line: string, overrides: Partial<SshKeySetting
   if (comment.length > settings.maxCommentLength) {
     throw refuse(`the comment after the key is at most ${settings.maxCommentLength} characters.`);
   }
-  if (CONTROL_CHARACTER.test(comment)) {
-    throw refuse('the comment after the key has control characters.');
+  if (HIDDEN_CHARACTER.test(comment)) {
+    throw refuse('the comment after the key has control or formatting characters.');
   }
   return { type, key: encoded, comment, fingerprint: fingerprintOf(blob) };
 }

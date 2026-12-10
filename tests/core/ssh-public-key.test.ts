@@ -94,7 +94,34 @@ describe('SSH public keys', () => {
 
   it('refuses a comment too long or with control characters, and a line too long', () => {
     expect(refusalOf(`${ED25519.line}${'x'.repeat(SSH_KEY_DEFAULTS.maxCommentLength)}`)).toMatch(/comment/);
-    expect(refusalOf(`${ED25519.line} a\u0007b`)).toMatch(/control characters/);
+    expect(refusalOf(`${ED25519.line} a\u0007b`)).toMatch(/control or formatting characters/);
+    expect(refusalOf(`${ED25519.line} evil\u202Etxt.exe`)).toMatch(/control or formatting characters/);
+    expect(refusalOf(`${ED25519.line} zero\u200Bwidth`)).toMatch(/control or formatting characters/);
     expect(refusalOf(`${ED25519.line} ${'x'.repeat(SSH_KEY_DEFAULTS.maxLineLength)}`)).toMatch(/at most/);
+  });
+
+  it('refuses an RSA key whose exponent is even or below 3', () => {
+    const modulus = Buffer.concat([Buffer.from([0x00, 0xc1]), Buffer.alloc(255, 0xff)]);
+    for (const exponent of [[0x00], [0x01], [0x02], [0x01, 0x00, 0x00], [0x00, 0x01]]) {
+      const line = `ssh-rsa ${blobOf('ssh-rsa', Buffer.from(exponent), modulus)}`;
+      expect(refusalOf(line), String(exponent)).toMatch(/exponent/);
+    }
+    expect(parseSshPublicKey(`ssh-rsa ${blobOf('ssh-rsa', Buffer.from([0x03]), modulus)}`).type).toBe(SshKeyType.Rsa);
+  });
+
+  it('refuses an ECDSA point of the wrong length or not uncompressed', () => {
+    const point = Buffer.concat([Buffer.from([0x04]), Buffer.alloc(64, 1)]);
+    expect(parseSshPublicKey(`ecdsa-sha2-nistp256 ${blobOf('ecdsa-sha2-nistp256', 'nistp256', point)}`).type).toBe(
+      SshKeyType.EcdsaP256,
+    );
+    const wrong = [
+      point.subarray(0, 64),
+      Buffer.concat([point, Buffer.from([1])]),
+      Buffer.from([0x02, ...point.subarray(1)]),
+    ];
+    for (const bad of wrong) {
+      expect(refusalOf(`ecdsa-sha2-nistp256 ${blobOf('ecdsa-sha2-nistp256', 'nistp256', bad)}`)).toMatch(/point/);
+    }
+    expect(refusalOf(`ecdsa-sha2-nistp384 ${blobOf('ecdsa-sha2-nistp384', 'nistp384', point)}`)).toMatch(/point/);
   });
 });
