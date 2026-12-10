@@ -571,6 +571,10 @@ export interface LdapSettings {
   bindLogSeconds: number;
   /** How deeply a search filter's and, or and not may nest. A deeper one closes the connection. */
   maxFilterDepth: number;
+  /** Most requests one connection may have waiting for their answers. More close the connection. */
+  maxPendingRequests: number;
+  /** Most answer bytes waiting to be sent on one connection before it stops reading requests until they are. */
+  maxWriteBufferBytes: number;
 }
 
 export const LDAP_DEFAULTS: Readonly<LdapSettings> = /* @__PURE__ */ Object.freeze({
@@ -580,4 +584,6 @@ export const LDAP_DEFAULTS: Readonly<LdapSettings> = /* @__PURE__ */ Object.free
   maxConnections: 256,
   bindLogSeconds: 300,
   maxFilterDepth: 32,
+  maxPendingRequests: 128,
+  maxWriteBufferBytes: 1_048_576,
 });

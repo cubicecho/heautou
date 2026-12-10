@@ -176,16 +176,59 @@ export function createLdapServer(
     let buffered = Buffer.alloc(0);
     // Requests are answered one at a time, in the order they came, since a bind changes who later ones run as.
     let queue = Promise.resolve();
+    /** Requests read and not yet answered. */
+    let pending = 0;
+    socket.on('drain', () => socket.resume());
 
     /**
-     * Sends messages, unless the client has gone.
+     * Sends messages, unless the client has gone. Reading stops while the answers waiting to be sent are past
+     * `maxWriteBufferBytes`, and starts again once they have drained.
      *
      * @param messages - The encoded messages.
      */
     const send = (messages: readonly Buffer[]): void => {
-      if (!socket.destroyed) {
-        socket.write(Buffer.concat(messages));
+      if (socket.destroyed) {
+        return;
       }
+      const isFlushed = socket.write(Buffer.concat(messages));
+      const isBacklogged = !isFlushed || socket.writableLength > settings.maxWriteBufferBytes;
+      if (isBacklogged) {
+        socket.pause();
+      }
+    };
+
+    /**
+     * Waits until the answers waiting to be sent are within `maxWriteBufferBytes`, or the connection has closed.
+     *
+     * @returns Once the next answer may be written.
+     */
+    const writable = async (): Promise<void> => {
+      const isBacklogged = !socket.destroyed && socket.writableLength > settings.maxWriteBufferBytes;
+      if (!isBacklogged) {
+        return;
+      }
+      await new Promise<void>((resolve) => {
+        const done = (): void => {
+          socket.off('drain', done);
+          socket.off('close', done);
+          resolve();
+        };
+        socket.on('drain', done);
+        socket.on('close', done);
+      });
+    };
+
+    /**
+     * Answers one request in its turn, once earlier answers have been sent.
+     *
+     * @param request - The request.
+     */
+    const answerInTurn = async (request: LdapRequest): Promise<void> => {
+      await writable();
+      if (!socket.destroyed) {
+        await answer(request);
+      }
+      pending -= 1;
     };
 
     /**
@@ -273,7 +316,12 @@ export function createLdapServer(
           }
           buffered = buffered.subarray(read.next);
           const request = decodeRequest(read.element, settings.maxFilterDepth);
-          queue = queue.then(() => answer(request));
+          pending += 1;
+          if (pending > settings.maxPendingRequests) {
+            socket.destroy();
+            return;
+          }
+          queue = queue.then(() => answerInTurn(request));
         }
       } catch (error) {
         // A malformed message is not answered: the connection is closed.
