@@ -315,7 +315,7 @@ export function TwoFactorSection() {
   const removePasskey = useRemovePasskey();
   const [dialog, setDialog] = useState<Dialog>({ kind: 'closed' });
   const close = (open: boolean): void => {
-    if (open === false) {
+    if (!open) {
       setDialog({ kind: 'closed' });
     }
   };

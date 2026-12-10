@@ -356,7 +356,7 @@ function concerns(entry: AuditEntry, userId: string): boolean {
  * @returns True when it passes.
  */
 export function matchesQuery(entry: AuditEntry, { types = null, userId = null }: AuditQuery): boolean {
-  if (types !== null && types.includes(entry.type) === false) {
+  if (types !== null && !types.includes(entry.type)) {
     return false;
   }
   return userId === null || concerns(entry, userId);

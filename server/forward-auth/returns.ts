@@ -19,12 +19,12 @@ export interface ReturnRule {
  * @returns The parsed URL, or null when it is refused.
  */
 export function allowedReturn(address: string, rule: ReturnRule): URL | null {
-  if (URL.canParse(address) === false) {
+  if (!URL.canParse(address)) {
     return null;
   }
   const url = new URL(address);
   const hasCredentials = url.username !== '' || url.password !== '';
-  if (SCHEMES.has(url.protocol) === false || hasCredentials) {
+  if (!SCHEMES.has(url.protocol) || hasCredentials) {
     return null;
   }
   const host = url.hostname;

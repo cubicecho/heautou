@@ -38,7 +38,7 @@ export function useStartPairing() {
 function isLookingForOffers(pairing: PairingFieldsFragment | null | undefined, updates: number): boolean {
   return (
     pairing?.status === PairingStatus.Paired &&
-    pairing.finished === false &&
+    !pairing.finished &&
     (pairing.offers?.api ?? null) === null &&
     updates <= PAIR_DIALOG_DEFAULTS.offerPolls
   );

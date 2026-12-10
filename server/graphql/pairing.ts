@@ -246,7 +246,7 @@ function pairingChanges(ctx: Context, id: string): Repeater<{ pairingChanged: Pa
       }
       return true;
     };
-    if (send() === false) {
+    if (!send()) {
       return;
     }
     const expiry = ctx.pairings.find(id)?.expiresAt ?? Date.now();

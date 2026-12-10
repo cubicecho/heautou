@@ -160,7 +160,7 @@ interface ClientFormDialogProps {
  */
 export function ClientFormDialog({ client, open, onOpenChange, onSaved }: ClientFormDialogProps) {
   const isEdit = client !== null;
-  const isNew = isEdit === false;
+  const isNew = !isEdit;
   const groupOptions = useGroupOptions();
   const create = useCreateClient();
   const update = useUpdateClient();
@@ -344,7 +344,7 @@ export function ClientFormDialog({ client, open, onOpenChange, onSaved }: Client
       title={isEdit ? `Edit ${client.name}` : 'New client'}
       description="An application that signs its users in through this provider."
       size="lg"
-      hasUnsavedChanges={() => form.state.isDefaultValue === false}
+      hasUnsavedChanges={() => !form.state.isDefaultValue}
       wrapperSlot={(parts, { className }) => (
         <form.AppForm>
           <FormElement onSubmit={() => form.handleSubmit()} className={className}>

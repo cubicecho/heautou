@@ -55,7 +55,7 @@ export function resourceIndicatorsFor(apis: ApiStore) {
         throw new errors.InvalidTarget('no API has this identifier');
       }
       const isAllowed = api.allowedClientIds.includes(client.clientId);
-      if (isAllowed === false) {
+      if (!isAllowed) {
         throw new errors.InvalidTarget('this client may not ask for tokens to this API');
       }
       return {

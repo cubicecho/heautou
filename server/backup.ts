@@ -81,7 +81,8 @@ const isKnownFlag = flags.every((flag) => flag === SESSIONS_FLAG);
 const isUsable = file !== undefined && isKnownFlag;
 const isExport = command === Command.Export && isUsable;
 const isRestore = command === Command.Restore && isUsable && flags.length === 0;
-if (file === undefined || (isExport || isRestore) === false) {
+const isRunnable = isExport || isRestore;
+if (file === undefined || !isRunnable) {
   console.error(USAGE);
   process.exitCode = 1;
 } else {

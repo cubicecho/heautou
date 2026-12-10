@@ -38,7 +38,7 @@ function isPrivateUseScheme(protocol: string): boolean {
  * @returns Why it is refused, or null when it is fine.
  */
 export function redirectUriProblem(uri: string, rule: RedirectRule): string | null {
-  if (URL.canParse(uri) === false) {
+  if (!URL.canParse(uri)) {
     return `"${uri}" is not an absolute URI`;
   }
   const url = new URL(uri);

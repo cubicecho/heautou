@@ -200,7 +200,10 @@ export function createBackup(
   options: BackupOptions,
   now: () => number = Date.now,
 ): Buffer {
-  const missing = layout.required.filter((relative) => relative in files === false);
+  const missing = layout.required.filter((relative) => {
+    const isPresent = relative in files;
+    return !isPresent;
+  });
   if (missing.length > 0) {
     throw new BackupError(
       BackupErrorCode.BadFile,
@@ -272,7 +275,7 @@ export function readBackup(
   const document = unpack(archive, limits);
   const isOurs =
     typeof document === 'object' && document !== null && 'format' in document && document.format === BACKUP_FORMAT;
-  if (isOurs === false) {
+  if (!isOurs) {
     throw new BackupError(BackupErrorCode.NotAnArchive, 'That file is not a heautou backup.');
   }
   const version = 'version' in document ? document.version : undefined;
@@ -283,7 +286,7 @@ export function readBackup(
     );
   }
   const parsed = archiveSchema.safeParse(document);
-  if (parsed.success === false) {
+  if (!parsed.success) {
     throw new BackupError(
       BackupErrorCode.NotAnArchive,
       'The archive is damaged: its contents are not laid out as a backup.',
@@ -293,14 +296,17 @@ export function readBackup(
   const sealed: string[] = [];
   for (const [relative, text] of Object.entries(checked.files)) {
     const isSafePath = isDataFile(relative) && relative.split('/').every((part) => PATH_PART.test(part));
-    if (isSafePath === false) {
+    if (!isSafePath) {
       throw new BackupError(BackupErrorCode.BadFile, `The archive names a file "${relative}" that is not a data file.`);
     }
     for (const value of parseDataFile(relative, text)) {
       sealedValuesIn(value, sealed);
     }
   }
-  const missing = layout.required.filter((relative) => relative in checked.files === false);
+  const missing = layout.required.filter((relative) => {
+    const isPresent = relative in checked.files;
+    return !isPresent;
+  });
   if (missing.length > 0) {
     throw new BackupError(BackupErrorCode.BadFile, `The archive has no ${missing.join(', ')}, which a server needs.`);
   }
@@ -338,7 +344,7 @@ export function filesToRestore(
   backup: BackupArchive,
 ): { files: Record<string, string>; summary: RestoreSummary } {
   const files = Object.fromEntries(
-    Object.entries(backup.files).filter(([relative]) => layout.skipped.includes(relative) === false),
+    Object.entries(backup.files).filter(([relative]) => !layout.skipped.includes(relative)),
   );
   const summary = {
     files: Object.keys(files).length,

@@ -104,7 +104,7 @@ export async function openSealedDocument<T>(
   const openAndReseal = async (): Promise<void> => {
     const opened = openStored();
     current = opened;
-    const isStale = secretsIn(document.read(), mapSecrets).some((secret) => box.isCurrent(secret) === false);
+    const isStale = secretsIn(document.read(), mapSecrets).some((secret) => !box.isCurrent(secret));
     if (isStale) {
       await document.update(() => seal(opened));
       current = openStored();

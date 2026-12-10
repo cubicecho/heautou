@@ -99,7 +99,7 @@ describe('who may sign in, and what clients see', () => {
       scope: 'openid',
     });
     let next = `/oidc/auth?${query}`;
-    for (let hop = 0; hop < 4 && next.startsWith('/login/') === false; hop += 1) {
+    for (let hop = 0; hop < 4 && !next.startsWith('/login/'); hop += 1) {
       next = (await browser.send(next)).headers.get('location') ?? '';
     }
     // With no account to carry on with, the provider asks for a sign-in rather than issuing a code.

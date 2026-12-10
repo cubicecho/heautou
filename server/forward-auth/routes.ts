@@ -202,8 +202,8 @@ export function createForwardAuthRouter(deps: ForwardAuthDeps): Router {
     }
     const grant = await host.current().Grant.find(session.grantId);
     const user = users.find(session.userId);
-    const isUsable = grant?.accountId === session.userId && user !== null && user.disabled === false;
-    if (isUsable === false || user === null) {
+    const isUsable = grant?.accountId === session.userId && user !== null && !user.disabled;
+    if (!isUsable || user === null) {
       await proxySessions.remove(token);
       return null;
     }
@@ -218,7 +218,7 @@ export function createForwardAuthRouter(deps: ForwardAuthDeps): Router {
    */
   const decide = async (req: Request): Promise<Decision> => {
     const peer = req.socket.remoteAddress;
-    if (trust(peer) === false) {
+    if (!trust(peer)) {
       const key = peer ?? '';
       if (untrustedLogged.get(key) === null) {
         untrustedLogged.set(key, true);
@@ -245,7 +245,7 @@ export function createForwardAuthRouter(deps: ForwardAuthDeps): Router {
       return { kind: 'sign-in', signInUrl: signInUrlFor(request.url.href, false), method: request.method };
     }
     const { session, user } = live;
-    if (isInSiteGroups(user, site) === false) {
+    if (!isInSiteGroups(user, site)) {
       recordRefusal(req, user, site, RefusalReason.groups);
       return { kind: 'refuse', status: HttpStatus.Forbidden, message: `${user.username} may not reach ${site.name}.` };
     }
@@ -354,7 +354,7 @@ export function createForwardAuthRouter(deps: ForwardAuthDeps): Router {
     const query = callbackQuerySchema.safeParse(req.query);
     const isOurs =
       login.success && query.success && login.data.expiresAt > now() && login.data.state === query.data.state;
-    if (isOurs === false) {
+    if (!isOurs) {
       showError(res, ProxyError.signInFailed, 'The sign-in expired or began in another browser. Try again.');
       return;
     }

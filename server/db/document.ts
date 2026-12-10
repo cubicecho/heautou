@@ -274,8 +274,8 @@ async function writeDifference(
   const plans = rowSets.map((rowSet, index) => {
     const previous = new Map((before[index] ?? []).map((row) => [keyOf(rowSet, row), row]));
     const next = new Map((after[index] ?? []).map((row) => [keyOf(rowSet, row), row]));
-    const removed = [...previous].filter(([key]) => next.has(key) === false).map(([, row]) => row);
-    const added = [...next].filter(([key]) => previous.has(key) === false).map(([, row]) => row);
+    const removed = [...previous].filter(([key]) => !next.has(key)).map(([, row]) => row);
+    const added = [...next].filter(([key]) => !previous.has(key)).map(([, row]) => row);
     const changed = [...next]
       .filter(([key, row]) => {
         const old = previous.get(key);

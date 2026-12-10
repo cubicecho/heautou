@@ -93,7 +93,7 @@ function ApisPage() {
   const [editing, setEditing] = useState<Editing>({ kind: 'closed' });
   const isFormOpen = editing.kind !== 'closed';
   const close = (next: boolean): void => {
-    if (next === false) {
+    if (!next) {
       setEditing({ kind: 'closed' });
     }
   };

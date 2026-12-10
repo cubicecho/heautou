@@ -41,7 +41,7 @@ const { minAccessTokenSeconds, maxAccessTokenSeconds, maxNameLength, maxScopes }
  * @returns The problem, or null for an absolute URI with no fragment.
  */
 export function identifierProblem(identifier: string): string | null {
-  if (URL.canParse(identifier) === false || /\s/.test(identifier)) {
+  if (!URL.canParse(identifier) || /\s/.test(identifier)) {
     return 'use an absolute URI, such as https://photos-api.home.lan';
   }
   // RFC 8707 forbids a fragment; oidc-provider refuses one in a request too.
@@ -60,7 +60,7 @@ function apiFieldsSchemaFor(reservedScopes: readonly string[]) {
     .trim()
     .regex(SCOPE_TOKEN, 'write each scope as one word, without spaces, quotes or backslashes')
     .refine(
-      (value) => reservedScopes.includes(value) === false,
+      (value) => !reservedScopes.includes(value),
       `use scopes of the API's own, not the provider's (${reservedScopes.join(', ')})`,
     );
   return z.object({
@@ -140,7 +140,7 @@ export function createApiStore(document: DataDocument<Api[]>, options: ApiStoreO
   };
 
   const checkClients = (clientIds: readonly string[]): void => {
-    const unknown = clientIds.find((clientId) => clientExists(clientId) === false);
+    const unknown = clientIds.find((clientId) => !clientExists(clientId));
     if (unknown !== undefined) {
       throw badInput(`allowedClientIds: no client has the ID "${unknown}".`);
     }

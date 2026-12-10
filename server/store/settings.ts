@@ -124,7 +124,7 @@ function parseBaseDn(baseDn: string): string {
   }
   const components = parsed.flat().map(({ type, value }) => ({ type: type.toLowerCase(), value }));
   const isContainer = components.every(({ type, value }) => BASE_DN_TYPES.has(type) && value.trim() !== '');
-  if (isContainer === false) {
+  if (!isContainer) {
     throw badInput('baseDn: use dc, o and ou components only, such as dc=home,dc=lan');
   }
   return formatDn(

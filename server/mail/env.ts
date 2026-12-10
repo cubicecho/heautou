@@ -42,7 +42,7 @@ function portOf(raw: string, name: string): number | null {
   }
   const port = Number(text);
   const isPort = PORT_PATTERN.test(text) && port >= 1 && port <= MAX_PORT;
-  if (isPort === false) {
+  if (!isPort) {
     throw new Error(`${name} is "${text}". Expected a port from 1 to ${MAX_PORT}, such as ${MAIL_DEFAULTS.port}.`);
   }
   return port;
@@ -59,7 +59,7 @@ function serverFromUrl(raw: string): Omit<MailServer, 'from'> {
   const isUrl = URL.canParse(raw);
   const url = isUrl ? new URL(raw) : null;
   const isSmtp = url !== null && (url.protocol === SMTP_SCHEME || url.protocol === SMTPS_SCHEME) && url.hostname !== '';
-  if (url === null || isSmtp === false) {
+  if (url === null || !isSmtp) {
     // The URL may hold the password, so it is not repeated.
     throw new Error(
       'SMTP_URL is not an smtp:// or smtps:// URL with a host. Expected, for example, SMTP_URL=smtp://user:password@mail.example.home:587.',
@@ -90,7 +90,7 @@ export function mailServerFromEnv(env: NodeJS.ProcessEnv = process.env): MailSer
     return null;
   }
   const from = (env.SMTP_FROM ?? '').trim();
-  if (isSender(from) === false) {
+  if (!isSender(from)) {
     throw new Error(
       `SMTP_FROM is "${from}". With ${url === '' ? 'SMTP_HOST' : 'SMTP_URL'} set it is required: the address email is sent from, such as SMTP_FROM="Heautou <auth@example.home>".`,
     );

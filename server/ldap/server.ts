@@ -52,7 +52,7 @@ const openSockets = new WeakMap<Server, Set<Socket>>();
  * @returns The username, or null when the name is neither.
  */
 function usernameOf(name: string, baseDn: string): string | null {
-  const isBareUsername = name.includes('=') === false;
+  const isBareUsername = !name.includes('=');
   if (isBareUsername) {
     return name;
   }
@@ -145,7 +145,7 @@ export function createLdapServer(
       return null;
     }
     const isLogged = bindsLogged.get(user.id) !== null;
-    if (isLogged === false) {
+    if (!isLogged) {
       bindsLogged.set(user.id, true);
       recordBind(AuditType.SignInSucceeded, ip, username, user);
     }
@@ -278,7 +278,7 @@ export function createLdapServer(
       } catch (error) {
         // A malformed message is not answered: the connection is closed.
         const isMalformed = error instanceof BerError;
-        if (isMalformed === false) {
+        if (!isMalformed) {
           console.error(`${LOG_TAG} ${errorMessage(error)}`);
         }
         socket.destroy();

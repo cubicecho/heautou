@@ -28,7 +28,7 @@ function addEntriesTo(list: BlockList, entries: readonly string[]): void {
     const version = isIP(address);
     const prefixLength = Number(prefix);
     const isRange = prefix !== undefined && Number.isInteger(prefixLength);
-    if (version === 0 || (prefix !== undefined && isRange === false)) {
+    if (version === 0 || (prefix !== undefined && !isRange)) {
       throw new Error(
         `FORWARD_AUTH_TRUSTED_PROXIES has "${entry}". Expected addresses or CIDR ranges, comma-separated, such as 10.0.0.5,172.18.0.0/16.`,
       );

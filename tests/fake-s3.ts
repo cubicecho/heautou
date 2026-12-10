@@ -68,7 +68,7 @@ export function createFakeS3(): FakeS3 {
     requests.push({ method, path: url.pathname, headers });
     const authorization = headers.get('authorization') ?? '';
     const isSigned = authorization.startsWith(`AWS4-HMAC-SHA256 Credential=${FAKE_S3.accessKeyId}/`);
-    if (url.origin !== FAKE_S3.endpoint || isSigned === false) {
+    if (url.origin !== FAKE_S3.endpoint || !isSigned) {
       return new Response('AccessDenied', { status: HttpStatus.Forbidden });
     }
     const body = init.body instanceof Uint8Array ? Buffer.from(init.body) : Buffer.alloc(0);
@@ -79,7 +79,7 @@ export function createFakeS3(): FakeS3 {
       return new Response(null, { status: HttpStatus.Ok });
     }
     const isInBucket = url.pathname.startsWith(`${bucketPath}/`);
-    if (isInBucket === false) {
+    if (!isInBucket) {
       return new Response('NoSuchBucket', { status: HttpStatus.NotFound });
     }
     const key = decodeURIComponent(url.pathname.slice(bucketPath.length + 1));

@@ -123,7 +123,7 @@ function ProxySetupSection({ sites }: { sites: readonly ProtectedSiteFieldsFragm
     return null;
   }
   const hasCookieDomain = settings.cookieDomain !== null && settings.cookieDomain !== undefined;
-  const lacksCookieDomain = hasCookieDomain === false;
+  const lacksCookieDomain = !hasCookieDomain;
   const isSetUp = sites.length > 0 && hasCookieDomain;
 
   return (
@@ -133,7 +133,7 @@ function ProxySetupSection({ sites }: { sites: readonly ProtectedSiteFieldsFragm
         <Collapsible
           title="Proxy setup"
           description="Point the reverse proxy's forward auth at these addresses, from where it reaches Heautou, or paste the snippet below."
-          defaultOpen={isSetUp === false}
+          defaultOpen={!isSetUp}
           actionSlot={
             <Button
               variant="outline"
@@ -219,12 +219,12 @@ function SitesPage() {
   const query = useProtectedSites();
   const remove = useDeleteProtectedSite();
   const sites = query.data ?? [];
-  const isLoaded = query.isPending === false;
+  const isLoaded = !query.isPending;
   const [openId, setOpenId] = useState<string | null>(null);
   const [editing, setEditing] = useState<Editing>({ kind: 'closed' });
   const isFormOpen = editing.kind !== 'closed';
   const close = (next: boolean): void => {
-    if (next === false) {
+    if (!next) {
       setEditing({ kind: 'closed' });
     }
   };

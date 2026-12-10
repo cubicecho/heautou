@@ -270,7 +270,7 @@ export function createInteractionRouter(deps: InteractionDeps): Router {
     const { params } = await provider.interactionDetails(req, res);
     const signInClientId = String(params.client_id);
     const client = clients.find(signInClientId);
-    if (maySignIn(user, client) === false) {
+    if (!maySignIn(user, client)) {
       record(AuditType.SignInRefused, { reason: 'not_in_allowed_groups' });
       return `"${user.username}" may not sign in to ${clientDisplayName(clients, signInClientId)}. It is only for ${client?.allowedGroups.join(', ')}.`;
     }
@@ -496,7 +496,7 @@ export function createInteractionRouter(deps: InteractionDeps): Router {
   const loginBody = [sameOriginJson(deps.origin), express.json({ limit: HTTP_DEFAULTS.bodyLimit })];
   router.post(`${INTERACTION_PATH}/:uid/login`, ...loginBody, async (req, res) => {
     const parsed = credentialsSchema.safeParse(req.body);
-    if (parsed.success === false) {
+    if (!parsed.success) {
       sendRefusal(res, HttpStatus.BadRequest, 'Send a username and a password.');
       return;
     }
@@ -534,7 +534,7 @@ export function createInteractionRouter(deps: InteractionDeps): Router {
       }
       const { user } = checked;
       const isAllowed = await refuseUnlessAllowed(provider, req, res, user, record);
-      if (isAllowed === false) {
+      if (!isAllowed) {
         return;
       }
       if (factors.hasSecondFactor(user.id)) {
@@ -551,7 +551,7 @@ export function createInteractionRouter(deps: InteractionDeps): Router {
 
   router.post(`${INTERACTION_PATH}/:uid/second-factor`, ...loginBody, async (req, res) => {
     const parsed = codeSchema.safeParse(req.body);
-    if (parsed.success === false) {
+    if (!parsed.success) {
       sendRefusal(res, HttpStatus.BadRequest, 'Send the code.');
       return;
     }
@@ -586,7 +586,7 @@ export function createInteractionRouter(deps: InteractionDeps): Router {
     try {
       const { uid } = await provider.interactionDetails(req, res);
       const waiting = pending.get(uid);
-      if (rp.isAvailable === false) {
+      if (!rp.isAvailable) {
         sendRefusal(res, HttpStatus.BadRequest, 'Passkeys need this site to be served over https.');
         return;
       }
@@ -600,7 +600,7 @@ export function createInteractionRouter(deps: InteractionDeps): Router {
 
   router.post(`${INTERACTION_PATH}/:uid/passkey`, ...loginBody, async (req, res) => {
     const parsed = passkeyAnswerSchema.safeParse(req.body);
-    if (parsed.success === false) {
+    if (!parsed.success) {
       sendRefusal(res, HttpStatus.BadRequest, 'Send the passkey’s answer.');
       return;
     }
@@ -626,9 +626,7 @@ export function createInteractionRouter(deps: InteractionDeps): Router {
       const check =
         challenge === null || found === null || owner === null || isOtherUser
           ? null
-          : await verifyAuthentication(rp, response, challenge, found.passkey, isAfterPassword === false).catch(
-              () => null,
-            );
+          : await verifyAuthentication(rp, response, challenge, found.passkey, !isAfterPassword).catch(() => null);
       if (found === null || owner === null || check === null) {
         if (isAfterPassword) {
           const user = users.find(waiting.userId);

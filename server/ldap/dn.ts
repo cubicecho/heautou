@@ -113,7 +113,7 @@ export function parseDn(text: string): Dn {
     }
     const type = text.slice(index, equals).trim();
     const isType = TYPE_PATTERN.test(type);
-    if (isType === false) {
+    if (!isType) {
       throw new DnError(`"${type}" is not an attribute type`);
     }
     const { value, end } = readValue(text, equals + 1);

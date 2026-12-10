@@ -272,7 +272,7 @@ export function createProvider(deps: ProviderDeps): Provider {
       const user = deps.users.find(sub);
       const clientId = ctx.oidc?.client?.clientId;
       const client = clientId === undefined ? null : deps.clients.find(clientId);
-      if (user === null || maySignIn(user, client) === false) {
+      if (user === null || !maySignIn(user, client)) {
         return undefined;
       }
       const groupsClaim = client?.groupsClaim ?? DEFAULT_GROUPS_CLAIM;

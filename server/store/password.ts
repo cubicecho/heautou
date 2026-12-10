@@ -52,7 +52,7 @@ function scryptAsync(password: string, salt: Buffer, length: number): Promise<Bu
 export async function verifyPassword(password: string, stored: string): Promise<boolean> {
   const [scheme, salt, hash] = stored.split(SEPARATOR);
   const isReadable = scheme === SCHEME && salt !== undefined && hash !== undefined;
-  if (isReadable === false) {
+  if (!isReadable) {
     return false;
   }
   const expected = Buffer.from(hash, ENCODING);

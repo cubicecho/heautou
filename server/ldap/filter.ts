@@ -80,7 +80,7 @@ function matchesSubstrings(value: string, filter: Extract<Filter, { kind: typeof
   const initial = filter.initial?.toLowerCase() ?? '';
   const final = filter.final?.toLowerCase() ?? '';
   const hasInitial = value.startsWith(initial);
-  if (hasInitial === false) {
+  if (!hasInitial) {
     return false;
   }
   let position = initial.length;

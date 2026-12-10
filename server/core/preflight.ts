@@ -22,7 +22,7 @@ import { DIR_MODE } from './wire.ts';
 let bucket: S3Config | null = null;
 try {
   const issuer = new URL(issuerUrl());
-  const isPlainOverNetwork = issuer.protocol === 'http:' && LOOPBACK_HOSTS.has(issuer.hostname) === false;
+  const isPlainOverNetwork = issuer.protocol === 'http:' && !LOOPBACK_HOSTS.has(issuer.hostname);
   if (isProduction() && isPlainOverNetwork) {
     console.warn(
       `[preflight] ISSUER_URL is plain HTTP on ${issuer.hostname}: passwords, session cookies and tokens cross the network readable. Put a TLS proxy in front and set ISSUER_URL to its https:// URL.`,

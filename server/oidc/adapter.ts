@@ -112,7 +112,7 @@ export function clientMetadata(client: OidcClient): AdapterPayload {
     ...(signsUsersIn ? [AUTHORIZATION_CODE] : []),
     ...(client.allowDeviceFlow ? [DEVICE_CODE_GRANT] : []),
     ...(signsUsersIn || client.allowDeviceFlow ? [REFRESH_TOKEN] : []),
-    ...(client.allowClientCredentials && isPublic === false ? [CLIENT_CREDENTIALS] : []),
+    ...(client.allowClientCredentials && !isPublic ? [CLIENT_CREDENTIALS] : []),
   ];
   return {
     client_id: client.clientId,
@@ -154,7 +154,7 @@ function createClientAdapter(clients: ClientStore, builtIns: AdapterPayload[]): 
       return client === null ? undefined : clientMetadata(client);
     },
     upsert: async (id) => {
-      const isUnknown = isBuiltIn(id) === false && clients.find(id) === null;
+      const isUnknown = !isBuiltIn(id) && clients.find(id) === null;
       if (isUnknown) {
         throw new Error(`Client "${id}" was written without going through the pairing policy.`);
       }
@@ -163,7 +163,7 @@ function createClientAdapter(clients: ClientStore, builtIns: AdapterPayload[]): 
     findByUid: async () => undefined,
     consume: ignore,
     destroy: async (id) => {
-      const isStored = isBuiltIn(id) === false && clients.find(id) !== null;
+      const isStored = !isBuiltIn(id) && clients.find(id) !== null;
       if (isStored) {
         await clients.remove(id);
       }

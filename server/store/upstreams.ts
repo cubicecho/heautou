@@ -346,7 +346,7 @@ export function createUpstreamStore(
     }
     const defaultScopes = isOidc ? UPSTREAM_DEFAULTS.oidcScopes : UPSTREAM_DEFAULTS.githubScopes;
     const asked = fields.scopes.length === 0 ? [...defaultScopes] : fields.scopes;
-    const scopes = isOidc && asked.includes(OPENID_SCOPE) === false ? [OPENID_SCOPE, ...asked] : asked;
+    const scopes = isOidc && !asked.includes(OPENID_SCOPE) ? [OPENID_SCOPE, ...asked] : asked;
     return { ...fields, issuer, clientSecret, scopes };
   };
 
@@ -432,7 +432,7 @@ export function createUpstreamStore(
         (provider) =>
           provider.createGroups.includes(from) || provider.groupMappings.some((mapping) => mapping.local === from),
       );
-      if (isUsed === false) {
+      if (!isUsed) {
         return;
       }
       await write((document) => ({

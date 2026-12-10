@@ -56,15 +56,14 @@ export function sameOriginPost(origin: string, body: PostBody, options: SameOrig
       return;
     }
     const isExpectedType = typeof req.is(body.type) === 'string';
-    if (isExpectedType === false) {
+    if (!isExpectedType) {
       sendRefusal(res, HttpStatus.UnsupportedMediaType, `Send ${body.name}, with Content-Type: ${body.type}.`);
       return;
     }
     const sentOrigin = req.get('origin');
     const site = req.get('sec-fetch-site');
     const isForeign =
-      (sentOrigin !== undefined && sentOrigin !== origin) ||
-      (site !== undefined && SAME_SITE_FETCHES.has(site) === false);
+      (sentOrigin !== undefined && sentOrigin !== origin) || (site !== undefined && !SAME_SITE_FETCHES.has(site));
     if (isForeign) {
       sendRefusal(res, HttpStatus.Forbidden, `Only pages on ${origin} may call this.`);
       return;

@@ -32,7 +32,7 @@ export function createSetupGate(users: UserStore, now: () => number = Date.now):
   const token = randomBytes(ADMIN_DEFAULTS.tokenBytes).toString('base64url');
   const expected = Buffer.from(token);
   const openUntil = now() + ADMIN_DEFAULTS.setupWindowSeconds * MS_PER_SECOND;
-  const isNeeded = (): boolean => users.hasAdmin() === false;
+  const isNeeded = (): boolean => !users.hasAdmin();
   return {
     token,
     isNeeded,

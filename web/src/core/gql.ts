@@ -38,7 +38,7 @@ function replySchemaOf<TResult>() {
  */
 function readReply<TResult>(body: unknown, status: number) {
   const reply = replySchemaOf<TResult>().safeParse(body);
-  const isMalformed = reply.success === false;
+  const isMalformed = !reply.success;
   if (isMalformed) {
     throw new Error(
       `/graphql answered ${status} with something that is not a GraphQL reply (${reply.error.message}). ` +
@@ -189,7 +189,7 @@ export function subscribe<TResult, TVariables>(
     if (sendOnIfRefused(response.status) !== null || response.status === HttpStatus.Forbidden) {
       return true;
     }
-    if (response.ok === false || response.body === null) {
+    if (!response.ok || response.body === null) {
       return false;
     }
     handlers.onOpen?.();
@@ -219,10 +219,10 @@ export function subscribe<TResult, TVariables>(
   };
 
   void (async () => {
-    while (abort.signal.aborted === false) {
+    while (!abort.signal.aborted) {
       const isComplete = await follow().catch(() => false);
       if (isComplete) {
-        if (abort.signal.aborted === false) {
+        if (!abort.signal.aborted) {
           handlers.onComplete?.();
         }
         return;

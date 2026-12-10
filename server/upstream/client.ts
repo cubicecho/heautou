@@ -135,7 +135,7 @@ function clientAuthFor(secret: string | null, methods: readonly string[] | undef
   if (secret === null) {
     return oidc.None();
   }
-  const isPostOnly = methods !== undefined && methods.includes('client_secret_basic') === false;
+  const isPostOnly = methods !== undefined && !methods.includes('client_secret_basic');
   return isPostOnly ? oidc.ClientSecretPost(secret) : oidc.ClientSecretBasic(secret);
 }
 
@@ -228,7 +228,7 @@ export function createUpstreamClient(deps: UpstreamClientDeps): UpstreamClient {
       },
       signal: AbortSignal.timeout(UPSTREAM_DEFAULTS.requestTimeoutSeconds * MS_PER_SECOND),
     });
-    const isRefused = response.ok === false;
+    const isRefused = !response.ok;
     if (isRefused) {
       throw new Error(`GitHub answered ${response.status} for ${new URL(url).pathname}.`);
     }

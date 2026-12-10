@@ -71,7 +71,7 @@ export function createBrandingStore(
       }
       const [, type = '', data = ''] = DATA_URL_PATTERN.exec(dataUrl) ?? [];
       const isKnownType = (LOGO_TYPES as readonly string[]).includes(type);
-      if (isKnownType === false) {
+      if (!isKnownType) {
         throw badInput('logo: use a PNG, JPEG, WebP or SVG image.');
       }
       if (Buffer.byteLength(data, 'base64') > BRANDING_DEFAULTS.maxLogoBytes) {
