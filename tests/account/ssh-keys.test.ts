@@ -10,6 +10,7 @@ import {
   createBrowser,
   PASSWORD,
   postJson,
+  sessionFor,
   signInAsAdmin,
   signInToWebApp,
 } from '../browser.ts';
@@ -219,24 +220,6 @@ describe('SSH keys for admins and over LDAP', () => {
     expect(app.services.sshKeys.listFor(ada.id)).toEqual([key]);
   });
 });
-
-/**
- * Makes a browser signed in to the web app as a user, as if through the usual sign-in, without their password.
- *
- * @param app - The app.
- * @param userId - The user.
- * @returns The browser.
- */
-async function sessionFor(app: TestApp, userId: string): Promise<Browser> {
-  const token = await app.services.webSessions.create(userId);
-  return {
-    send: (url: string, init: RequestInit = {}) => {
-      const headers = new Headers(init.headers);
-      headers.set('cookie', `heautou_session=${token}`);
-      return fetch(new URL(url, app.base), { ...init, headers, redirect: 'manual' });
-    },
-  };
-}
 
 describe('confirming a new SSH key', () => {
   let app: TestApp;

@@ -60,6 +60,24 @@ export function createBrowser(base: string) {
 }
 
 /**
+ * Makes a browser signed in to the web app as a user, as if through the usual sign-in, without their password.
+ *
+ * @param app - The app.
+ * @param userId - The user.
+ * @returns The browser.
+ */
+export async function sessionFor(app: TestApp, userId: string): Promise<Browser> {
+  const token = await app.services.webSessions.create(userId);
+  return {
+    send: (url: string, init: RequestInit = {}) => {
+      const headers = new Headers(init.headers);
+      headers.set('cookie', `heautou_session=${token}`);
+      return fetch(new URL(url, app.base), { ...init, headers, redirect: 'manual' });
+    },
+  };
+}
+
+/**
  * Reads where a redirect sends the browser, as a URL on the app.
  *
  * @param app - The running app.
