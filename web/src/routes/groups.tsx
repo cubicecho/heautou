@@ -11,9 +11,10 @@ import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Pencil, Trash2 } from '@/components/ui/icons';
+import { Switch } from '@/components/ui/switch';
 import { Tags } from '@/core/app-icons';
 import { messageOf } from '@/core/errors';
-import { useDeleteGroup, useGroups } from '@/core/groups';
+import { useDeleteGroup, useGroups, useSetGroupLdapExposed } from '@/core/groups';
 import { RenameGroupDialog } from '@/groups/rename-group-dialog';
 import { formatCount, joinStats } from '@/lib/format';
 
@@ -37,19 +38,24 @@ function summaryOf(group: Group): string {
 }
 
 /**
- * The badges beside a group's name: the admin group, and a name hosts can't use.
+ * The badges beside a group's name: the admin group, one the LDAP directory shows, and a name hosts can't use.
  *
  * @param props - The group.
  * @param props.group - The group.
  */
 function GroupBadges({ group }: { group: Group }) {
-  const hasBadges = group.isProtected || !group.isPosixName;
+  const hasBadges = group.isProtected || !group.isPosixName || group.isLdapExposed;
   if (!hasBadges) {
     return null;
   }
   return (
     <>
       {group.isProtected && <Badge variant="secondary">Admins</Badge>}
+      {group.isLdapExposed && (
+        <Badge variant="secondary" title="Its members appear in the LDAP directory and may bind.">
+          In LDAP
+        </Badge>
+      )}
       {!group.isPosixName && (
         <Badge variant="warning-soft" title="Hosts logging in over LDAP don't see it as a group.">
           Not a POSIX name
@@ -73,11 +79,13 @@ function deleteBlocker(group: Group): string | undefined {
 }
 
 /**
- * Every group a user or client names, with rename and delete. Groups are made by giving them to a user.
+ * Every group a user or client names, with the switch that shows it in the LDAP directory, rename and delete.
+ * Groups are made by giving them to a user.
  */
 function GroupsPage() {
   const query = useGroups();
   const remove = useDeleteGroup();
+  const expose = useSetGroupLdapExposed();
   const groups = query.data ?? [];
   const [renaming, setRenaming] = useState<string | null>(null);
 
@@ -89,6 +97,9 @@ function GroupsPage() {
         <>
           {remove.error !== null && (
             <Alert variant="destructive" title="Group not deleted" description={messageOf(remove.error)} />
+          )}
+          {expose.error !== null && (
+            <Alert variant="destructive" title="LDAP exposure not saved" description={messageOf(expose.error)} />
           )}
           <LoadState
             query={query}
@@ -110,6 +121,13 @@ function GroupsPage() {
                   meta={<GroupBadges group={group} />}
                   actionSlot={
                     <>
+                      <Switch
+                        aria-label={`Show ${group.name} in LDAP`}
+                        title="Show in the LDAP directory: its members appear there and may bind."
+                        checked={group.isLdapExposed}
+                        disabled={expose.isPending}
+                        onCheckedChange={(exposed) => expose.mutate({ name: group.name, exposed })}
+                      />
                       <Button
                         aria-label={`Rename ${group.name}`}
                         hint={group.isProtected ? 'The admin group keeps its name.' : 'Rename'}

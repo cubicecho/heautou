@@ -1,5 +1,6 @@
 import type { GraphQLResolveInfo } from 'graphql';
 import type { Context } from '../core/context.ts';
+import { notFound } from '../core/errors.ts';
 import { AuditType, groupTarget, recordAdminChange } from '../store/audit.ts';
 import { deleteGroup, type Group, listGroups, renameGroup } from '../store/groups.ts';
 import { isPosixName } from '../store/posix-ids.ts';
@@ -20,6 +21,8 @@ export const GROUP_TYPE_DEFS = /* GraphQL */ `
     gidNumber: Int
     "Whether its name can be a POSIX group name (lower case, a letter or _ first, at most 32 characters). Without one the directory serves it as no POSIX group."
     isPosixName: Boolean!
+    "Whether the LDAP directory shows it, and so its members."
+    isLdapExposed: Boolean!
   }
 
   extend type Query {
@@ -32,6 +35,8 @@ export const GROUP_TYPE_DEFS = /* GraphQL */ `
     renameGroup(name: String!, newName: String!): Group!
     "Takes a group off every user. Refused while a client is limited to it. Returns how many users had it."
     deleteGroup(name: String!): Int!
+    "Shows a group in the LDAP directory, with its members, or hides it."
+    setGroupLdapExposed(name: String!, exposed: Boolean!): Group!
   }
 `;
 
@@ -76,6 +81,16 @@ export const groupResolvers = {
      * @returns Whether its name can be a POSIX group name.
      */
     isPosixName: (group: Group): boolean => isPosixName(group.name),
+    /**
+     * Resolves `Group.isLdapExposed`.
+     *
+     * @param group - The group.
+     * @param _args - Unused.
+     * @param ctx - Request context.
+     * @returns Whether the LDAP directory shows it.
+     */
+    isLdapExposed: (group: Group, _args: unknown, ctx: Context): boolean =>
+      ctx.settings.ldapExposedGroups().includes(group.name),
   },
   Query: {
     /**
@@ -114,6 +129,30 @@ export const groupResolvers = {
       const members = await deleteGroup(ctx, args.name);
       recordAdminChange(ctx, AuditType.GroupDeleted, groupTarget(args.name), { members: String(members) });
       return members;
+    },
+    /**
+     * Resolves `Mutation.setGroupLdapExposed`.
+     *
+     * @param _parent - Unused.
+     * @param args - The group, and whether to show it.
+     * @param ctx - Request context.
+     * @returns The group.
+     * @throws NOT_FOUND when no user or client names the group.
+     */
+    setGroupLdapExposed: async (
+      _parent: unknown,
+      args: { name: string; exposed: boolean },
+      ctx: Context,
+    ): Promise<Group> => {
+      const group = listGroups(ctx).find((candidate) => candidate.name === args.name);
+      if (group === undefined) {
+        throw notFound(`No user or client has the group "${args.name}".`);
+      }
+      await ctx.settings.setGroupLdapExposed(group.name, args.exposed);
+      recordAdminChange(ctx, AuditType.GroupLdapExposureSet, groupTarget(group.name), {
+        exposed: String(args.exposed),
+      });
+      return group;
     },
   },
 };

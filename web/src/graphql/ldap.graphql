@@ -7,6 +7,8 @@ fragment LdapFields on Ldap {
   loginShell
   trustedProxies
   tls
+  anonymousSearch
+  exposedGroups
 }
 
 query Ldap {
@@ -23,6 +25,12 @@ mutation SetLdapBaseDn($baseDn: String) {
 
 mutation SetPosixAccounts($homeDirectory: String, $loginShell: String) {
   setPosixAccounts(homeDirectory: $homeDirectory, loginShell: $loginShell) {
+    ...LdapFields
+  }
+}
+
+mutation SetLdapAnonymousSearch($allowed: Boolean!) {
+  setLdapAnonymousSearch(allowed: $allowed) {
     ...LdapFields
   }
 }

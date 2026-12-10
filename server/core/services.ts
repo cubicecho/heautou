@@ -30,6 +30,7 @@ import {
 import { forwardAuthUrls, proxyClientMetadata } from '../forward-auth/client.ts';
 import type { ForwardAuthConfig } from '../forward-auth/routes.ts';
 import { createLoginThrottle, type LoginThrottle } from '../http/rate-limit.ts';
+import { exposureOf, type LdapExposure } from '../ldap/directory.ts';
 import { createMailer, type Mailer, type MailTransportFactory, smtpTransport } from '../mail/mailer.ts';
 import { sendNotifications } from '../mail/notifications.ts';
 import { createAdapterFactory, openModelDocuments } from '../oidc/adapter.ts';
@@ -208,6 +209,8 @@ export interface Services {
   ldapTrustedProxies: readonly string[] | null;
   /** The certificate and key the LDAP directory speaks TLS with from the first byte, or null for plain LDAP. */
   ldapTls: SecureContext | null;
+  /** Which groups and users the LDAP directory shows, as the settings say now. */
+  ldapExposure: () => LdapExposure;
   /** Users' uids and groups' gids, for the POSIX accounts and groups in the LDAP directory. */
   posixIds: PosixIdStore;
   /** Users' SSH public keys, which the LDAP directory serves to hosts. */
@@ -448,6 +451,7 @@ export async function openServices(settings: ServiceSettings): Promise<Services>
     ldapPort: settings.ldapPort ?? null,
     ldapTrustedProxies: settings.ldapTrustedProxies ?? null,
     ldapTls: settings.ldapTls ?? null,
+    ldapExposure: () => exposureOf(providerSettings.ldapExposedGroups()),
     posixIds,
     sshKeys,
   };

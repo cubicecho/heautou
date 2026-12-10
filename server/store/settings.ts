@@ -4,6 +4,10 @@ import { badInput, errorMessage } from '../core/errors.ts';
 import { parseInput } from '../core/validation.ts';
 import type { DataDocument } from '../db/document.ts';
 import { deriveBaseDn, formatDn, parseDn } from '../ldap/dn.ts';
+import { replaceGroupIn } from './claims.ts';
+
+/** A group's name as the settings take it. */
+const groupNameSchema = z.string().trim().min(1, 'give the group a name');
 
 /** The highest score zxcvbn gives a password. */
 export const MAX_PASSWORD_SCORE = 4;
@@ -22,6 +26,10 @@ export interface SettingsDocument {
   posixHomeDirectory?: string;
   /** POSIX users' login shell. */
   posixLoginShell?: string;
+  /** Whether a connection that has not bound may search the LDAP directory. Unset, it may. */
+  ldapAnonymousSearch?: boolean;
+  /** The groups the LDAP directory shows, with their members. Unset, none. */
+  ldapExposedGroups?: string[];
 }
 
 /** The attribute types a base DN may be made of. */
@@ -216,6 +224,41 @@ export interface SettingsStore {
     homeDirectory?: string | null;
     loginShell?: string | null;
   }) => Promise<PosixAccountSettings>;
+  /**
+   * Reads whether a connection that has not bound may search the LDAP directory.
+   *
+   * @returns The setting; true while unset.
+   */
+  ldapAnonymousSearch: () => boolean;
+  /**
+   * Lets connections that have not bound search the LDAP directory, or keeps them to the root DSE.
+   *
+   * @param isAllowed - The choice.
+   * @returns The setting.
+   */
+  setLdapAnonymousSearch: (isAllowed: boolean) => Promise<boolean>;
+  /**
+   * Reads the groups the LDAP directory shows: only their members appear and may bind.
+   *
+   * @returns The groups' names, sorted; none while unset.
+   */
+  ldapExposedGroups: () => string[];
+  /**
+   * Shows a group in the LDAP directory, with its members, or stops showing it.
+   *
+   * @param name - The group.
+   * @param isExposed - Whether to show it.
+   * @returns The exposed groups.
+   */
+  setGroupLdapExposed: (name: string, isExposed: boolean) => Promise<string[]>;
+  /**
+   * Follows a group's rename or removal, so a renamed group stays exposed and a removed one is forgotten.
+   *
+   * @param from - The group.
+   * @param to - Its new name, or null when it is removed.
+   * @returns Once saved.
+   */
+  replaceGroup: (from: string, to: string | null) => Promise<void>;
 }
 
 /**
@@ -308,6 +351,8 @@ export function createSettingsStore(document: DataDocument<SettingsDocument>, is
       loginShell: isShellUsable ? posixLoginShell : POSIX_DEFAULTS.loginShell,
     };
   };
+  const ldapExposedGroups = (): string[] =>
+    [...new Set(document.read().ldapExposedGroups ?? [])].sort((a, b) => a.localeCompare(b));
   return {
     httpRedirects,
     setHttpRedirects: async (isAllowed) => {
@@ -350,6 +395,30 @@ export function createSettingsStore(document: DataDocument<SettingsDocument>, is
         };
       });
       return posixAccounts();
+    },
+    ldapAnonymousSearch: () => document.read().ldapAnonymousSearch ?? true,
+    setLdapAnonymousSearch: async (isAllowed) => {
+      await document.update((current) => ({ ...current, ldapAnonymousSearch: isAllowed }));
+      return isAllowed;
+    },
+    ldapExposedGroups,
+    setGroupLdapExposed: async (name, isExposed) => {
+      const group = parseInput(groupNameSchema, name);
+      await document.update((current) => {
+        const others = (current.ldapExposedGroups ?? []).filter((exposed) => exposed !== group);
+        return { ...current, ldapExposedGroups: isExposed ? [...others, group] : others };
+      });
+      return ldapExposedGroups();
+    },
+    replaceGroup: async (from, to) => {
+      const isExposed = (document.read().ldapExposedGroups ?? []).includes(from);
+      if (!isExposed) {
+        return;
+      }
+      await document.update((current) => ({
+        ...current,
+        ldapExposedGroups: replaceGroupIn(current.ldapExposedGroups ?? [], from, to),
+      }));
     },
   };
 }

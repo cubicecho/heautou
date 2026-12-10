@@ -257,6 +257,7 @@ query Groups {
     isProtected
     gidNumber
     isPosixName
+    isLdapExposed
     members {
       id
       username
@@ -276,6 +277,12 @@ mutation RenameGroup($name: String!, $newName: String!) {
 
 mutation DeleteGroup($name: String!) {
   deleteGroup(name: $name)
+}
+
+mutation SetGroupLdapExposed($name: String!, $exposed: Boolean!) {
+  setGroupLdapExposed(name: $name, exposed: $exposed) {
+    name
+  }
 }
 
 fragment KeysFields on Keys {

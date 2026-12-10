@@ -14,7 +14,7 @@ import { createRateLimiter } from '../http/rate-limit.ts';
 import { type AuditEvent, AuditType, actorOf, typedUsername } from '../store/audit.ts';
 import type { PublicUser } from '../store/users.ts';
 import { BerError, readElement, readHeader } from './ber.ts';
-import { PEOPLE_OU, personDn, searchDirectory } from './directory.ts';
+import { isRootDseSearch, PEOPLE_OU, personDn, searchDirectory } from './directory.ts';
 import { type Dn, isSameDn, parseDn } from './dn.ts';
 import {
   BindAuth,
@@ -50,6 +50,7 @@ export type LdapServices = Pick<
   | 'sshKeys'
   | 'ldapTrustedProxies'
   | 'ldapTls'
+  | 'ldapExposure'
 >;
 
 /** The only LDAP version this directory speaks. */
@@ -64,6 +65,10 @@ const BIND_REFUSED = 'The name or password is wrong.';
 const READ_ONLY = 'This directory is read-only.';
 /** Who an anonymous connection is bound as. */
 const ANONYMOUS = '';
+/** The audit detail's reason for a bind by a user in no exposed group. */
+const NOT_EXPOSED = 'not_exposed';
+/** What a search is told when anonymous searches are off and the connection has not bound. */
+const BIND_FIRST = 'Bind as a user first: anonymous searches are off.';
 /** Why a bind whose name is neither a person's DN nor a username was refused, in its `reason` detail. */
 const NOT_A_USER = 'not_a_user';
 /** What a request past the address's rate is told. */
@@ -256,6 +261,10 @@ export function createLdapServer(
       recordRefusal(AuditType.SignInRefused, ip, username, user, { reason: 'disabled' });
       return null;
     }
+    if (!services.ldapExposure().isUserExposed(user)) {
+      recordRefusal(AuditType.SignInRefused, ip, username, user, { reason: NOT_EXPOSED });
+      return null;
+    }
     const logKey = `${user.id} ${ip}`;
     const isLogged = bindsLogged.get(logKey) !== null;
     if (!isLogged) {
@@ -266,12 +275,20 @@ export function createLdapServer(
   };
 
   /**
-   * Answers a search with its entries and how it ended.
+   * Answers a search with its entries and how it ended. With anonymous searches off, a connection that has not bound
+   * reads the root DSE alone, and any other search is refused with `insufficientAccessRights`.
    *
    * @param request - The search.
+   * @param isBound - Whether the connection has bound as a user.
    * @returns The messages to send.
    */
-  const answerSearch = (request: SearchRequest): Buffer[] => {
+  const answerSearch = (request: SearchRequest, isBound: boolean): Buffer[] => {
+    const isRefused = !isBound && !providerSettings.ldapAnonymousSearch() && !isRootDseSearch(request);
+    if (isRefused) {
+      return [
+        encodeResult(request.messageId, LdapOp.SearchResultDone, ResultCode.InsufficientAccessRights, BIND_FIRST),
+      ];
+    }
     const outcome = searchDirectory(services, providerSettings.ldapBaseDn().baseDn, request, settings);
     return [
       ...outcome.entries.map((entry) => encodeSearchEntry(request.messageId, entry.dn, entry.attributes)),
@@ -463,7 +480,7 @@ export function createLdapServer(
           return;
         }
         case RequestKind.Search:
-          send(answerSearch(request));
+          send(answerSearch(request, boundAs !== ANONYMOUS));
           return;
         case RequestKind.Extended: {
           const isWhoAmI = request.name === ExtendedOid.WhoAmI;

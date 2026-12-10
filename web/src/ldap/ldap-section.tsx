@@ -4,11 +4,13 @@ import { InputField, useAppForm } from '@/components/app-form';
 import { CardLayout } from '@/components/card-layout';
 import { LoadError } from '@/components/load-state';
 import { PropertyList, PropertyRow } from '@/components/property-list';
+import { SettingRow } from '@/components/setting-row';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { FormElement } from '@/components/ui/form-element';
+import { Switch } from '@/components/ui/switch';
 import { messageOf } from '@/core/errors';
-import { useLdap, useSetLdapBaseDn, useSetPosixAccounts } from '@/core/ldap';
+import { useLdap, useSetLdapAnonymousSearch, useSetLdapBaseDn, useSetPosixAccounts } from '@/core/ldap';
 import { useProviderInfo } from '@/core/provider';
 
 /** The port `.env.example` suggests for `LDAP_PORT`. */
@@ -159,6 +161,66 @@ function PosixAccountsForm({ ldap }: { ldap: LdapFieldsFragment }) {
 }
 
 /**
+ * The groups the directory shows, with a warning while there are none, since then it shows no one.
+ *
+ * @param props - The directory's settings.
+ * @param props.ldap - As the server reports them.
+ */
+function ExposedGroups({ ldap }: { ldap: LdapFieldsFragment }) {
+  if (ldap.exposedGroups.length === 0) {
+    return (
+      <Alert
+        variant="warning"
+        title="No group is exposed"
+        description="The directory shows no one and every bind is refused. Turn on Show in LDAP for a group on the Groups page: its members appear, and may bind."
+      />
+    );
+  }
+  return (
+    <PropertyList
+      contentSlot={[
+        <PropertyRow
+          key="exposed"
+          label="Exposed groups"
+          value={ldap.exposedGroups.join(', ')}
+          hint="Only their enabled members appear and may bind; memberOf names only these groups. Change them on the Groups page."
+          code
+        />,
+      ]}
+    />
+  );
+}
+
+/**
+ * Whether a connection that has not bound may search the directory.
+ *
+ * @param props - The directory's settings.
+ * @param props.ldap - As the server reports them.
+ */
+function AnonymousSearchRow({ ldap }: { ldap: LdapFieldsFragment }) {
+  const save = useSetLdapAnonymousSearch();
+  return (
+    <div className="grid gap-2">
+      <SettingRow
+        title="Anonymous search"
+        description="Lets a connection that has not bound read the directory. Off, it reads the root DSE alone and other searches are refused (insufficientAccessRights): give hosts a service account to bind as, such as sssd's ldap_default_bind_dn."
+        actionSlot={({ titleId }) => (
+          <Switch
+            aria-labelledby={titleId}
+            checked={ldap.anonymousSearch}
+            disabled={save.isPending}
+            onCheckedChange={(checked) => save.mutate(checked)}
+          />
+        )}
+      />
+      {save.error !== null && (
+        <Alert variant="destructive" title="Setting not saved" description={messageOf(save.error)} />
+      )}
+    </div>
+  );
+}
+
+/**
  * The read-only LDAP directory of the users and groups: whether it is on, its base DN, and what to give an app.
  */
 export function LdapSection() {
@@ -247,12 +309,14 @@ export function LdapSection() {
                   description="Set LDAP_TRUSTED_PROXIES to the address of the proxy that terminates TLS, such as HAProxy, so only it reaches the plain port and the activity log shows each client's own address."
                 />
               )}
+              <ExposedGroups ldap={ldap} />
+              <AnonymousSearchRow ldap={ldap} />
               <BaseDnForm key={ldap.baseDn} ldap={ldap} />
               <PosixAccountsForm key={`${ldap.homeDirectory} ${ldap.loginShell}`} ldap={ldap} />
               <Alert
                 variant="warning"
                 title={ldap.tls ? 'Read-only' : 'Plain LDAP, read-only'}
-                description={`${ldap.tls ? 'Passwords cross the network inside TLS.' : 'Passwords cross the network in plain text unless a TLS proxy is in front, so keep it on a network you trust.'} A bind takes a user's password alone, even when they have a second factor. Nothing can be changed over LDAP.`}
+                description={`${ldap.tls ? 'Passwords cross the network inside TLS.' : 'Passwords cross the network in plain text unless a TLS proxy is in front, so keep it on a network you trust.'}${ldap.anonymousSearch ? ' Anyone who reaches the port may search the exposed groups and their members.' : ''} A bind takes a user's password alone, even when they have a second factor. Nothing can be changed over LDAP.`}
               />
             </>
           )}

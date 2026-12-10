@@ -7,6 +7,7 @@ import { BackupError, BackupErrorCode } from '../../server/store/backup.ts';
 import type { SshKey } from '../../server/store/ssh-keys.ts';
 import { ED25519, freshEd25519Line, RSA_2048 } from '../core/ssh-key-fixtures.ts';
 import { createTestUser, startTestApp, type TestApp } from '../helpers.ts';
+import { EVERYONE } from '../ldap/start-ldap.ts';
 
 const POSIX_IDS_FILE = archivePathOf(DOCUMENT_NAMES.posixIds);
 const SETTINGS_FILE = archivePathOf(DOCUMENT_NAMES.settings);
@@ -142,6 +143,7 @@ describe('the directory with stored values that fail the checks', () => {
     const gids: Record<string, number> = { media: firstGid, films: firstGid, music: firstGid + 1 };
     const stores = {
       ...app.services,
+      ldapExposure: () => EVERYONE,
       posixIds: { ...posixIds, uidOf: (id: string) => uids[id] ?? null, gidOf: (name: string) => gids[name] ?? null },
       sshKeys: {
         listFor: (userId: string) =>

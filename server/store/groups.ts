@@ -5,6 +5,7 @@ import { parseInput } from '../core/validation.ts';
 import type { ClientStore } from './clients.ts';
 import type { PosixIdStore } from './posix-ids.ts';
 import type { ProtectedSiteStore } from './protected-sites.ts';
+import type { SettingsStore } from './settings.ts';
 import type { UpstreamStore } from './upstreams.ts';
 import type { UserStore } from './users.ts';
 
@@ -32,6 +33,8 @@ export interface GroupStores {
   protectedSites?: ProtectedSiteStore;
   /** Groups' gids. A rename carries the gid to the new name, and a removal forgets it. */
   posixIds?: PosixIdStore;
+  /** Which groups the LDAP directory shows. A rename keeps a group shown, and a removal forgets it. */
+  settings?: Pick<SettingsStore, 'replaceGroup'>;
 }
 
 const groupNameSchema = z.string().trim().min(1, 'give the group a name');
@@ -114,6 +117,7 @@ export async function renameGroup(stores: GroupStores, name: string, newName: st
     stores.upstreams?.replaceGroup(name, to),
     stores.protectedSites?.replaceGroup(name, to),
     stores.posixIds?.renameGroup(name, to),
+    stores.settings?.replaceGroup(name, to),
   ]);
   const renamed = listGroups(stores).find((group) => group.name === to);
   if (renamed === undefined) {
@@ -145,6 +149,7 @@ export async function deleteGroup(stores: GroupStores, name: string): Promise<nu
     stores.upstreams?.replaceGroup(name, null),
     stores.users.replaceGroup(name, null),
     stores.posixIds?.removeGroup(name),
+    stores.settings?.replaceGroup(name, null),
   ]);
   return members;
 }

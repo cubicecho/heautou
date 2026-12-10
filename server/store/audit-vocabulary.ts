@@ -165,6 +165,10 @@ export const AuditType = {
   SshKeyAdded: 'ssh_key_added',
   /** An SSH public key was removed: by its user, or by an admin. The detail has its fingerprint. */
   SshKeyRemoved: 'ssh_key_removed',
+  /** Anonymous searches of the LDAP directory were turned on or off. */
+  LdapAnonymousSearchSet: 'ldap_anonymous_search_set',
+  /** A group was shown in the LDAP directory, with its members, or hidden from it. */
+  GroupLdapExposureSet: 'group_ldap_exposure_set',
 } as const;
 export type AuditType = (typeof AuditType)[keyof typeof AuditType];
 

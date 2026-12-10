@@ -1,5 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { LdapDocument, SetLdapBaseDnDocument, SetPosixAccountsDocument } from '@/__generated__/graphql';
+import {
+  LdapDocument,
+  SetLdapAnonymousSearchDocument,
+  SetLdapBaseDnDocument,
+  SetPosixAccountsDocument,
+} from '@/__generated__/graphql';
 import { request } from '@/core/gql';
 import { QUERY_KEYS } from '@/core/query-keys';
 
@@ -43,6 +48,22 @@ export function useSetPosixAccounts() {
   return useMutation({
     mutationFn: async (changes: PosixAccountChanges) =>
       (await request(SetPosixAccountsDocument, changes)).setPosixAccounts,
+    onSuccess: (ldap) => {
+      queryClient.setQueryData(QUERY_KEYS.ldap, ldap);
+    },
+  });
+}
+
+/**
+ * Lets connections that have not bound search the LDAP directory, or keeps them to the root DSE.
+ *
+ * @returns The mutation; it resolves to the directory's settings.
+ */
+export function useSetLdapAnonymousSearch() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (allowed: boolean) =>
+      (await request(SetLdapAnonymousSearchDocument, { allowed })).setLdapAnonymousSearch,
     onSuccess: (ldap) => {
       queryClient.setQueryData(QUERY_KEYS.ldap, ldap);
     },

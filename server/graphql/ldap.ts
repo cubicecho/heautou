@@ -22,6 +22,10 @@ export const LDAP_TYPE_DEFS = /* GraphQL */ `
     trustedProxies: [String!]
     "Whether it speaks TLS from the first byte (LDAPS), with LDAP_TLS_CERT_FILE and LDAP_TLS_KEY_FILE."
     tls: Boolean!
+    "Whether a connection that has not bound may search it. Off, it reads the root DSE alone and other searches are refused with insufficientAccessRights."
+    anonymousSearch: Boolean!
+    "The groups it shows. Only their enabled members appear and may bind, and memberOf names only these."
+    exposedGroups: [String!]!
   }
 
   extend type Query {
@@ -34,6 +38,8 @@ export const LDAP_TYPE_DEFS = /* GraphQL */ `
     setLdapBaseDn(baseDn: String): Ldap!
     "Sets the home directory template and login shell of every POSIX account. One left out keeps its value; null goes back to the default."
     setPosixAccounts(homeDirectory: String, loginShell: String): Ldap!
+    "Lets connections that have not bound search the directory, or keeps them to the root DSE."
+    setLdapAnonymousSearch(allowed: Boolean!): Ldap!
   }
 `;
 
@@ -47,6 +53,8 @@ interface LdapView {
   loginShell: string;
   trustedProxies: readonly string[] | null;
   tls: boolean;
+  anonymousSearch: boolean;
+  exposedGroups: string[];
 }
 
 /**
@@ -67,6 +75,8 @@ function ldapView(ctx: Context): LdapView {
     loginShell: posix.loginShell,
     trustedProxies: ctx.ldapTrustedProxies,
     tls: ctx.ldapTls !== null,
+    anonymousSearch: ctx.settings.ldapAnonymousSearch(),
+    exposedGroups: ctx.settings.ldapExposedGroups(),
   };
 }
 
@@ -118,6 +128,19 @@ export const ldapResolvers = {
         homeDirectory: posix.homeDirectory,
         loginShell: posix.loginShell,
       });
+      return ldapView(ctx);
+    },
+    /**
+     * Resolves `Mutation.setLdapAnonymousSearch`.
+     *
+     * @param _parent - Unused.
+     * @param args - Whether connections that have not bound may search.
+     * @param ctx - Request context.
+     * @returns The directory, with the new setting.
+     */
+    setLdapAnonymousSearch: async (_parent: unknown, args: { allowed: boolean }, ctx: Context): Promise<LdapView> => {
+      const allowed = await ctx.settings.setLdapAnonymousSearch(args.allowed);
+      recordAdminChange(ctx, AuditType.LdapAnonymousSearchSet, SETTINGS_TARGET, { allowed: String(allowed) });
       return ldapView(ctx);
     },
   },
