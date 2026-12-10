@@ -230,7 +230,7 @@ function ReservedUsernamesForm({ ldap }: { ldap: LdapFieldsFragment }) {
           description={`No new user may have one, nor one of the built-in names (${ldap.builtInReservedUsernames.length}: ${ldap.builtInReservedUsernames.slice(0, BUILT_IN_SHOWN).join(', ')}…). A user who already has one keeps signing in to apps and gets no POSIX account, private group or SSH keys.`}
         />
         <form.AppForm>
-          <form.SubmitButton variant="outline" createLabel="Save reserved usernames" className="justify-self-start" />
+          <form.SubmitButton variant="outline" createLabel="Save reserved usernames" className="justify-self-end" />
         </form.AppForm>
       </FormElement>
       {save.error !== null && (
