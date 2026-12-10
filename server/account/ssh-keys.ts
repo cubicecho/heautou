@@ -1,10 +1,11 @@
-import express, { type Request, Router } from 'express';
+import express, { type Request, type RequestHandler, Router } from 'express';
 import { z } from 'zod';
 import { adminUrls } from '../admin/admin-client.ts';
 import { HTTP_DEFAULTS, SSH_KEY_DEFAULTS } from '../core/defaults.ts';
 import { errorMessage } from '../core/errors.ts';
 import { HttpStatus } from '../core/wire.ts';
 import { sameOriginJson, sendRefusal } from '../http/guards.ts';
+import { createRateLimiter, sendTooMany } from '../http/rate-limit.ts';
 import { type AuditLog, AuditType, actorOf } from '../store/audit.ts';
 import type { SshKey, SshKeyStore } from '../store/ssh-keys.ts';
 import type { PublicUser, UserStore } from '../store/users.ts';
@@ -26,6 +27,8 @@ export interface SshKeyRouteDeps {
   sshKeys: SshKeyStore;
   issuer: string;
   audit: AuditLog;
+  /** The clock, in epoch milliseconds, for the change limits. */
+  now?: () => number;
 }
 
 /** A key as the account page shows it: everything but whose it is. */
@@ -53,13 +56,37 @@ function viewOf({ userId: _userId, ...key }: SshKey): SshKeyView {
  * @remarks
  * `GET /api/account/ssh-keys` lists the user's keys; `POST` to it with `{ key }`, one line of a `.pub` file, adds one;
  * `POST /api/account/ssh-keys/remove` with `{ id }` removes one. Removing needs only the session: it takes access
- * away rather than giving it. Each change is audited with the key's fingerprint, never the key.
+ * away rather than giving it. Each change is audited with the key's fingerprint, never the key, and changes are
+ * limited per user and per address (`SSH_KEY_DEFAULTS.changesPerUser`, `changesPerIp`).
  */
 export function createSshKeyRouter(deps: SshKeyRouteDeps): Router {
-  const { sshKeys, audit } = deps;
+  const { sshKeys, audit, now = Date.now } = deps;
   const json = [sameOriginJson(adminUrls(deps.issuer).origin), express.json({ limit: HTTP_DEFAULTS.bodyLimit })];
   const signedIn = requireSignedIn(deps);
   const router = Router();
+  const windowSeconds = SSH_KEY_DEFAULTS.changeWindowSeconds;
+  const changesByUser = createRateLimiter({ limit: SSH_KEY_DEFAULTS.changesPerUser, windowSeconds, now });
+  const changesByIp = createRateLimiter({ limit: SSH_KEY_DEFAULTS.changesPerIp, windowSeconds, now });
+
+  /**
+   * Counts a change against the signed-in user and the address, refusing it with 429 past either limit.
+   *
+   * @param req - The request.
+   * @param res - The response; its viewer is the signed-in user.
+   * @param next - The route.
+   */
+  const limitChanges: RequestHandler = (req, res, next) => {
+    const userKey = viewerOf(res).id;
+    const ipKey = req.ip ?? '';
+    const isBlocked = changesByUser.isBlocked(userKey) || changesByIp.isBlocked(ipKey);
+    if (isBlocked) {
+      sendTooMany(res, Math.max(changesByUser.retryAfter(userKey), changesByIp.retryAfter(ipKey)));
+      return;
+    }
+    changesByUser.add(userKey);
+    changesByIp.add(ipKey);
+    next();
+  };
 
   /**
    * Records a change to the user's own keys.
@@ -82,7 +109,7 @@ export function createSshKeyRouter(deps: SshKeyRouteDeps): Router {
     res.json({ keys: sshKeys.listFor(viewerOf(res).id).map(viewOf) });
   });
 
-  router.post(SSH_KEY_PATH.keys, ...json, signedIn, async (req, res) => {
+  router.post(SSH_KEY_PATH.keys, ...json, signedIn, limitChanges, async (req, res) => {
     const user = viewerOf(res);
     const parsed = addSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -98,7 +125,7 @@ export function createSshKeyRouter(deps: SshKeyRouteDeps): Router {
     }
   });
 
-  router.post(SSH_KEY_PATH.remove, ...json, signedIn, async (req, res) => {
+  router.post(SSH_KEY_PATH.remove, ...json, signedIn, limitChanges, async (req, res) => {
     const user = viewerOf(res);
     const parsed = removeSchema.safeParse(req.body);
     if (!parsed.success) {

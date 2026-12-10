@@ -86,6 +86,16 @@ describe('SSH keys on the account page', () => {
     expect(app.services.sshKeys.listFor(grace.id)).toHaveLength(0);
   });
 
+  it('limits how many key changes a user makes in a window', async () => {
+    for (let change = 0; change < SSH_KEY_DEFAULTS.changesPerUser; change += 1) {
+      await postAndRead(browser, KEYS_PATH, { key: 'not a key' });
+    }
+    const limited = await postJson(browser, KEYS_PATH, { key: freshEd25519Line() });
+    expect(limited.status).toBe(HttpStatus.TooManyRequests);
+    expect(Number(limited.headers.get('retry-after'))).toBeGreaterThan(0);
+    expect(app.services.sshKeys.listFor(adaId)).toHaveLength(0);
+  });
+
   it('caps how many keys a user may have', async () => {
     for (let index = 0; index < SSH_KEY_DEFAULTS.maxKeysPerUser; index += 1) {
       await app.services.sshKeys.add(adaId, freshEd25519Line(`key ${index}`));

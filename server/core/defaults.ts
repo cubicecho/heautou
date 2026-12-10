@@ -673,6 +673,12 @@ export interface SshKeySettings {
   maxLineLength: number;
   /** Smallest RSA modulus taken, in bits. */
   minRsaBits: number;
+  /** Keys one user may add or remove on their account page per window. Past it, each change is refused. */
+  changesPerUser: number;
+  /** Keys one address may add or remove per window, whoever is signed in. */
+  changesPerIp: number;
+  /** The window `changesPerUser` and `changesPerIp` are counted in, in seconds. */
+  changeWindowSeconds: number;
 }
 
 export const SSH_KEY_DEFAULTS: Readonly<SshKeySettings> = /* @__PURE__ */ Object.freeze({
@@ -680,4 +686,7 @@ export const SSH_KEY_DEFAULTS: Readonly<SshKeySettings> = /* @__PURE__ */ Object
   maxCommentLength: 100,
   maxLineLength: 8192,
   minRsaBits: 2048,
+  changesPerUser: 30,
+  changesPerIp: 90,
+  changeWindowSeconds: 3600,
 });
