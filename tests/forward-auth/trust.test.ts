@@ -25,4 +25,10 @@ describe('proxy trust', () => {
     expect(() => createProxyTrust(['haproxy'], () => false)).toThrow(/FORWARD_AUTH_TRUSTED_PROXIES/);
     expect(() => createProxyTrust(['10.0.0.0/x'], () => false)).toThrow(/10.0.0.0\/x/);
   });
+
+  it('refuses an empty, zero or out-of-range prefix rather than trusting everyone', () => {
+    for (const entry of ['10.0.0.5/', '0.0.0.0/0', '::/0', '10.0.0.0/33', '10.0.0.0/08x']) {
+      expect(() => createProxyTrust([entry], () => false), entry).toThrow(/FORWARD_AUTH_TRUSTED_PROXIES/);
+    }
+  });
 });
