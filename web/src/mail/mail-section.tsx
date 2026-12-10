@@ -180,7 +180,7 @@ function TestEmail() {
   });
   return (
     <div className="grid gap-2">
-      <FormElement onSubmit={() => form.handleSubmit()} className="flex flex-wrap items-end gap-2">
+      <FormElement onSubmit={() => form.handleSubmit()} className="flex-row flex-wrap items-end gap-2">
         <InputField
           form={form}
           name="to"

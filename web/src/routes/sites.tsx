@@ -82,7 +82,7 @@ function CookieDomainForm({ settings }: { settings: ForwardAuthFieldsFragment })
   }
   return (
     <div className="grid gap-2">
-      <FormElement onSubmit={() => form.handleSubmit()} className="flex flex-wrap items-end gap-2">
+      <FormElement onSubmit={() => form.handleSubmit()} className="items-end gap-2">
         <InputField
           form={form}
           name="domain"
