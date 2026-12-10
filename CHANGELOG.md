@@ -1,3 +1,19 @@
+# [1.23.0](https://github.com/cubicecho/heautou/compare/v1.22.0...v1.23.0) (2026-12-10)
+
+### Bug Fixes
+
+* **mail:** link the second-factor and SSH key notices to their tabs on the account page ([0004fc4](https://github.com/cubicecho/heautou/commit/0004fc4b9b4f52e10d89dcf064c0224cbc4007d9))
+* **web:** give Overview, Settings and Account the page width every other page has ([6b0ea0c](https://github.com/cubicecho/heautou/commit/6b0ea0c835472d91101fd144dbc9aeb0b997fe2a))
+* **web:** give the recovery codes row an icon, so it lines up with the second factors above it ([e4f7645](https://github.com/cubicecho/heautou/commit/e4f764563db1ee5de3929faf6a98a66660c28d21))
+* **web:** keep the SSH keys tab's link to Security inside its sentence ([59ae640](https://github.com/cubicecho/heautou/commit/59ae640dd03871743d7c54cfa81c84cf3111c37a))
+* **web:** name the Security tab's buttons for what they act on, call second factors one name, and say what each section is for ([0224b60](https://github.com/cubicecho/heautou/commit/0224b608e338fb0866d114e1b7005881203cd3c8))
+* **web:** put Sign out everywhere under the sessions it ends, and show a list only when it has rows ([2a48b63](https://github.com/cubicecho/heautou/commit/2a48b63fa3cbf3d9b40d071ac2a2c3dd521d91e9))
+* **web:** split the SSH keys tab into Your keys and Add a key, and link a user with nothing to confirm with to Security ([35ab12e](https://github.com/cubicecho/heautou/commit/35ab12e1aaad684fb4a78b4fab77308020a7d74f))
+
+### Features
+
+* **web:** split the account page into Profile, Security, SSH keys and Sessions tabs, opened by ?section= ([e9d2e26](https://github.com/cubicecho/heautou/commit/e9d2e2680a5a355751ba7f17d227a0a5ace97355))
+
 # [1.22.0](https://github.com/cubicecho/heautou/compare/v1.21.1...v1.22.0) (2026-12-10)
 
 ### Bug Fixes
