@@ -81,7 +81,7 @@ function NarrowMenu({ signOutLabel }: { signOutLabel: string }) {
         <Button variant="outline" size="icon-sm" aria-label="More" iconSlot={<Ellipsis />} />
       </MenuTrigger>
       <MenuContent align="end" aria-label="More">
-        {PLACES.filter((place) => place.isInBar === false).map(({ to, label, Icon }) => (
+        {PLACES.filter((place) => !place.isInBar).map(({ to, label, Icon }) => (
           <MenuItem key={to} iconSlot={<Icon />} label={label} linkSlot={<Link to={to} />} />
         ))}
         <MenuSeparator />

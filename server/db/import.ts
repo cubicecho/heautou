@@ -96,7 +96,7 @@ export function readDataDirectory(dataDir: string, exceptUnder: readonly string[
   const files: Record<string, string> = {};
   for (const relative of listDataFiles(dataDir)) {
     const isLeftAlone = exceptUnder.some((dir) => isUnder(relative, dir));
-    if (isLeftAlone === false) {
+    if (!isLeftAlone) {
       files[relative] = readDataFile(dataDir, relative);
     }
   }
@@ -127,11 +127,12 @@ export async function importDataDirectory(
   dataDir: string,
   isEmpty: boolean,
 ): Promise<ImportSummary | null> {
-  if (isEmpty === false) {
+  if (!isEmpty) {
     return null;
   }
   const files = readDataDirectory(dataDir, [PGLITE_DIRECTORY, IMPORTED_DIRECTORY]);
-  if (archivePathOf(DOCUMENT_NAMES.keys) in files === false) {
+  const hasKeys = archivePathOf(DOCUMENT_NAMES.keys) in files;
+  if (!hasKeys) {
     return null;
   }
   await dataSet.replaceAll(

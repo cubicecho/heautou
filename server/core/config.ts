@@ -37,6 +37,28 @@ function envNumber(value: string | undefined, fallback: number): number {
  */
 export const port = (): number => envNumber(process.env.PORT, HTTP_DEFAULTS.port);
 
+/** The highest TCP port. */
+const MAX_PORT = 65_535;
+
+/**
+ * The port the LDAP directory listens on.
+ *
+ * @returns `LDAP_PORT`, or null when it is unset, which leaves the directory off.
+ * @throws When `LDAP_PORT` is set to something that is not a port number.
+ */
+export const ldapPort = (): number | null => {
+  const raw = process.env.LDAP_PORT?.trim() ?? '';
+  if (raw === '') {
+    return null;
+  }
+  const parsed = Number(raw);
+  const isPort = Number.isInteger(parsed) && parsed > 0 && parsed <= MAX_PORT;
+  if (!isPort) {
+    throw new Error(`LDAP_PORT is "${raw}". Set it to a port number such as 3890, or leave it unset to turn LDAP off.`);
+  }
+  return parsed;
+};
+
 /**
  * Whether this is a production run. GraphiQL is off and the built web app is served.
  *
@@ -65,7 +87,7 @@ export const issuerUrl = (): string => {
   const isHttpUrl = URL.canParse(raw) && /^https?:$/.test(new URL(raw).protocol);
   const isMountedPath = raw.endsWith(OIDC_MOUNT_PATH);
   const isUsable = isHttpUrl && isMountedPath;
-  if (isUsable === false) {
+  if (!isUsable) {
     throw new Error(
       `ISSUER_URL is "${raw}". Expected the public URL of this server followed by ${OIDC_MOUNT_PATH}, for example ISSUER_URL=https://auth.example.home${OIDC_MOUNT_PATH}.`,
     );
@@ -201,7 +223,7 @@ const POSTGRES_URL = /^postgres(ql)?:\/\//;
 export const databaseUrl = (): string => {
   const url = envOrFile('DATABASE_URL');
   const isPostgres = url === '' || POSTGRES_URL.test(url);
-  if (isPostgres === false) {
+  if (!isPostgres) {
     throw new Error(
       'DATABASE_URL is not a postgres:// URL. Set it to one, such as postgres://heautou:password@db:5432/heautou, or unset it to keep the data under DATA_DIR.',
     );
@@ -264,7 +286,7 @@ export const s3Config = (): S3Config | null => {
   }
   const endpoint = read.endpoint.replace(/\/+$/, '');
   const isHttpUrl = URL.canParse(endpoint) && /^https?:$/.test(new URL(endpoint).protocol);
-  if (isHttpUrl === false) {
+  if (!isHttpUrl) {
     throw new Error(`S3_ENDPOINT is "${endpoint}". Expected the store's http(s) URL, such as http://rustfs:9000.`);
   }
   return { ...read, endpoint, region: read.region || OBJECT_STORAGE_DEFAULTS.region };

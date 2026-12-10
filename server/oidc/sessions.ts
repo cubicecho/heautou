@@ -81,7 +81,7 @@ async function dropWhere(
   const document = models.open(model);
   const now = models.now();
   const entries = Object.entries(document.read());
-  const keep = entries.filter(([key, entry]) => isLive(entry, now) && drop(key, entry.payload) === false);
+  const keep = entries.filter(([key, entry]) => isLive(entry, now) && !drop(key, entry.payload));
   if (keep.length !== entries.length) {
     await document.update((): ModelDocument => Object.fromEntries(keep));
   }
@@ -121,7 +121,7 @@ export function createSessionTools(
       .filter(([, entry]) => isLive(entry, now))
       .flatMap(([id, entry]) => {
         const parsed = sessionPayloadSchema.safeParse(entry.payload);
-        if (parsed.success === false || parsed.data.accountId !== accountId) {
+        if (!parsed.success || parsed.data.accountId !== accountId) {
           return [];
         }
         const { loginTs, authorizations = {} } = parsed.data;

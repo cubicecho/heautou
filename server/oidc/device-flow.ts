@@ -195,7 +195,8 @@ export function deviceFlowMiddleware(webBase: string, now: () => number = Date.n
       return;
     }
     const poll = pollParamsSchema.safeParse(ctx.oidc.params);
-    if (poll.success === false || pendingBodySchema.safeParse(ctx.body).success === false) {
+    const isPending = pendingBodySchema.safeParse(ctx.body).success;
+    if (!poll.success || !isPending) {
       return;
     }
     const at = now();

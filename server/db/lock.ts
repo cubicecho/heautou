@@ -182,7 +182,7 @@ export async function holdPostgresLock(
   let isHeld = false;
   let isReleasing = false;
   const lose = (reason: string): void => {
-    const isUnexpected = isHeld && isReleasing === false;
+    const isUnexpected = isHeld && !isReleasing;
     if (isUnexpected) {
       isHeld = false;
       onLost(lockLost(label, `its connection dropped: ${reason}`));

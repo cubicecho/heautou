@@ -45,7 +45,7 @@ function freeUsername(users: UserStore, provider: UpstreamProvider, identity: Up
   const base = wanted.replace(/^-+|-+$/g, '') || fallback;
   for (let n = 1; n <= MAX_USERNAME_TRIES; n += 1) {
     const candidate = n === 1 ? base : `${base}-${n}`;
-    if (taken.has(candidate) === false) {
+    if (!taken.has(candidate)) {
       return candidate;
     }
   }
@@ -89,7 +89,7 @@ export function mappedGroups(provider: UpstreamProvider, identity: UpstreamIdent
   const held = provider.groupMappings
     .filter((mapping) => identity.groups.includes(mapping.upstream))
     .map((mapping) => mapping.local);
-  return [...new Set([...groups.filter((group) => managed.has(group) === false), ...held])];
+  return [...new Set([...groups.filter((group) => !managed.has(group)), ...held])];
 }
 
 /**
@@ -153,12 +153,12 @@ export async function resolveUpstreamUser(
   await upstreams.usedLink(key);
   const signedIn = user;
   const hasMappings = provider.groupMappings.length > 0 && provider.groupsClaim !== null;
-  if (hasMappings === false) {
+  if (!hasMappings) {
     return { user: signedIn, refusal: null };
   }
   const next = mappedGroups(provider, identity, signedIn.groups);
-  const added = next.filter((group) => signedIn.groups.includes(group) === false);
-  const removed = signedIn.groups.filter((group) => next.includes(group) === false);
+  const added = next.filter((group) => !signedIn.groups.includes(group));
+  const removed = signedIn.groups.filter((group) => !next.includes(group));
   if (added.length === 0 && removed.length === 0) {
     return { user: signedIn, refusal: null };
   }

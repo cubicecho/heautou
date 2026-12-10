@@ -41,7 +41,7 @@ export async function redeemCode(provider: Provider, check: CodeCheck): Promise<
     code.redirectUri === check.redirectUri &&
     code.codeChallengeMethod === 'S256' &&
     code.codeChallenge === pkceChallenge(check.verifier);
-  if (isValid === false || code === undefined) {
+  if (!isValid || code === undefined) {
     return null;
   }
   await code.consume();

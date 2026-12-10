@@ -132,7 +132,7 @@ function UsersPage() {
   };
   const adminGroup = useGroups().data?.find((group) => group.isProtected)?.name;
   const close = (open: boolean) => {
-    if (open === false) {
+    if (!open) {
       setDialog({ kind: 'closed' });
     }
   };
@@ -267,7 +267,7 @@ function UsersPage() {
                             }
                           />
                         )}
-                        {user.disabled === false && (
+                        {!user.disabled && (
                           <MenuItem
                             iconSlot={<Ban />}
                             label="Disable"

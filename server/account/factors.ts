@@ -150,7 +150,7 @@ export function createFactorRouter(deps: FactorRouteDeps): Router {
   router.post(FACTOR_PATH.totpConfirm, ...json, signedIn, async (req, res) => {
     const user = viewerOf(res);
     const parsed = codeSchema.safeParse(req.body);
-    if (parsed.success === false) {
+    if (!parsed.success) {
       sendRefusal(res, HttpStatus.BadRequest, 'Send the code the app shows.');
       return;
     }
@@ -175,7 +175,7 @@ export function createFactorRouter(deps: FactorRouteDeps): Router {
   router.post(FACTOR_PATH.totpRemove, ...json, signedIn, async (req, res) => {
     const user = viewerOf(res);
     const parsed = passwordSchema.safeParse(req.body);
-    if (parsed.success === false) {
+    if (!parsed.success) {
       sendRefusal(res, HttpStatus.BadRequest, 'Send your password.');
       return;
     }
@@ -190,11 +190,11 @@ export function createFactorRouter(deps: FactorRouteDeps): Router {
   router.post(FACTOR_PATH.recoveryCodes, ...json, signedIn, async (req, res) => {
     const user = viewerOf(res);
     const parsed = passwordSchema.safeParse(req.body);
-    if (parsed.success === false) {
+    if (!parsed.success) {
       sendRefusal(res, HttpStatus.BadRequest, 'Send your password.');
       return;
     }
-    if (factors.hasSecondFactor(user.id) === false) {
+    if (!factors.hasSecondFactor(user.id)) {
       sendRefusal(res, HttpStatus.BadRequest, 'Set up an authenticator app or a passkey first.');
       return;
     }
@@ -208,7 +208,7 @@ export function createFactorRouter(deps: FactorRouteDeps): Router {
 
   router.post(FACTOR_PATH.passkeyOptions, ...json, signedIn, async (_req, res) => {
     const user = viewerOf(res);
-    if (rp.isAvailable === false) {
+    if (!rp.isAvailable) {
       sendRefusal(res, HttpStatus.BadRequest, 'Passkeys need this site to be served over https.');
       return;
     }
@@ -220,7 +220,7 @@ export function createFactorRouter(deps: FactorRouteDeps): Router {
   router.post(FACTOR_PATH.passkeyAdd, ...json, signedIn, async (req, res) => {
     const user = viewerOf(res);
     const parsed = addPasskeySchema.safeParse(req.body);
-    if (parsed.success === false) {
+    if (!parsed.success) {
       sendRefusal(res, HttpStatus.BadRequest, 'Send a name for the passkey and the browser’s answer.');
       return;
     }
@@ -244,12 +244,12 @@ export function createFactorRouter(deps: FactorRouteDeps): Router {
   router.post(FACTOR_PATH.passkeyRemove, ...json, signedIn, async (req, res) => {
     const user = viewerOf(res);
     const parsed = removePasskeySchema.safeParse(req.body);
-    if (parsed.success === false) {
+    if (!parsed.success) {
       sendRefusal(res, HttpStatus.BadRequest, 'Send the passkey and your password.');
       return;
     }
     const isConfirmed = await confirmPassword(req, res, user, parsed.data.password);
-    if (isConfirmed === false) {
+    if (!isConfirmed) {
       return;
     }
     try {

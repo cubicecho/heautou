@@ -128,7 +128,7 @@ export function sendNotifications(deps: NotificationDeps): () => void {
   const { audit, mailer, users, branding } = deps;
   return audit.onRecord((entry) => {
     const notice = NOTICES[entry.type];
-    if (notice === undefined || mailer.isOn(notice.option) === false) {
+    if (notice === undefined || !mailer.isOn(notice.option)) {
       return;
     }
     const userId = userIdOf(entry, notice.whose);

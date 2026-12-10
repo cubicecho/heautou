@@ -136,7 +136,7 @@ function parseEnvelope(value: string): Envelope | null {
     iv !== undefined &&
     tag !== undefined &&
     ciphertext !== undefined;
-  if (isWhole === false) {
+  if (!isWhole) {
     return null;
   }
   return {
@@ -176,7 +176,7 @@ export function createSecretBox(keys: SecretKeys): SecretBox {
       return `${ENVELOPE_PREFIX}${parts.join(ENVELOPE_SEPARATOR)}`;
     },
     open: (value) => {
-      if (isSealed(value) === false) {
+      if (!isSealed(value)) {
         return value;
       }
       const envelope = parseEnvelope(value);

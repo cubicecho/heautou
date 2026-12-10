@@ -41,7 +41,7 @@ export function passwordProblem(value: string): string | undefined {
  */
 export function UserFormDialog({ user, open, onOpenChange, onInvited }: UserFormDialogProps) {
   const isEdit = user !== null;
-  const isNew = isEdit === false;
+  const isNew = !isEdit;
   const groupOptions = useGroupOptions();
   const create = useCreateUser();
   const update = useUpdateUser();
@@ -71,7 +71,7 @@ export function UserFormDialog({ user, open, onOpenChange, onInvited }: UserForm
       }
       const created = await create.mutateAsync({ ...input, password: value.password || null });
       onOpenChange(false);
-      if (created.hasPassword === false) {
+      if (!created.hasPassword) {
         onInvited(created);
       }
     },
@@ -83,7 +83,7 @@ export function UserFormDialog({ user, open, onOpenChange, onInvited }: UserForm
       onOpenChange={onOpenChange}
       title={isEdit ? `Edit ${user.username}` : 'New user'}
       description="Someone who can sign in to the clients. Name, email, groups and claims go into their tokens."
-      hasUnsavedChanges={() => form.state.isDefaultValue === false}
+      hasUnsavedChanges={() => !form.state.isDefaultValue}
       wrapperSlot={(parts, { className }) => (
         <form.AppForm>
           <FormElement onSubmit={() => form.handleSubmit()} className={className}>

@@ -28,7 +28,7 @@ export function PasswordLinkDialog({ user, open, onOpenChange }: PasswordLinkDia
   const { mutate, data: made, error, isPending } = useCreatePasswordLink();
   const email = useEmailPasswordLink();
   const mail = useMail();
-  const isInvite = user.hasPassword === false;
+  const isInvite = !user.hasPassword;
   const canEmail = mail.data?.isConfigured === true && user.email !== '';
   const link = email.data?.link ?? made;
   const sendFailure = email.data?.error ?? null;

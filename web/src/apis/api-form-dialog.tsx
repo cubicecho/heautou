@@ -46,7 +46,7 @@ type LifetimeBounds = ApiLifetimeBoundsQuery['apiLifetimeBounds'];
  */
 function identifierProblem(value: string): string | undefined {
   const trimmed = value.trim();
-  if (URL.canParse(trimmed) === false) {
+  if (!URL.canParse(trimmed)) {
     return 'Use an absolute URI, such as https://photos-api.home.lan.';
   }
   return trimmed.includes('#') ? 'Leave the fragment (#…) out.' : undefined;
@@ -83,7 +83,7 @@ interface ApiFormDialogProps {
 /** Adds an API or changes one. */
 export function ApiFormDialog({ api, open, onOpenChange, onSaved }: ApiFormDialogProps) {
   const isEdit = api !== null;
-  const isNew = isEdit === false;
+  const isNew = !isEdit;
   const create = useCreateApi();
   const update = useUpdateApi();
   const failure = isEdit ? update.error : create.error;
@@ -123,7 +123,7 @@ export function ApiFormDialog({ api, open, onOpenChange, onSaved }: ApiFormDialo
       title={isEdit ? `Edit ${api.name}` : 'New API'}
       description="A service of your own that takes access tokens from this provider. Apps ask for a token to it with the resource parameter."
       size="lg"
-      hasUnsavedChanges={() => form.state.isDefaultValue === false}
+      hasUnsavedChanges={() => !form.state.isDefaultValue}
       wrapperSlot={(parts, { className }) => (
         <form.AppForm>
           <FormElement onSubmit={() => form.handleSubmit()} className={className}>

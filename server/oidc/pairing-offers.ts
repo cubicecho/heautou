@@ -97,7 +97,7 @@ async function boundedText(response: Response, maxBytes: number): Promise<string
  */
 function offerFrom(body: unknown, lookup: ApiLookup): OfferedApi | null {
   const parsed = metadataSchema.safeParse(body);
-  if (parsed.success === false) {
+  if (!parsed.success) {
     return null;
   }
   const {
@@ -107,14 +107,14 @@ function offerFrom(body: unknown, lookup: ApiLookup): OfferedApi | null {
     scopes_supported: scopes = [],
   } = parsed.data;
   const namesThisProvider = servers.some((server) => server.replace(/\/+$/, '') === lookup.issuer);
-  if (namesThisProvider === false || identifierProblem(resource) !== null) {
+  if (!namesThisProvider || identifierProblem(resource) !== null) {
     return null;
   }
   // An app may only describe an API of its own.
   if (new URL(resource).host !== new URL(lookup.clientUri).host) {
     return null;
   }
-  const usable = scopes.filter((scope) => SCOPE_TOKEN.test(scope) && lookup.reservedScopes.includes(scope) === false);
+  const usable = scopes.filter((scope) => SCOPE_TOKEN.test(scope) && !lookup.reservedScopes.includes(scope));
   const trimmed = name?.trim() ?? '';
   return {
     identifier: resource,
@@ -132,7 +132,7 @@ function offerFrom(body: unknown, lookup: ApiLookup): OfferedApi | null {
 export async function findOfferedApi(lookup: ApiLookup): Promise<OfferedApi | null> {
   const appHost = new URL(lookup.clientUri).host;
   const isOnRedirectHost = lookup.redirectUris.some((uri) => URL.canParse(uri) && new URL(uri).host === appHost);
-  if (isOnRedirectHost === false) {
+  if (!isOnRedirectHost) {
     return null;
   }
   try {
@@ -141,7 +141,7 @@ export async function findOfferedApi(lookup: ApiLookup): Promise<OfferedApi | nu
       redirect: 'error',
       signal: AbortSignal.timeout(PAIRING_DEFAULTS.discoveryTimeoutMs),
     });
-    if (response.ok === false) {
+    if (!response.ok) {
       return null;
     }
     const text = await boundedText(response, PAIRING_DEFAULTS.maxDiscoveryBytes);
@@ -202,7 +202,7 @@ export function createPairingOffers(options: {
       }
       const known = remembered.get(pairingId);
       const isStale = known?.retryAfter !== null && known?.retryAfter !== undefined && known.retryAfter <= now();
-      if (known !== undefined && isStale === false) {
+      if (known !== undefined && !isStale) {
         return known.found;
       }
       remembered.delete(pairingId);

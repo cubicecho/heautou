@@ -111,9 +111,7 @@ function isClientAuthMethod(value: string): value is ClientAuthMethod {
  * @throws InvalidClientMetadata naming what is not supported.
  */
 function checkFlows(metadata: ClientMetadata): void {
-  const grantType = (metadata.grant_types ?? DEFAULT_GRANT_TYPES).find(
-    (type) => PAIRED_GRANT_TYPES.has(type) === false,
-  );
+  const grantType = (metadata.grant_types ?? DEFAULT_GRANT_TYPES).find((type) => !PAIRED_GRANT_TYPES.has(type));
   if (grantType !== undefined) {
     throw new errors.InvalidClientMetadata(`grant type "${grantType}" is not supported`);
   }
@@ -133,7 +131,7 @@ function checkFlows(metadata: ClientMetadata): void {
 export function clientFieldsFrom(metadata: ClientMetadata): ClientFields {
   checkFlows(metadata);
   const authMethod = metadata.token_endpoint_auth_method ?? ClientAuthMethod.SecretBasic;
-  if (isClientAuthMethod(authMethod) === false) {
+  if (!isClientAuthMethod(authMethod)) {
     throw new errors.InvalidClientMetadata(`token_endpoint_auth_method "${authMethod}" is not supported`);
   }
   const redirectUris = [...(metadata.redirect_uris ?? [])];
@@ -209,7 +207,7 @@ function isDeviceClient(metadata: ClientMetadata, fields: ClientFields): boolean
  */
 function clientUriOf(metadata: ClientMetadata): string | null {
   const uri = metadata.client_uri;
-  if (typeof uri !== 'string' || URL.canParse(uri) === false) {
+  if (typeof uri !== 'string' || !URL.canParse(uri)) {
     return null;
   }
   const { protocol } = new URL(uri);
@@ -280,7 +278,7 @@ function answerGranted(metadata: ClientMetadata, client: OidcClient): void {
   const granted = new Set(clientMetadata(client).grant_types);
   const grantTypes = (metadata.grant_types ?? DEFAULT_GRANT_TYPES).filter((type) => granted.has(type));
   metadata.grant_types = grantTypes;
-  if (grantTypes.includes(AUTHORIZATION_CODE) === false) {
+  if (!grantTypes.includes(AUTHORIZATION_CODE)) {
     metadata.response_types = [];
   }
 }

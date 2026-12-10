@@ -144,7 +144,7 @@ function SetupUrl({ id, setupUrl, onPaired, onRestart }: SetupUrlProps) {
       </div>
     );
   }
-  if (client !== null && pairing.finished === false && hasOffers(pairing.offers)) {
+  if (client !== null && !pairing.finished && hasOffers(pairing.offers)) {
     const { deviceClient, api } = pairing.offers;
     // A new offer starts the form again, so its switch starts on like the others.
     return (
@@ -246,7 +246,7 @@ export function PairDialog({ open, onOpenChange, onPaired }: PairDialogProps) {
     <DialogLayout
       open={open}
       onOpenChange={(next) => {
-        if (next === false) {
+        if (!next) {
           cancelStarted();
         }
         onOpenChange(next);

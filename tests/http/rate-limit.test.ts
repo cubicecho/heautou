@@ -14,6 +14,22 @@ describe('rate limiter', () => {
     expect(limiter.isBlocked('a')).toBe(false);
   });
 
+  it('takes back one event, within the current window only', () => {
+    let now = 0;
+    const limiter = createRateLimiter({ limit: 2, windowSeconds: 10, now: () => now });
+    limiter.add('a');
+    limiter.add('a');
+    limiter.remove('a');
+    expect(limiter.isBlocked('a')).toBe(false);
+    limiter.remove('a');
+    limiter.remove('a');
+    limiter.add('a');
+    expect(limiter.isBlocked('a')).toBe(false);
+    now = 10_000;
+    limiter.remove('b');
+    expect(limiter.retryAfter('b')).toBe(0);
+  });
+
   it('forgets the oldest keys past its size', () => {
     const limiter = createRateLimiter({ limit: 1, windowSeconds: 10, maxKeys: 2 });
     limiter.add('a');

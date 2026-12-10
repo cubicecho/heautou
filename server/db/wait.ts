@@ -61,7 +61,7 @@ export async function waitForDatabase(
       return;
     } catch (error) {
       const isOutOfTime = Date.now() + delay > deadline;
-      const shouldGiveUp = isRetryable(error) === false || isOutOfTime;
+      const shouldGiveUp = !isRetryable(error) || isOutOfTime;
       if (shouldGiveUp) {
         throw error;
       }

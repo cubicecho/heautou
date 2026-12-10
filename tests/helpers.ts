@@ -94,6 +94,7 @@ export type TestAppSettings = Pick<
   | 'objectStorage'
   | 'proxyCookieDomain'
   | 'trustedProxies'
+  | 'ldapPort'
 > & {
   /**
    * A database to start on, such as another app's, to start that app again as after a restart. Left out, an empty

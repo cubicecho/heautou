@@ -103,7 +103,7 @@ export function createBackupRouter(deps: BackupDeps): Router {
     express.json({ limit: HTTP_DEFAULTS.bodyLimit }),
     async (req, res) => {
       const parsed = downloadSchema.safeParse(req.body);
-      if (parsed.success === false) {
+      if (!parsed.success) {
         sendRefusal(res, HttpStatus.BadRequest, 'Say whether to include the sessions: {"includeSessions": true}.');
         return;
       }
@@ -133,7 +133,7 @@ export function createBackupRouter(deps: BackupDeps): Router {
 
   router.post(BACKUP_PATH.restore, sameOriginPost(origin, ARCHIVE_BODY), admin, readArchive, async (req, res) => {
     const archive: unknown = req.body;
-    if (Buffer.isBuffer(archive) === false) {
+    if (!Buffer.isBuffer(archive)) {
       sendRefusal(res, HttpStatus.BadRequest, 'Send the archive as the body.');
       return;
     }

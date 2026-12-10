@@ -63,26 +63,26 @@ export function originalRequestOf(header: (name: string) => string | undefined):
   if (isChained) {
     return refused('a forwarded header holds several values; have the proxy set it rather than append to it');
   }
-  if (SCHEMES.has(proto) === false) {
+  if (!SCHEMES.has(proto)) {
     return refused(`X-Forwarded-Proto is "${proto}"; expected http or https`);
   }
   const fromForwarded =
     host !== undefined && host !== '' && uri?.startsWith('/') === true ? `${proto}://${host}${uri}` : null;
   const candidate = fromForwarded ?? originalUrl ?? null;
-  if (candidate === null || URL.canParse(candidate) === false) {
+  if (candidate === null || !URL.canParse(candidate)) {
     return refused(
       `send X-Forwarded-Host and X-Forwarded-Uri, or X-Original-URL, describing the request; see ${FORWARD_AUTH_PATH.verify} in docs/forward-auth.md`,
     );
   }
   const url = new URL(candidate);
-  if (SCHEMES.has(url.protocol.slice(0, -1)) === false) {
+  if (!SCHEMES.has(url.protocol.slice(0, -1))) {
     return refused(`the original URL is not http or https`);
   }
   if (fromForwarded !== null && originalUrl !== undefined) {
     const isParseable = URL.canParse(originalUrl);
     const other = isParseable ? new URL(originalUrl) : null;
     const isSame = other !== null && other.host === url.host && other.pathname === url.pathname;
-    if (isSame === false) {
+    if (!isSame) {
       return refused('X-Original-URL and X-Forwarded-Host/-Uri name different requests');
     }
   }

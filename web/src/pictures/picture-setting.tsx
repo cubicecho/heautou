@@ -60,7 +60,7 @@ export function PictureSetting({
     onUpload({ blob: file.blob, type: file.type });
   };
 
-  if (isEnabled === false) {
+  if (!isEnabled) {
     return (
       <SettingRow
         title="Profile picture"

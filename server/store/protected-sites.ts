@@ -85,10 +85,10 @@ export function isUnderPrefix(prefix: string, path: string): boolean {
  * @returns The problem, or null when the browser will take it.
  */
 export function cookieDomainProblem(domain: string, issuerHost: string): string | null {
-  if (HOST_PATTERN.test(domain) === false) {
+  if (!HOST_PATTERN.test(domain)) {
     return `"${domain}" is not a domain name such as home.lan`;
   }
-  if (domain.includes('.') === false) {
+  if (!domain.includes('.')) {
     return `"${domain}" is a single label; browsers refuse cookies for a top-level domain, so use one such as home.lan`;
   }
   const host = issuerHost.toLowerCase();

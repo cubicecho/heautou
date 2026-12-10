@@ -98,7 +98,7 @@ export async function verifyRegistration(
     expectedRPID: rp.id,
     requireUserVerification: false,
   });
-  if (verified === false || registrationInfo === undefined) {
+  if (!verified || registrationInfo === undefined) {
     return null;
   }
   const { credential } = registrationInfo;

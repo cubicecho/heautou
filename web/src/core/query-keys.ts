@@ -29,6 +29,7 @@ export const QUERY_KEYS = {
   apiLifetimeBounds: ['apiLifetimeBounds'],
   protectedSites: ['protectedSites'],
   forwardAuth: ['forwardAuth'],
+  ldap: ['ldap'],
   mail: ['mail'],
   profilePictures: ['profilePictures'],
   backup: ['backup'],

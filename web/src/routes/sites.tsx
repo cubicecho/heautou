@@ -76,13 +76,13 @@ function CookieDomainForm({ settings }: { settings: ForwardAuthFieldsFragment })
         label="Cookie domain"
         value={settings.cookieDomain ?? ''}
         hint="Set by FORWARD_AUTH_COOKIE_DOMAIN. Change it there."
-        valueClassName="font-mono"
+        code
       />
     );
   }
   return (
     <div className="grid gap-2">
-      <FormElement onSubmit={() => form.handleSubmit()} className="flex flex-wrap items-end gap-2">
+      <FormElement onSubmit={() => form.handleSubmit()} className="items-end gap-2">
         <InputField
           form={form}
           name="domain"
@@ -123,7 +123,7 @@ function ProxySetupSection({ sites }: { sites: readonly ProtectedSiteFieldsFragm
     return null;
   }
   const hasCookieDomain = settings.cookieDomain !== null && settings.cookieDomain !== undefined;
-  const lacksCookieDomain = hasCookieDomain === false;
+  const lacksCookieDomain = !hasCookieDomain;
   const isSetUp = sites.length > 0 && hasCookieDomain;
 
   return (
@@ -133,7 +133,7 @@ function ProxySetupSection({ sites }: { sites: readonly ProtectedSiteFieldsFragm
         <Collapsible
           title="Proxy setup"
           description="Point the reverse proxy's forward auth at these addresses, from where it reaches Heautou, or paste the snippet below."
-          defaultOpen={isSetUp === false}
+          defaultOpen={!isSetUp}
           actionSlot={
             <Button
               variant="outline"
@@ -219,12 +219,12 @@ function SitesPage() {
   const query = useProtectedSites();
   const remove = useDeleteProtectedSite();
   const sites = query.data ?? [];
-  const isLoaded = query.isPending === false;
+  const isLoaded = !query.isPending;
   const [openId, setOpenId] = useState<string | null>(null);
   const [editing, setEditing] = useState<Editing>({ kind: 'closed' });
   const isFormOpen = editing.kind !== 'closed';
   const close = (next: boolean): void => {
-    if (next === false) {
+    if (!next) {
       setEditing({ kind: 'closed' });
     }
   };
@@ -269,9 +269,11 @@ function SitesPage() {
                 open={openId === site.id}
                 onOpenChange={(next) => setOpenId(next ? site.id : null)}
                 title={site.name}
-                meta={
+                description={
+                  <span className="wrap-anywhere font-mono text-foreground/60 text-xs">{addressOf(site)}</span>
+                }
+                badgesSlot={
                   <>
-                    <span className="font-mono text-foreground/60 text-xs">{addressOf(site)}</span>
                     {site.allowedGroups.length > 0 && <Badge variant="secondary">Limited</Badge>}
                     {site.requireSecondFactor && <Badge variant="outline">Second factor</Badge>}
                   </>
@@ -299,12 +301,12 @@ function SitesPage() {
                 contentSlot={
                   <PropertyList
                     contentSlot={[
-                      <PropertyRow key="host" label="Host" value={site.host} valueClassName="font-mono" />,
+                      <PropertyRow key="host" label="Host" value={site.host} code />,
                       <PropertyRow
                         key="path"
                         label="Path prefix"
                         value={site.pathPrefix === '' ? 'The whole host' : site.pathPrefix}
-                        valueClassName={site.pathPrefix === '' ? undefined : 'font-mono'}
+                        code={site.pathPrefix !== ''}
                       />,
                       <PropertyRow
                         key="groups"

@@ -9,6 +9,7 @@ import {
   forwardAuthTrustedProxies,
   isProduction,
   issuerUrl,
+  ldapPort,
   type S3Config,
   s3Config,
   secretKeys,
@@ -21,7 +22,7 @@ import { DIR_MODE } from './wire.ts';
 let bucket: S3Config | null = null;
 try {
   const issuer = new URL(issuerUrl());
-  const isPlainOverNetwork = issuer.protocol === 'http:' && LOOPBACK_HOSTS.has(issuer.hostname) === false;
+  const isPlainOverNetwork = issuer.protocol === 'http:' && !LOOPBACK_HOSTS.has(issuer.hostname);
   if (isProduction() && isPlainOverNetwork) {
     console.warn(
       `[preflight] ISSUER_URL is plain HTTP on ${issuer.hostname}: passwords, session cookies and tokens cross the network readable. Put a TLS proxy in front and set ISSUER_URL to its https:// URL.`,
@@ -37,6 +38,8 @@ try {
   bucket = s3Config();
   // So does a trusted proxy list with an entry that is not an address or a range.
   createProxyTrust(forwardAuthTrustedProxies(), () => false);
+  // So does an LDAP_PORT that is not a port.
+  ldapPort();
   const directory = dataDir();
   // Owner only when made here; an existing directory, such as a mounted volume, keeps its mode.
   mkdirSync(directory, { recursive: true, mode: DIR_MODE });

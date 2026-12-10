@@ -15,6 +15,8 @@ export interface RateLimiter {
   isBlocked: (key: string) => boolean;
   /** Counts one event for a key. */
   add: (key: string) => void;
+  /** Takes back one event counted for a key in its current window. */
+  remove: (key: string) => void;
   /** Forgets a key, as after a sign-in that worked. */
   reset: (key: string) => void;
   /** Seconds until a key's window ends, for `Retry-After`. */
@@ -74,6 +76,16 @@ export function createRateLimiter(settings: RateLimiterSettings): RateLimiter {
       }
       window.count += 1;
     },
+    remove: (key) => {
+      const window = current(key);
+      if (window === null) {
+        return;
+      }
+      window.count -= 1;
+      if (window.count <= 0) {
+        windows.delete(key);
+      }
+    },
     reset: (key) => {
       windows.delete(key);
     },
@@ -132,6 +144,13 @@ export interface LoginThrottle {
   fail: (ip: string, username: string) => void;
   /** Clears a username after it signed in. The address keeps its count, so one good login does not reset guessing. */
   succeed: (username: string) => void;
+  /**
+   * Counts an attempt as failed before its password is checked, so attempts still being checked count against the
+   * limits too. `release` takes it back when the password is right.
+   */
+  reserve: (ip: string, username: string) => void;
+  /** Takes back a reserved attempt whose password was right, and clears the username as `succeed` does. */
+  release: (ip: string, username: string) => void;
 }
 
 /**
@@ -156,5 +175,13 @@ export function createLoginThrottle(now: () => number = Date.now): LoginThrottle
       byUsername.add(userKey(username));
     },
     succeed: (username) => byUsername.reset(userKey(username)),
+    reserve: (ip, username) => {
+      byIp.add(ip);
+      byUsername.add(userKey(username));
+    },
+    release: (ip, username) => {
+      byIp.remove(ip);
+      byUsername.reset(userKey(username));
+    },
   };
 }

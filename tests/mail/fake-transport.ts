@@ -60,10 +60,12 @@ const POLL_MS = 10;
  */
 export async function waitFor(check: () => boolean | Promise<boolean>): Promise<void> {
   const until = Date.now() + WAIT_MS;
-  while ((await check()) === false) {
+  let hasHappened = await check();
+  while (!hasHappened) {
     if (Date.now() > until) {
       throw new Error('It never happened.');
     }
     await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+    hasHappened = await check();
   }
 }

@@ -1,0 +1,18 @@
+fragment LdapFields on Ldap {
+  port
+  baseDn
+  isBaseDnSet
+  derivedBaseDn
+}
+
+query Ldap {
+  ldap {
+    ...LdapFields
+  }
+}
+
+mutation SetLdapBaseDn($baseDn: String) {
+  setLdapBaseDn(baseDn: $baseDn) {
+    ...LdapFields
+  }
+}

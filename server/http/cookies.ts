@@ -50,7 +50,7 @@ export function verifyValue(value: string, keys: string[]): unknown {
     const expected = Buffer.from(createHmac('sha256', key).update(body).digest('base64url'));
     return expected.length === signature.length && timingSafeEqual(expected, signature);
   });
-  if (at === -1 || isSigned === false) {
+  if (at === -1 || !isSigned) {
     return null;
   }
   try {

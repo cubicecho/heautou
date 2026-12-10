@@ -157,6 +157,8 @@ export const AuditType = {
   ProtectedSiteDeleted: 'protected_site_deleted',
   /** The parent domain the forward auth session cookie is set on changed. */
   ProxyCookieDomainSet: 'proxy_cookie_domain_set',
+  /** The LDAP directory's base DN was set, or left to follow the issuer again. */
+  LdapBaseDnSet: 'ldap_base_dn_set',
 } as const;
 export type AuditType = (typeof AuditType)[keyof typeof AuditType];
 

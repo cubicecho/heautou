@@ -25,7 +25,7 @@ import { createUpstreamRouter } from '../upstream/routes.ts';
 import { sameOriginJson } from './guards.ts';
 import { securityHeaders, webAppHeaders } from './headers.ts';
 import { healthHandler } from './health.ts';
-import { createLoginThrottle, limitRequests } from './rate-limit.ts';
+import { limitRequests } from './rate-limit.ts';
 
 const GRAPHQL_ENDPOINT = '/graphql';
 const HEALTH_ENDPOINT = '/healthz';
@@ -57,7 +57,7 @@ const WEB_DIST = fileURLToPath(new URL('../../dist', import.meta.url));
  * @returns The app.
  */
 export function createApp(services: Services): Express {
-  const isDev = isProduction() === false;
+  const isDev = !isProduction();
   const yoga = createYoga<{ req: Request; res: Response }, Context>({
     schema: createSchema(services.db),
     graphqlEndpoint: GRAPHQL_ENDPOINT,
@@ -69,7 +69,6 @@ export function createApp(services: Services): Express {
     context: ({ req, res }): Context => ({ ...services, viewer: viewerOf(res), ip: req.ip ?? null }),
   });
   const { origin } = adminUrls(services.issuer);
-  const throttle = createLoginThrottle();
 
   const app = express();
   app.disable('x-powered-by');
@@ -84,12 +83,12 @@ export function createApp(services: Services): Express {
     express.json({ limit: HTTP_DEFAULTS.bodyLimit }),
   );
   app.all(GRAPHQL_ENDPOINT, (req, res) => yoga(req, res));
-  app.use(createAdminRouter({ ...services, throttle }));
-  app.use(createAccountRouter({ ...services, throttle }));
-  app.use(createFactorRouter({ ...services, throttle }));
+  app.use(createAdminRouter(services));
+  app.use(createAccountRouter(services));
+  app.use(createFactorRouter(services));
   app.use(createBackupRouter(services));
   app.use(createPictureRouter(services));
-  app.use(createInteractionRouter({ ...services, origin, throttle }));
+  app.use(createInteractionRouter({ ...services, origin }));
   app.use(createForgotPasswordRouter({ ...services, mailer: services.mail, origin }));
   app.use(createUpstreamRouter(services));
   // The proxy calls verify on every request to a protected site, so it is not rate limited; sign-in is.

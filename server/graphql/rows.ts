@@ -95,7 +95,7 @@ export function selectingKeys(info: GraphQLResolveInfo): GraphQLResolveInfo {
       }
       const name = selection.name.value;
       const fragment = info.fragments[name];
-      if (fragment !== undefined && visited.has(name) === false) {
+      if (fragment !== undefined && !visited.has(name)) {
         visited.add(name);
         fragments[name] = {
           ...fragment,
@@ -105,7 +105,7 @@ export function selectingKeys(info: GraphQLResolveInfo): GraphQLResolveInfo {
       return selection;
     });
     const key = KEY_FIELDS[typeName];
-    const isMissingKey = key !== undefined && selectsField(selections, key) === false;
+    const isMissingKey = key !== undefined && !selectsField(selections, key);
     return { ...set, selections: isMissingKey ? [...selections, keyField(key)] : selections };
   };
   const typeName = getNamedType(info.returnType).name;

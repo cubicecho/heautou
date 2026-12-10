@@ -133,7 +133,7 @@ export function createAccountRouter(deps: AccountDeps): Router {
   router.post(ACCOUNT_PATH.password, ...json, signedIn, async (req, res) => {
     const user = viewerOf(res);
     const parsed = changePasswordSchema.safeParse(req.body);
-    if (parsed.success === false) {
+    if (!parsed.success) {
       sendRefusal(res, HttpStatus.BadRequest, 'Send the current password and the new one.');
       return;
     }
@@ -181,12 +181,12 @@ export function createAccountRouter(deps: AccountDeps): Router {
       sendDeadLink(res);
       return;
     }
-    res.json({ username: user.username, isInvite: user.hasPassword === false });
+    res.json({ username: user.username, isInvite: !user.hasPassword });
   });
 
   router.post(PUBLIC_PATH.passwordLinkSet, ...json, async (req, res) => {
     const parsed = setWithLinkSchema.safeParse(req.body);
-    if (parsed.success === false) {
+    if (!parsed.success) {
       sendRefusal(res, HttpStatus.BadRequest, 'Send the link’s token and a password.');
       return;
     }

@@ -34,7 +34,7 @@ export function RenameGroupDialog({ name, open, onOpenChange }: RenameGroupDialo
       onOpenChange={onOpenChange}
       title={`Rename ${name}`}
       description="Every user and client with the group gets the new name. Applications see it in the next tokens they get."
-      hasUnsavedChanges={() => form.state.isDefaultValue === false}
+      hasUnsavedChanges={() => !form.state.isDefaultValue}
       wrapperSlot={(parts, { className }) => (
         <form.AppForm>
           <FormElement onSubmit={() => form.handleSubmit()} className={className}>
