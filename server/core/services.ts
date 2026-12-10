@@ -16,6 +16,7 @@ import {
   MAIL_DOCUMENT,
   PAIRINGS_DOCUMENT,
   PASSWORD_LINKS_DOCUMENT,
+  POSIX_HIGH_WATER_DOCUMENT,
   POSIX_IDS_DOCUMENT,
   PROTECTED_SITES_DOCUMENT,
   PROXY_SESSIONS_DOCUMENT,
@@ -237,15 +238,20 @@ export async function openServices(settings: ServiceSettings): Promise<Services>
     allowsHttpRedirects: () => providerSettings.httpRedirects().isAllowed,
     // A removed client, by an admin or by an app's own RFC 7592 delete, is taken off every API.
     onRemove: (clientId) => apis.removeClient(clientId),
+    // A group name first saved on a client gets its gid at once.
+    onGroupsSaved: (groups) => posixIds.assign([], groups),
   });
   const apis: ApiStore = createApiStore(tracked(await openDocument(store, APIS_DOCUMENT)), {
     clientExists: (clientId) => clients.find(clientId) !== null,
     reservedScopes: SCOPES,
   });
-  const posixIds = createPosixIdStore(tracked(await openDocument(store, POSIX_IDS_DOCUMENT)));
+  const posixIds = createPosixIdStore(
+    tracked(await openDocument(store, POSIX_IDS_DOCUMENT)),
+    await openDocument(store, POSIX_HIGH_WATER_DOCUMENT),
+  );
   const users = createUserStore(tracked(await openDocument(store, USERS_DOCUMENT)), now, {
-    // A new user gets a uid at once, and their groups their gids.
-    onCreate: (user) => posixIds.assign([user.id], user.groups),
+    // A new or changed user gets a uid at once, and new group names on them their gids.
+    onSave: (user) => posixIds.assign([user.id], user.groups),
   });
   const pictures = createProfilePictures({
     storage: settings.objectStorage ?? null,
@@ -303,6 +309,7 @@ export async function openServices(settings: ServiceSettings): Promise<Services>
   const protectedSites = createProtectedSiteStore(tracked(await openDocument(store, PROTECTED_SITES_DOCUMENT)), {
     issuerHost: forwardAuthUrls(settings.issuer).host,
     now,
+    onGroupsSaved: (groups) => posixIds.assign([], groups),
   });
   const proxySessions = createProxySessionStore(tracked(await openDocument(store, PROXY_SESSIONS_DOCUMENT)), now);
   const environmentCookieDomain = settings.proxyCookieDomain ?? null;

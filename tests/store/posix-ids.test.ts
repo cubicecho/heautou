@@ -1,6 +1,6 @@
 import { POSIX_DEFAULTS } from '../../server/core/defaults.ts';
 import { openDocument } from '../../server/db/document.ts';
-import { POSIX_IDS_DOCUMENT } from '../../server/db/documents.ts';
+import { POSIX_HIGH_WATER_DOCUMENT, POSIX_IDS_DOCUMENT } from '../../server/db/documents.ts';
 import { createPosixIdStore, isPosixName, type PosixIdStore } from '../../server/store/posix-ids.ts';
 import { createTestStore, type TestStore } from '../db.ts';
 
@@ -10,9 +10,22 @@ describe('POSIX ids', () => {
   let db: TestStore;
   let store: PosixIdStore;
 
+  /**
+   * Opens the store over the test database.
+   *
+   * @param [overrides] - POSIX settings to replace.
+   * @returns The store.
+   */
+  const open = async (overrides = {}): Promise<PosixIdStore> =>
+    createPosixIdStore(
+      await openDocument(db, POSIX_IDS_DOCUMENT),
+      await openDocument(db, POSIX_HIGH_WATER_DOCUMENT),
+      overrides,
+    );
+
   beforeEach(async () => {
     db = await createTestStore();
-    store = createPosixIdStore(await openDocument(db, POSIX_IDS_DOCUMENT));
+    store = await open();
   });
 
   afterEach(() => db.close());
@@ -39,7 +52,7 @@ describe('POSIX ids', () => {
     expect(store.uidOf('u-alan')).toBe(firstUid + 2);
     expect(store.gidOf('media')).toBe(firstGid + 1);
 
-    const reopened = createPosixIdStore(await openDocument(db, POSIX_IDS_DOCUMENT));
+    const reopened = await open();
     expect([reopened.uidOf('u-ada'), reopened.uidOf('u-alan'), reopened.gidOf('media')]).toEqual([
       firstUid,
       firstUid + 2,
@@ -58,15 +71,34 @@ describe('POSIX ids', () => {
   });
 
   it('gives no number past the end of a range', async () => {
-    const small = createPosixIdStore(await openDocument(db, POSIX_IDS_DOCUMENT), {
-      firstUid: 100,
-      lastUid: 101,
-      firstGid: 200,
-      lastGid: 200,
-    });
+    const small = await open({ firstUid: 100, lastUid: 101, firstGid: 200, lastGid: 200 });
     await small.assign(['a', 'b', 'c'], ['one', 'two']);
     expect([small.uidOf('a'), small.uidOf('b'), small.uidOf('c')]).toEqual([100, 101, null]);
     expect([small.gidOf('one'), small.gidOf('two')]).toEqual([200, null]);
+    const writes = vi.spyOn(db.queue, 'run');
+    await small.assign(['d'], ['three']);
+    expect(writes).not.toHaveBeenCalled();
+  });
+
+  it('never lowers its counters when the ids document is put back as it was, as a restore does', async () => {
+    const posixDocument = await openDocument(db, POSIX_IDS_DOCUMENT);
+    const highWater = await openDocument(db, POSIX_HIGH_WATER_DOCUMENT);
+    const live = createPosixIdStore(posixDocument, highWater);
+    await live.assign(['u-ada'], ['media']);
+    const older = posixDocument.read();
+    await live.assign(['u-grace'], ['films']);
+    await posixDocument.update(() => older);
+    await live.assign(['u-alan'], ['music']);
+    expect(live.uidOf('u-alan')).toBe(firstUid + 2);
+    expect(live.gidOf('music')).toBe(firstGid + 2);
+  });
+
+  it('never gives a number below one already given, whatever its counter says', async () => {
+    const posixDocument = await openDocument(db, POSIX_IDS_DOCUMENT);
+    await posixDocument.update(() => ({ nextUid: firstUid, uids: { 'u-ada': firstUid + 5 } }));
+    const tampered = await open();
+    await tampered.assign(['u-grace'], []);
+    expect(tampered.uidOf('u-grace')).toBe(firstUid + 6);
   });
 
   it('tells POSIX names from others', () => {

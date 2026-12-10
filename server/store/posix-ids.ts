@@ -16,6 +16,15 @@ export interface PosixIdsDocument {
   gids?: Record<string, number>;
 }
 
+/**
+ * The POSIX high-water mark: the next uid and gid this database may give. It lives outside every backup, so a
+ * restore of an older archive never lowers it, and no number given since is given again.
+ */
+export interface PosixHighWaterDocument {
+  nextUid?: number;
+  nextGid?: number;
+}
+
 /** What a POSIX user or group name must look like: lower case, starting with a letter or `_`, at most 32 long. */
 const POSIX_NAME = /^[a-z_][a-z0-9_-]{0,31}$/;
 
@@ -46,8 +55,8 @@ export interface PosixIdStore {
    */
   gidOf: (group: string) => number | null;
   /**
-   * Gives each user and group that has none the next number, in the order given. The numbers are in memory before
-   * this returns. Past the end of a range, the rest get none.
+   * Gives each user and group that has none the next number, in the order given, and raises the high-water mark to
+   * the counters. The numbers are in memory before this returns. Past the end of a range, the rest get none.
    *
    * @param userIds - Users, oldest first.
    * @param groups - Group names.
@@ -93,25 +102,46 @@ function without<T>(record: Readonly<Record<string, T>>, key: string): Record<st
 }
 
 /**
+ * The next number to give: past the document's counter, the high-water mark and every number already given, so a
+ * restored document can never bring a counter back.
+ *
+ * @param counters - The document's counter and the high-water mark, either unset.
+ * @param given - The numbers given.
+ * @param first - The first number of the range.
+ * @returns The next number.
+ */
+function nextNumber(
+  counters: readonly (number | undefined)[],
+  given: Readonly<Record<string, number>>,
+  first: number,
+): number {
+  return Math.max(first, ...counters.map((counter) => counter ?? first), ...Object.values(given).map((id) => id + 1));
+}
+
+/**
  * Builds the POSIX id store over its document.
  *
  * @param document - The document holding every number.
+ * @param highWater - The high-water mark, which backups and restores leave alone.
  * @param [overrides] - POSIX settings to replace, such as the ranges.
  * @returns The store.
  */
 export function createPosixIdStore(
   document: DataDocument<PosixIdsDocument>,
+  highWater: DataDocument<PosixHighWaterDocument>,
   overrides: Partial<PosixSettings> = {},
 ): PosixIdStore {
   const { firstUid, lastUid, firstGid, lastGid } = { ...POSIX_DEFAULTS, ...overrides };
   const uids = (): Readonly<Record<string, number>> => document.read().uids ?? {};
   const gids = (): Readonly<Record<string, number>> => document.read().gids ?? {};
+  const nextUid = (): number => nextNumber([document.read().nextUid, highWater.read().nextUid], uids(), firstUid);
+  const nextGid = (): number => nextNumber([document.read().nextGid, highWater.read().nextGid], gids(), firstGid);
 
   /**
    * Gives numbers to the keys that have none.
    *
    * @param given - The numbers given so far, by key.
-   * @param keys - The keys, in order.
+   * @param keys - The keys without one, in order.
    * @param next - The next number to give.
    * @param last - The last number there is.
    * @returns The numbers by key, and the next number to give.
@@ -125,9 +155,8 @@ export function createPosixIdStore(
     const numbers = { ...given };
     let following = next;
     for (const key of keys) {
-      const isNumbered = numbers[key] !== undefined || following > last;
-      if (isNumbered) {
-        continue;
+      if (following > last) {
+        break;
       }
       numbers[key] = following;
       following += 1;
@@ -139,17 +168,27 @@ export function createPosixIdStore(
     uidOf: (userId) => uids()[userId] ?? null,
     gidOf: (group) => gids()[group] ?? null,
     assign: async (userIds, groups) => {
-      const missingUsers = userIds.filter((id) => uids()[id] === undefined);
-      const missingGroups = groups.filter((name) => gids()[name] === undefined);
+      // A used-up range is known from its counter, so nothing is looked for in it.
+      const uidNext = nextUid();
+      const gidNext = nextGid();
+      const missingUsers = uidNext > lastUid ? [] : userIds.filter((id) => uids()[id] === undefined);
+      const missingGroups = gidNext > lastGid ? [] : groups.filter((name) => gids()[name] === undefined);
       const isComplete = missingUsers.length === 0 && missingGroups.length === 0;
-      if (isComplete) {
+      const mark = highWater.read();
+      const isMarkBehind = (mark.nextUid ?? firstUid) < uidNext || (mark.nextGid ?? firstGid) < gidNext;
+      if (isComplete && !isMarkBehind) {
         return;
       }
-      await document.update((current) => {
-        const users = numbered(current.uids ?? {}, missingUsers, current.nextUid ?? firstUid, lastUid);
-        const groupIds = numbered(current.gids ?? {}, missingGroups, current.nextGid ?? firstGid, lastGid);
-        return { nextUid: users.next, nextGid: groupIds.next, uids: users.numbers, gids: groupIds.numbers };
-      });
+      const users = numbered(uids(), [...new Set(missingUsers)], uidNext, lastUid);
+      const groupIds = numbered(gids(), [...new Set(missingGroups)], gidNext, lastGid);
+      const counters = { nextUid: users.next, nextGid: groupIds.next };
+      // A restored document's counters past the mark raise it too, so a later restore can't go back below them.
+      await Promise.all([
+        isComplete
+          ? Promise.resolve()
+          : document.update(() => ({ ...counters, uids: users.numbers, gids: groupIds.numbers })),
+        highWater.update(() => counters),
+      ]);
     },
     removeUser: async (userId) => {
       if (uids()[userId] !== undefined) {

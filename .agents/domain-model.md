@@ -157,7 +157,7 @@ Owner: `server/store/audit.ts`.
 | A user outside a client's `allowedGroups`, or disabled, gets no code | `findAccount` in `server/oidc/provider.ts`, the `account_refused` policy check |
 | Every password check counts against a sign-in throttle, reserved before the password is checked: the web's, or LDAP's with failure counts of its own | `checkPassword` in `server/account/credentials.ts`, on `services.throttle` or `services.ldapThrottle` |
 | The LDAP directory never shows a disabled user, a hash or a secret, and changes nothing | `server/ldap/directory.ts`, `server/ldap/server.ts` |
-| A uidNumber or gidNumber is given out once, ever; uids and gids never overlap | `server/store/posix-ids.ts` (counters that only rise, `POSIX_DEFAULTS` ranges) |
+| A uidNumber or gidNumber is given out once, ever, even across restores; uids and gids never overlap | `server/store/posix-ids.ts` (counters that only rise, the `posix-high-water` document that backups leave out, `POSIX_DEFAULTS` ranges) |
 | With `LDAP_TRUSTED_PROXIES` set, no other address reaches the directory, and only those addresses may name a client's | `createLdapServer` in `server/ldap/server.ts` |
 | Heautou holds only public SSH keys, and the audit log only their fingerprints | `server/account/ssh-keys.ts`, `removeUserSshKey` in `server/graphql/users.ts` |
 | A protected site that requires a second factor sees only `acr` `mfa` sessions | `server/forward-auth/routes.ts` |
@@ -221,7 +221,8 @@ Owner: `server/store/audit.ts`.
   `server/store/groups.ts`.
 - **POSIX ids:** the uidNumber each user and gidNumber each group name has, for hosts that log
   users in from the LDAP directory; from ranges that don't overlap (`POSIX_DEFAULTS`), given
-  out in order and never reused. A group's gid follows a rename. Only POSIX names
+  out in order and never reused, when a user or a group name is first saved (never on a read). A group's gid follows
+  a rename. Only POSIX names
   (`isPosixName`) get a POSIX account or group. Owner: `server/store/posix-ids.ts`
   (the `posix-ids` document), `assignPosixIds` in `server/store/groups.ts`.
 - **Private group (user group):** each POSIX user's own group, named after them, whose gid is

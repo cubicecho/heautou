@@ -86,7 +86,8 @@ Hosts that log users in from the directory (sssd, nslcd) need numeric ids. Heaut
 - **uidNumber:** each user gets one when they are made, from 10000 to 39999, in order. Users made before this
   existed are given theirs at the next boot, oldest first. A number is never given out again, not even after its
   user is deleted, so a file a deleted user owned never passes to a new one.
-- **gidNumber:** each group gets one from 40000 to 59999, the first time it is seen. Renaming a group on the Groups
+- **gidNumber:** each group gets one from 40000 to 59999, the first time a user, a client or a protected site is
+  saved with its name. Renaming a group on the Groups
   page keeps its gid; deleting it frees the name but not the number. Renaming a group into one that exists keeps
   the existing group's gid.
 - **Private groups:** each POSIX user also has a group of their own, `cn=<username>,ou=user-groups,<base DN>`, whose
@@ -95,8 +96,10 @@ Hosts that log users in from the directory (sssd, nslcd) need numeric ids. Heaut
 
 The ranges keep clear of local accounts (below 1000 on most distributions, up to 9999 with room to spare),
 systemd's dynamic users (61184 and up), `nobody` (65534) and the subordinate ids rootless containers use (100000
-and up). The ids are kept in the database and in backups; restoring an archive from a version without them gives
-out numbers afresh, so take one backup after upgrading.
+and up). The ids are kept in the database and in backups. A restore never lowers the counters: the server keeps a
+high-water mark outside its backups, so a number given since the archive was made is not given again. Restoring an
+archive without them (from a version before POSIX ids) gives the users and groups new numbers past every one given,
+and the restore says so; take one backup after upgrading.
 
 A user's `homeDirectory` is `/home/{username}` and `loginShell` `/bin/bash` until changed under **Settings → LDAP**
 (**Home directory** and **Login shell**), for every user at once, which the Activity log records; `{username}` is

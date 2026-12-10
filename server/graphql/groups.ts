@@ -1,7 +1,7 @@
 import type { GraphQLResolveInfo } from 'graphql';
 import type { Context } from '../core/context.ts';
 import { AuditType, groupTarget, recordAdminChange } from '../store/audit.ts';
-import { assignPosixIds, deleteGroup, type Group, listGroups, renameGroup } from '../store/groups.ts';
+import { deleteGroup, type Group, listGroups, renameGroup } from '../store/groups.ts';
 import { isPosixName } from '../store/posix-ids.ts';
 import { type GeneratedRow, GeneratedTable, rowsWhere } from './rows.ts';
 
@@ -86,11 +86,7 @@ export const groupResolvers = {
      * @param ctx - Request context.
      * @returns Every group.
      */
-    groups: async (_parent: unknown, _args: unknown, ctx: Context): Promise<Group[]> => {
-      // A group seen for the first time gets its gid.
-      await assignPosixIds(ctx);
-      return listGroups(ctx);
-    },
+    groups: (_parent: unknown, _args: unknown, ctx: Context): Group[] => listGroups(ctx),
   },
   Mutation: {
     /**

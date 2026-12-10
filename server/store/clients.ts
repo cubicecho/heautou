@@ -249,6 +249,8 @@ export interface ClientStoreOptions {
   allowsHttpRedirects?: () => boolean;
   /** Told after a client is removed, so what names it (an API's allowed clients) can let it go. */
   onRemove?: (clientId: string) => Promise<void>;
+  /** Told the allowed groups of a client once it is added or changed and saved, so new group names get their ids. */
+  onGroupsSaved?: (groups: readonly string[]) => Promise<void>;
 }
 
 /**
@@ -318,7 +320,12 @@ export const clientSecretsIn: SecretMapper<OidcClient[]> = (clients, change) =>
  * @returns The store.
  */
 export function createClientStore(document: DataDocument<OidcClient[]>, options: ClientStoreOptions = {}): ClientStore {
-  const { now = Date.now, allowsHttpRedirects = () => false, onRemove = async () => {} } = options;
+  const {
+    now = Date.now,
+    allowsHttpRedirects = () => false,
+    onRemove = async () => {},
+    onGroupsSaved = async () => {},
+  } = options;
   type CheckedUris = Pick<
     OidcClient,
     'authMethod' | 'redirectUris' | 'postLogoutRedirectUris' | 'backchannelLogoutUri'
@@ -371,6 +378,7 @@ export function createClientStore(document: DataDocument<OidcClient[]>, options:
         createdAt: new Date(now()).toISOString(),
       });
       await document.update(() => [...stored(), client]);
+      await onGroupsSaved(client.allowedGroups);
       return client;
     },
     update: async (clientId, input) => {
@@ -395,7 +403,9 @@ export function createClientStore(document: DataDocument<OidcClient[]>, options:
       const schema = mayWait ? pairedClientFieldsSchema : clientFieldsSchema;
       const fields = parseInput(schema, merged);
       checkRedirects(fields);
-      return replace(withSecretFor({ ...current, ...fields }));
+      const saved = await replace(withSecretFor({ ...current, ...fields }));
+      await onGroupsSaved(saved.allowedGroups);
+      return saved;
     },
     rotateSecret: async (clientId) => {
       const client = load(clientId);

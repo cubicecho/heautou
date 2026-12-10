@@ -3,6 +3,7 @@ import { Client } from 'ldapts';
 import { POSIX_DEFAULTS } from '../../server/core/defaults.ts';
 import { archivePathOf, DOCUMENT_NAMES } from '../../server/db/documents.ts';
 import { closeLdapServer } from '../../server/ldap/server.ts';
+import { ClientAuthMethod } from '../../server/store/clients.ts';
 import { deleteGroup, renameGroup } from '../../server/store/groups.ts';
 import { createTestDatabase } from '../db.ts';
 import { createTestUser, startTestApp, type TestApp } from '../helpers.ts';
@@ -127,6 +128,42 @@ describe('POSIX accounts and groups', () => {
   });
 });
 
+describe('when POSIX ids are given', () => {
+  let app: TestApp;
+
+  beforeEach(async () => {
+    app = await startTestApp();
+  });
+
+  afterEach(() => app.close());
+
+  it('gives a group its gid when a user, a client or a site first names it, and a user their uid on create', async () => {
+    const ada = await createTestUser(app, { username: 'ada' });
+    expect(app.services.posixIds.uidOf(ada.id)).not.toBeNull();
+    await app.services.users.update(ada.id, { username: 'ada', email: '', name: '', groups: ['media'] });
+    expect(app.services.posixIds.gidOf('media')).not.toBeNull();
+    const fields = {
+      name: 'Films',
+      authMethod: ClientAuthMethod.SecretBasic,
+      redirectUris: ['https://films.example/callback'],
+      postLogoutRedirectUris: [],
+    };
+    const client = await app.services.clients.create({ ...fields, allowedGroups: ['films'] });
+    expect(app.services.posixIds.gidOf('films')).not.toBeNull();
+    await app.services.clients.update(client.clientId, { ...fields, allowedGroups: ['music'] });
+    expect(app.services.posixIds.gidOf('music')).not.toBeNull();
+    await app.services.protectedSites.create({ name: 'Sonarr', host: 'sonarr.home.lan', allowedGroups: ['tv'] });
+    expect(app.services.posixIds.gidOf('tv')).not.toBeNull();
+  });
+
+  it('never gives one while answering a search', async () => {
+    await createTestUser(app, { username: 'ada', groups: ['media'] });
+    const writes = vi.spyOn(app.services.posixIds, 'assign');
+    await search(app, BASE);
+    expect(writes).not.toHaveBeenCalled();
+  });
+});
+
 describe('POSIX ids over a restart and a backup', () => {
   it('stay the same after a restart', async () => {
     const database = await createTestDatabase();
@@ -144,7 +181,7 @@ describe('POSIX ids over a restart and a backup', () => {
     await database.close();
   });
 
-  it('come back with a restore, and are given afresh, oldest user first, from an archive without them', async () => {
+  it('come back with a restore, and are given afresh past every number given, from an archive without them', async () => {
     const source = await startTestApp();
     const target = await startTestApp();
     try {
@@ -163,7 +200,28 @@ describe('POSIX ids over a restart and a backup', () => {
       expect(Object.keys(document.files)).toContain(POSIX_IDS_FILE);
       delete document.files[POSIX_IDS_FILE];
       await target.services.backup.restore(gzipSync(JSON.stringify(document)));
-      expect(uidsOf(target)).toEqual({ ada: firstUid, alan: firstUid + 1 });
+      // The restored archive had given up to firstUid + 2, so nothing at or below it is given again.
+      expect(uidsOf(target)).toEqual({ ada: firstUid + 3, alan: firstUid + 4 });
+    } finally {
+      await source.close();
+      await target.close();
+    }
+  });
+
+  it('never go below what this server gave, after a restore of an older archive', async () => {
+    const source = await startTestApp();
+    const target = await startTestApp();
+    try {
+      await createTestUser(source, { username: 'ada', groups: ['media'] });
+      const archive = await source.services.backup.create({ includeSessions: false });
+      for (const username of ['one', 'two', 'three']) {
+        await createTestUser(target, { username, groups: [username] });
+      }
+      await target.services.backup.restore(archive);
+      await createTestUser(target, { username: 'later', groups: ['later'] });
+      const later = target.services.users.list().find((user) => user.username === 'later');
+      expect(target.services.posixIds.uidOf(later?.id ?? '')).toBe(firstUid + 3);
+      expect(target.services.posixIds.gidOf('later')).toBeGreaterThan(firstGid + 3);
     } finally {
       await source.close();
       await target.close();

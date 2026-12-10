@@ -11,7 +11,6 @@ import type { Services } from '../core/services.ts';
 import { MS_PER_SECOND } from '../core/wire.ts';
 import { createRateLimiter } from '../http/rate-limit.ts';
 import { type AuditEvent, AuditType, actorOf, typedUsername } from '../store/audit.ts';
-import { assignPosixIds } from '../store/groups.ts';
 import type { PublicUser } from '../store/users.ts';
 import { BerError, readElement, readHeader } from './ber.ts';
 import { PEOPLE_OU, personDn, searchDirectory } from './directory.ts';
@@ -458,8 +457,6 @@ export function createLdapServer(
           return;
         }
         case RequestKind.Search:
-          // A group seen for the first time gets its gid; one that can't be saved is served without one this time.
-          await assignPosixIds(services).catch((error: unknown) => console.error(`${LOG_TAG} ${errorMessage(error)}`));
           send(answerSearch(request));
           return;
         case RequestKind.Extended: {

@@ -149,8 +149,8 @@ function withDefaults(user: User): User {
 
 /** Told about a change to the users, so what keeps something per user can follow. */
 export interface UserStoreHooks {
-  /** Told once a user is added and saved, before `create` resolves. */
-  onCreate?: (user: PublicUser) => Promise<void>;
+  /** Told once a user is added or their fields are changed and saved, before `create` or `update` resolves. */
+  onSave?: (user: PublicUser) => Promise<void>;
 }
 
 /**
@@ -166,7 +166,7 @@ export function createUserStore(
   now: () => number = Date.now,
   hooks: UserStoreHooks = {},
 ): UserStore {
-  const { onCreate = async () => {} } = hooks;
+  const { onSave = async () => {} } = hooks;
   const stored = (): User[] => document.read().map(withDefaults);
   const findStored = (id: string): User | null => stored().find((user) => user.id === id) ?? null;
 
@@ -228,13 +228,15 @@ export function createUserStore(
         createdAt: new Date(now()).toISOString(),
       };
       await write((users) => [...users, user]);
-      await onCreate(toPublic(user));
+      await onSave(toPublic(user));
       return toPublic(user);
     },
     update: async (id, input) => {
       const fields = withoutBlanks(parseInput(userFieldsSchema, withoutBlanks(input)));
       assertUsernameFree(fields.username ?? '', id);
-      return replace({ ...load(id), ...fields });
+      const saved = await replace({ ...load(id), ...fields });
+      await onSave(saved);
+      return saved;
     },
     setPassword: async (id, password) => {
       const parsed = parseInput(passwordSchema, password);
