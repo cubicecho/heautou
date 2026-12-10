@@ -1,9 +1,8 @@
-import { startAuthentication } from '@simplewebauthn/browser';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
+import { type Confirmation, confirmationSchema, proofOf } from '@/core/confirmation';
 import { jsonReply, postJson } from '@/core/json-reply';
 import { QUERY_KEYS, refetching } from '@/core/query-keys';
-import { passkeyOptionsReplySchema } from '@/core/sign-in';
 
 /** Where the signed-in user's SSH keys are read and added. */
 const SSH_KEYS_PATH = '/api/account/ssh-keys';
@@ -11,10 +10,6 @@ const SSH_KEYS_PATH = '/api/account/ssh-keys';
 const REMOVE_PATH = '/api/account/ssh-keys/remove';
 /** Where the passkey challenge that confirms adding a key comes from. */
 const PASSKEY_OPTIONS_PATH = '/api/account/ssh-keys/passkey-options';
-
-/** How the signed-in user confirms adding a key, as the server says. */
-export const KEY_CONFIRMATION = { password: 'password', totp: 'totp', passkey: 'passkey', none: 'none' } as const;
-export type KeyConfirmation = (typeof KEY_CONFIRMATION)[keyof typeof KEY_CONFIRMATION];
 
 const sshKeySchema = z.object({
   id: z.string(),
@@ -25,7 +20,7 @@ const sshKeySchema = z.object({
   createdAt: z.string(),
 });
 const keysSchema = z.object({ keys: z.array(sshKeySchema) });
-const listedSchema = keysSchema.extend({ confirmWith: z.enum(Object.values(KEY_CONFIRMATION)) });
+const listedSchema = keysSchema.extend({ confirmWith: confirmationSchema });
 const addedSchema = z.object({ key: sshKeySchema });
 
 /** An SSH public key the signed-in user added. */
@@ -47,7 +42,7 @@ export function useSshKeys() {
 /** A key to add, and what confirms it is the user: their password or authenticator code, as they confirm. */
 export interface NewSshKey {
   key: string;
-  confirmWith: KeyConfirmation;
+  confirmWith: Confirmation;
   /** The password, or the authenticator app's code. Unused for a passkey, which the browser is asked for. */
   secret: string;
 }
@@ -62,15 +57,7 @@ export function useAddSshKey() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ key, confirmWith, secret }: NewSshKey) => {
-      let proof: Record<string, unknown> = {};
-      if (confirmWith === KEY_CONFIRMATION.password) {
-        proof = { password: secret };
-      } else if (confirmWith === KEY_CONFIRMATION.totp) {
-        proof = { code: secret };
-      } else if (confirmWith === KEY_CONFIRMATION.passkey) {
-        const { options } = await jsonReply(await postJson(PASSKEY_OPTIONS_PATH, {}), passkeyOptionsReplySchema);
-        proof = { passkey: await startAuthentication({ optionsJSON: options }) };
-      }
+      const proof = await proofOf(confirmWith, secret, PASSKEY_OPTIONS_PATH);
       return (await jsonReply(await postJson(SSH_KEYS_PATH, { key, ...proof }), addedSchema)).key;
     },
     onSuccess: refetching(queryClient, QUERY_KEYS.accountSshKeys),

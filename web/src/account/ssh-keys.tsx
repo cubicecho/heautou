@@ -7,9 +7,10 @@ import { Section } from '@/components/section';
 import { Alert } from '@/components/ui/alert';
 import { FormElement } from '@/components/ui/form-element';
 import { Spinner } from '@/components/ui/spinner';
+import { CONFIRMATION, type Confirmation } from '@/core/confirmation';
 import { messageOf } from '@/core/errors';
 import { submitForm } from '@/core/save-failure';
-import { KEY_CONFIRMATION, type KeyConfirmation, useAddSshKey, useRemoveSshKey, useSshKeys } from '@/core/ssh-keys';
+import { useAddSshKey, useRemoveSshKey, useSshKeys } from '@/core/ssh-keys';
 
 /** Rows in the box a key is pasted into: a long RSA key wraps over several. */
 const KEY_ROWS = 3;
@@ -24,7 +25,7 @@ const CONFIRM_DESCRIPTION = 'A key lets whoever holds it log in as you, so addin
  * @param props - How the user confirms.
  * @param props.confirmWith - As the server says.
  */
-function AddSshKeyForm({ confirmWith }: { confirmWith: KeyConfirmation }) {
+function AddSshKeyForm({ confirmWith }: { confirmWith: Confirmation }) {
   const add = useAddSshKey();
   const form = useAppForm({
     defaultValues: { key: '', secret: '' },
@@ -33,7 +34,7 @@ function AddSshKeyForm({ confirmWith }: { confirmWith: KeyConfirmation }) {
       formApi.reset();
     },
   });
-  if (confirmWith === KEY_CONFIRMATION.none) {
+  if (confirmWith === CONFIRMATION.none) {
     return (
       <Alert
         variant="info"
@@ -56,10 +57,10 @@ function AddSshKeyForm({ confirmWith }: { confirmWith: KeyConfirmation }) {
         description="Paste one line of your .pub file, such as ~/.ssh/id_ed25519.pub. Never paste the private key, the file without .pub."
         validators={{ onChange: ({ value }) => (value.trim() === '' ? 'Paste a public key.' : undefined) }}
       />
-      {confirmWith === KEY_CONFIRMATION.passkey && (
+      {confirmWith === CONFIRMATION.passkey && (
         <p className="text-muted-foreground text-sm">Your browser asks for your passkey when you add the key.</p>
       )}
-      {confirmWith === KEY_CONFIRMATION.password && (
+      {confirmWith === CONFIRMATION.password && (
         <PasswordField
           form={form}
           name="secret"
@@ -69,7 +70,7 @@ function AddSshKeyForm({ confirmWith }: { confirmWith: KeyConfirmation }) {
           description={CONFIRM_DESCRIPTION}
         />
       )}
-      {confirmWith === KEY_CONFIRMATION.totp && (
+      {confirmWith === CONFIRMATION.totp && (
         <InputField
           form={form}
           name="secret"
