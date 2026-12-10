@@ -81,6 +81,7 @@ function AddSshKeyForm({ confirmWith }: { confirmWith: KeyConfirmation }) {
         />
       )}
       {add.error !== null && <Alert variant="destructive" title="Key not added" description={messageOf(add.error)} />}
+      {add.isSuccess && <Alert variant="info" description="Your key is added, in the list above." />}
       <div className="flex justify-end">
         <form.AppForm>
           <form.SubmitButton variant="outline" createLabel="Add key" />
