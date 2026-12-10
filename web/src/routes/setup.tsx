@@ -16,6 +16,7 @@ import { messageOf } from '@/core/errors';
 import { jsonReply, postJson, redirectReplySchema } from '@/core/json-reply';
 import { SIGN_IN_PATH } from '@/core/paths';
 import { QUERY_KEYS } from '@/core/query-keys';
+import { submitForm } from '@/core/save-failure';
 import { fragmentParam } from '@/core/url-fragment';
 import { PasswordStrengthMeter } from '@/passwords/strength-meter';
 
@@ -148,7 +149,7 @@ function SetupPage() {
         canSetUp
           ? (parts, { className }) => (
               <form.AppForm>
-                <FormElement id={FORM_ID} onSubmit={() => form.handleSubmit()} className={className}>
+                <FormElement id={FORM_ID} onSubmit={() => submitForm(form)} className={className}>
                   {parts}
                 </FormElement>
               </form.AppForm>

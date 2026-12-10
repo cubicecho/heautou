@@ -3,6 +3,7 @@ import './core/preflight.ts';
 import type { Server as NetServer } from 'node:net';
 import { adminUrls } from './admin/admin-client.ts';
 import { AdminPasswordResetOutcome } from './admin/password-reset.ts';
+import { rangesIn } from './core/address-list.ts';
 import {
   adminPasswordReset,
   databaseUrl,
@@ -12,7 +13,10 @@ import {
   forwardAuthTrustedProxies,
   isProduction,
   issuerUrl,
+  LDAP_TRUSTED_PROXIES_VARIABLE,
   ldapPort,
+  ldapTlsFiles,
+  ldapTrustedProxies,
   port,
   s3Config,
   secretKeys,
@@ -24,6 +28,7 @@ import { errorMessage } from './core/errors.ts';
 import { createObjectStorage } from './core/object-storage.ts';
 import { SecretKeyError } from './core/secret-box.ts';
 import { openServices, type Services } from './core/services.ts';
+import { formatDuration } from './core/wire.ts';
 import { type OpenDatabase, openDatabase } from './db/client.ts';
 import { createDataSet } from './db/data-set.ts';
 import { createWriteQueue } from './db/document.ts';
@@ -32,11 +37,11 @@ import { openFailure } from './db/lock.ts';
 import { createApp } from './http/app.ts';
 import { stopOnSignals } from './http/shutdown.ts';
 import { closeLdapServer, createLdapServer } from './ldap/server.ts';
+import { loadLdapTls } from './ldap/tls.ts';
 import { mailServerFromEnv } from './mail/env.ts';
 import { cookieDomainProblem } from './store/protected-sites.ts';
 
 const LISTEN_HOST = '0.0.0.0';
-const SECONDS_PER_MINUTE = 60;
 
 /** How each outcome of `RESET_ADMIN_PASSWORD` is logged: one that changed nothing it should have is an error. */
 const RESET_LOGS: Record<AdminPasswordResetOutcome, (line: string) => void> = {
@@ -98,6 +103,7 @@ async function importOrExit(database: OpenDatabase): Promise<void> {
  * @returns The services.
  */
 async function openOrExit(database: OpenDatabase): Promise<Services> {
+  const tlsFiles = ldapTlsFiles();
   try {
     return await openServices({
       database: database.db,
@@ -110,6 +116,8 @@ async function openOrExit(database: OpenDatabase): Promise<Services> {
       trustedProxies: forwardAuthTrustedProxies(),
       adminPasswordReset: adminPasswordReset(),
       ldapPort: ldapPort(),
+      ldapTrustedProxies: ldapTrustedProxies(),
+      ldapTls: tlsFiles === null ? null : loadLdapTls(tlsFiles),
     });
   } catch (error) {
     if (error instanceof SecretKeyError) {
@@ -163,11 +171,27 @@ function startDirectory(directoryPort: number): NetServer {
       .finally(() => process.exit(1));
   };
   directory.once('error', failToListen);
+  const trusted = services.ldapTrustedProxies;
+  const reach =
+    trusted === null
+      ? 'Anyone on the network may search it; set LDAP_TRUSTED_PROXIES to take connections only from your TLS proxy.'
+      : `Only ${trusted.join(', ')} (LDAP_TRUSTED_PROXIES) may connect, each starting with a PROXY header.`;
+  const ranges = trusted === null ? [] : rangesIn(trusted, LDAP_TRUSTED_PROXIES_VARIABLE);
+  if (ranges.length > 0) {
+    console.warn(
+      `[ldap] ${LDAP_TRUSTED_PROXIES_VARIABLE} has ${ranges.join(', ')}, covering more than one address: anything there may name any client address in a PROXY header. List the proxy's own address where you can.`,
+    );
+  }
   return directory.listen(directoryPort, LISTEN_HOST, () => {
     directory.off('error', failToListen);
     directory.on('error', (error) => console.error(`[ldap] ${errorMessage(error)}`));
+    const scheme = services.ldapTls === null ? 'ldap' : 'ldaps';
+    const tls =
+      services.ldapTls === null
+        ? 'TLS is off: set LDAP_TLS_CERT_FILE and LDAP_TLS_KEY_FILE to serve LDAPS.'
+        : 'TLS is on, from the first byte (LDAPS).';
     console.log(
-      `[ldap] Read-only directory on ldap://localhost:${directoryPort}, base ${services.settings.ldapBaseDn().baseDn}. Anyone on the network may search it.`,
+      `[ldap] Read-only directory on ${scheme}://localhost:${directoryPort}, base ${services.settings.ldapBaseDn().baseDn}. ${tls} ${reach}`,
     );
   });
 }
@@ -180,9 +204,8 @@ const server = createApp(services).listen(port(), LISTEN_HOST, () => {
   );
   if (services.setup.isNeeded()) {
     const { base } = adminUrls(services.issuer);
-    const minutes = ADMIN_DEFAULTS.setupWindowSeconds / SECONDS_PER_MINUTE;
     console.log(
-      `[setup] No admin yet. Open ${base} within ${minutes} minutes to make one. After that, or to make an existing user the admin, open ${base}/setup#token=${services.setup.token}. The token changes on every restart.`,
+      `[setup] No admin yet. Open ${base} within ${formatDuration(ADMIN_DEFAULTS.setupWindowSeconds)} to make one. After that, or to make an existing user the admin, open ${base}/setup#token=${services.setup.token}. The token changes on every restart.`,
     );
   }
   stopOnSignals(server, {

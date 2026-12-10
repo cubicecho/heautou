@@ -14,6 +14,7 @@ import { type LoginThrottle, sendTooMany } from '../http/rate-limit.ts';
 import { type AuditEvent, type AuditLog, AuditType, actorOf, typedUsername } from '../store/audit.ts';
 import type { ClientStore } from '../store/clients.ts';
 import type { FactorStore } from '../store/factors.ts';
+import type { NameRules } from '../store/name-rules.ts';
 import type { UpstreamProvider, UpstreamStore } from '../store/upstreams.ts';
 import type { PublicUser, UserStore } from '../store/users.ts';
 import { resolveUpstreamUser } from '../upstream/accounts.ts';
@@ -136,6 +137,8 @@ export interface InteractionDeps {
   upstreams: UpstreamStore;
   /** The upstream sign-ins under way. */
   upstreamFlows: UpstreamFlows;
+  /** The usernames a user made from an upstream identity may not have. */
+  nameRules: Pick<NameRules, 'usernameProblem'>;
   /** The clock, in epoch milliseconds, for how long a sign-in may wait for its second factor. */
   now?: () => number;
 }
@@ -208,7 +211,7 @@ async function clientIdOf(provider: Provider, req: Request, res: Response): Prom
  * password to `POST /interaction/:uid/login`, which answers with where the browser goes next.
  */
 export function createInteractionRouter(deps: InteractionDeps): Router {
-  const { host, clients, users, throttle, audit, factors, upstreams, upstreamFlows, now = Date.now } = deps;
+  const { host, clients, users, throttle, audit, factors, upstreams, upstreamFlows, nameRules, now = Date.now } = deps;
   const rp = relyingPartyOf(deps.issuer);
   const pending = createExpiringMap<PendingSignIn>(TWO_FACTOR_DEFAULTS.pendingSeconds, now);
   const challenges = createExpiringMap<string>(TWO_FACTOR_DEFAULTS.passkeyTimeoutSeconds, now);
@@ -706,7 +709,7 @@ export function createInteractionRouter(deps: InteractionDeps): Router {
         return;
       }
       const resolved = await resolveUpstreamUser(
-        { upstreams, users, audit },
+        { upstreams, users, audit, nameRules },
         upstream,
         outcome.identity,
         req.ip ?? null,

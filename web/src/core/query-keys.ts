@@ -12,6 +12,8 @@ export const QUERY_KEYS = {
   users: ['users'],
   /** A user's sessions, by the user's id. */
   sessions: ['sessions'],
+  /** A user's SSH keys, by the user's id. */
+  userSshKeys: ['user-ssh-keys'],
   groups: ['groups'],
   /** A pairing, by its id. */
   pairings: ['pairings'],
@@ -40,6 +42,7 @@ export const QUERY_KEYS = {
   accountFactors: ['account', 'factors'],
   accountPicture: ['account', 'picture'],
   accountUpstreams: ['account', 'upstreams'],
+  accountSshKeys: ['account', 'ssh-keys'],
   /** Whose a password link is, by its token. */
   passwordLink: ['password-link'],
   /** A sign-in's details, by its uid. */

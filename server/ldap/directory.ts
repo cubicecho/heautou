@@ -1,7 +1,13 @@
-// The directory tree, built from the stores for each search: the base, `ou=people` with a user each and `ou=groups`
-// with a group each. Disabled users are left out everywhere.
+// The directory tree, built from the stores for each search: the base, `ou=people` with a user each, `ou=groups` with
+// a group each and `ou=user-groups` with each POSIX user's private group. Only the groups the operator exposes are
+// in it, and only their enabled members.
 import { LDAP_DEFAULTS, type LdapSettings } from '../core/defaults.ts';
-import { type GroupStores, listGroups } from '../store/groups.ts';
+import { type Group, type GroupStores, listGroups } from '../store/groups.ts';
+import { type NameRules, PosixRefusal } from '../store/name-rules.ts';
+import { isGidInRange, isSoundSshKey, isUidInRange, sharedNumbersIn } from '../store/posix-checks.ts';
+import { isPosixName, type PosixIdStore } from '../store/posix-ids.ts';
+import { homeDirectoryOf, type PosixAccountSettings, type SettingsStore } from '../store/settings.ts';
+import { authorizedKeyLine, type SshKeyStore } from '../store/ssh-keys.ts';
 import type { PublicUser } from '../store/users.ts';
 import { type Dn, DnError, escapeDnValue, isSameDn, isUnder, parseDn } from './dn.ts';
 import { type Attributes, matchesFilter } from './filter.ts';
@@ -26,6 +32,49 @@ export interface SearchOutcome {
 export const PEOPLE_OU = 'people';
 /** The organizational unit groups are under. */
 export const GROUPS_OU = 'groups';
+/** The organizational unit users' private groups are under, apart from the groups so the names can't clash. */
+export const USER_GROUPS_OU = 'user-groups';
+
+/** Which groups, and so which users, the directory shows. */
+export interface LdapExposure {
+  /**
+   * Says whether a group is in the directory.
+   *
+   * @param name - The group.
+   * @returns True when it is exposed.
+   */
+  isGroupExposed: (name: string) => boolean;
+  /**
+   * Says whether a user is in the directory and may bind: one in an exposed group.
+   *
+   * @param user - The user.
+   * @returns True when they are exposed.
+   */
+  isUserExposed: (user: Pick<PublicUser, 'groups'>) => boolean;
+}
+
+/**
+ * Exposes the given groups and their members.
+ *
+ * @param groups - The exposed groups' names.
+ * @returns The exposure.
+ */
+export function exposureOf(groups: readonly string[]): LdapExposure {
+  const exposed = new Set(groups);
+  const isGroupExposed = (name: string): boolean => exposed.has(name);
+  return { isGroupExposed, isUserExposed: (user) => user.groups.some(isGroupExposed) };
+}
+
+/** What the tree is built from: the users, what groups are derived from, the POSIX ids and settings. */
+export interface DirectoryStores extends GroupStores {
+  posixIds: PosixIdStore;
+  sshKeys: Pick<SshKeyStore, 'listFor'>;
+  settings: Pick<SettingsStore, 'posixAccounts' | 'replaceGroup'>;
+  /** Which groups and users the directory shows. */
+  ldapExposure: () => LdapExposure;
+  /** Which users get no POSIX account (a reserved username) or no private group (a group has their name). */
+  nameRules: Pick<NameRules, 'posixRefusalOf'>;
+}
 /** The attributes that ask for every attribute: all user attributes, and all operational ones. */
 const ALL_ATTRIBUTES = new Set(['*', '+']);
 /** The attribute list that asks for none. */
@@ -64,13 +113,43 @@ export function groupDn(group: string, baseDn: string): string {
 }
 
 /**
- * Describes a user as an `inetOrgPerson`.
+ * Writes a user's private group's name in the directory.
  *
- * @param user - The user.
+ * @param username - Their username.
  * @param baseDn - The directory's base.
+ * @returns `cn=<username>,ou=user-groups,<base>`.
+ */
+export function userGroupDn(username: string, baseDn: string): string {
+  return `cn=${escapeDnValue(username)},ou=${USER_GROUPS_OU},${baseDn}`;
+}
+
+/** A user as the tree shows them, with their uid when they have a POSIX account. */
+interface DirectoryUser {
+  user: PublicUser;
+  /** Their uid, or null when they have no POSIX account: no POSIX name, or no uid left to give. */
+  uid: number | null;
+  /** Their SSH public keys, each as a line of `authorized_keys`. */
+  sshKeys: string[];
+  /** Whether `ou=user-groups` holds their private group: not when a group has their name, which hosts would mix up. */
+  hasPrivateGroup: boolean;
+}
+
+/**
+ * Describes a user as an `inetOrgPerson`, as a `posixAccount` when they have a uid, and as an `ldapPublicKey` when
+ * they have SSH keys.
+ *
+ * @param person - The user, their uid and their SSH keys.
+ * @param baseDn - The directory's base.
+ * @param posix - What every POSIX account shares.
+ * @param isGroupExposed - Whether a group is in the directory, so `memberOf` names only those.
  * @returns Their entry.
  */
-function personEntry(user: PublicUser, baseDn: string): DirectoryEntry {
+function personEntry(
+  { user, uid, sshKeys }: DirectoryUser,
+  baseDn: string,
+  posix: PosixAccountSettings,
+  isGroupExposed: (name: string) => boolean,
+): DirectoryEntry {
   const words = user.name
     .trim()
     .split(NAME_WORDS)
@@ -84,7 +163,7 @@ function personEntry(user: PublicUser, baseDn: string): DirectoryEntry {
     sn: [words.at(-1) ?? user.username],
     displayName: [commonName],
     entryUUID: [user.id],
-    memberOf: user.groups.map((group) => groupDn(group, baseDn)),
+    memberOf: user.groups.filter(isGroupExposed).map((group) => groupDn(group, baseDn)),
   };
   if (hasGivenName) {
     attributes.givenName = [words[0] ?? ''];
@@ -92,19 +171,138 @@ function personEntry(user: PublicUser, baseDn: string): DirectoryEntry {
   if (user.email !== '') {
     attributes.mail = [user.email];
   }
+  if (uid !== null) {
+    attributes.objectClass = [...(attributes.objectClass ?? []), 'posixAccount'];
+    attributes.uidNumber = [String(uid)];
+    // The primary group is the user's private group, whose gid is their uid.
+    attributes.gidNumber = [String(uid)];
+    attributes.homeDirectory = [homeDirectoryOf(posix.homeDirectory, user.username)];
+    attributes.loginShell = [posix.loginShell];
+    attributes.gecos = [commonName];
+  }
+  if (sshKeys.length > 0) {
+    attributes.objectClass = [...(attributes.objectClass ?? []), 'ldapPublicKey'];
+    attributes.sshPublicKey = sshKeys;
+  }
   return { dn: personDn(user.username, baseDn), attributes };
+}
+
+/**
+ * Describes a group as a `groupOfNames`, and as a `posixGroup` when it has a POSIX name and a gid.
+ *
+ * @param group - The group.
+ * @param members - Its enabled members.
+ * @param gid - Its gid, or null.
+ * @param baseDn - The directory's base.
+ * @returns Its entry.
+ */
+function groupEntry(
+  group: Group,
+  members: readonly DirectoryUser[],
+  gid: number | null,
+  baseDn: string,
+): DirectoryEntry {
+  const attributes: Record<string, string[]> = {
+    objectClass: ['top', 'groupOfNames'],
+    cn: [group.name],
+    member: members.map(({ user }) => personDn(user.username, baseDn)),
+  };
+  const isPosixGroup = gid !== null && isPosixName(group.name);
+  if (isPosixGroup) {
+    attributes.objectClass = [...(attributes.objectClass ?? []), 'posixGroup'];
+    attributes.gidNumber = [String(gid)];
+    attributes.memberUid = members.filter(({ uid }) => uid !== null).map(({ user }) => user.username);
+  }
+  return { dn: groupDn(group.name, baseDn), attributes };
+}
+
+/**
+ * Describes a POSIX user's private group: its name is their username, its gid their uid, and they are its member.
+ *
+ * @param person - The user and their uid.
+ * @param uid - Their uid.
+ * @param baseDn - The directory's base.
+ * @returns Its entry.
+ */
+function userGroupEntry({ user }: DirectoryUser, uid: number, baseDn: string): DirectoryEntry {
+  return {
+    dn: userGroupDn(user.username, baseDn),
+    attributes: {
+      objectClass: ['top', 'posixGroup'],
+      cn: [user.username],
+      gidNumber: [String(uid)],
+      memberUid: [user.username],
+    },
+  };
+}
+
+/**
+ * Reads ids through the same checks a restore makes, so a stored id that fails them is left out: one outside its
+ * range, or one held by more than one user or group, which a host would take for the same account.
+ *
+ * @param keys - Every user id or group name.
+ * @param idOf - The stored id of each.
+ * @param isInRange - Whether an id is in its range.
+ * @returns The id of a key, or null when it has none or it fails the checks.
+ */
+function soundIds(
+  keys: readonly string[],
+  idOf: (key: string) => number | null,
+  isInRange: (id: number) => boolean,
+): (key: string) => number | null {
+  const ids: Record<string, number> = {};
+  for (const key of keys) {
+    const id = idOf(key);
+    if (id !== null) {
+      ids[key] = id;
+    }
+  }
+  const shared = sharedNumbersIn(ids);
+  return (key) => {
+    const id = ids[key];
+    const isSound = id !== undefined && isInRange(id) && !shared.has(id);
+    return isSound ? id : null;
+  };
 }
 
 /**
  * Builds every entry under the base, the base first.
  *
- * @param stores - The users and what groups are derived from.
+ * @param stores - The users, what groups are derived from, the POSIX ids and settings.
  * @param baseDn - The directory's base.
  * @returns The entries.
  */
-export function directoryEntries(stores: GroupStores, baseDn: string): DirectoryEntry[] {
-  const enabled = stores.users.list().filter((user) => !user.disabled);
-  const enabledIds = new Map(enabled.map((user) => [user.id, user]));
+export function directoryEntries(stores: DirectoryStores, baseDn: string): DirectoryEntry[] {
+  const { posixIds } = stores;
+  const exposure = stores.ldapExposure();
+  const posix = stores.settings.posixAccounts();
+  const users = stores.users.list();
+  const groupList = listGroups(stores);
+  // Ids are checked across every user and group, so one shared with a hidden account is still left out.
+  const uidOf = soundIds(
+    users.map((user) => user.id),
+    (id) => posixIds.uidOf(id),
+    isUidInRange,
+  );
+  const gidOf = soundIds(
+    groupList.map((group) => group.name),
+    (name) => posixIds.gidOf(name),
+    isGidInRange,
+  );
+  const enabled = users
+    .filter((user) => !user.disabled && exposure.isUserExposed(user))
+    .map((user): DirectoryUser => {
+      const refusal = stores.nameRules.posixRefusalOf(user);
+      // A reserved username is a host's own account: the user keeps signing in to apps, and hosts get nothing.
+      const isReserved = refusal === PosixRefusal.Reserved;
+      return {
+        user,
+        uid: isPosixName(user.username) && !isReserved ? uidOf(user.id) : null,
+        sshKeys: isReserved ? [] : stores.sshKeys.listFor(user.id).filter(isSoundSshKey).map(authorizedKeyLine),
+        hasPrivateGroup: refusal === null,
+      };
+    });
+  const enabledIds = new Map(enabled.map((person) => [person.user.id, person]));
   const top = parseDn(baseDn)[0]?.[0];
   const base: DirectoryEntry = {
     dn: baseDn,
@@ -120,20 +318,27 @@ export function directoryEntries(stores: GroupStores, baseDn: string): Directory
     dn: `ou=${name},${baseDn}`,
     attributes: { objectClass: ['top', 'organizationalUnit'], ou: [name] },
   });
-  const groups = listGroups(stores).map(
-    (group): DirectoryEntry => ({
-      dn: groupDn(group.name, baseDn),
-      attributes: {
-        objectClass: ['top', 'groupOfNames'],
-        cn: [group.name],
-        member: group.memberIds.flatMap((id) => {
-          const member = enabledIds.get(id);
-          return member === undefined ? [] : [personDn(member.username, baseDn)];
-        }),
-      },
-    }),
+  const groups = groupList
+    .filter((group) => exposure.isGroupExposed(group.name))
+    .map((group) => {
+      const members = group.memberIds.flatMap((id) => {
+        const member = enabledIds.get(id);
+        return member === undefined ? [] : [member];
+      });
+      return groupEntry(group, members, gidOf(group.name), baseDn);
+    });
+  const userGroups = enabled.flatMap((person) =>
+    person.uid === null || !person.hasPrivateGroup ? [] : [userGroupEntry(person, person.uid, baseDn)],
   );
-  return [base, unit(PEOPLE_OU), ...enabled.map((user) => personEntry(user, baseDn)), unit(GROUPS_OU), ...groups];
+  return [
+    base,
+    unit(PEOPLE_OU),
+    ...enabled.map((person) => personEntry(person, baseDn, posix, exposure.isGroupExposed)),
+    unit(GROUPS_OU),
+    ...groups,
+    unit(USER_GROUPS_OU),
+    ...userGroups,
+  ];
 }
 
 /**
@@ -205,9 +410,19 @@ function scoped(entries: readonly DirectoryEntry[], base: Dn, scope: number): Di
 }
 
 /**
+ * Says whether a search reads the root DSE: an empty base and a base scope.
+ *
+ * @param request - The search.
+ * @returns True for a root DSE read, which a base that does not parse never is.
+ */
+export function isRootDseSearch(request: Pick<SearchRequest, 'base' | 'scope'>): boolean {
+  return request.base.trim() === '' && request.scope === SearchScope.Base;
+}
+
+/**
  * Runs a search against the tree.
  *
- * @param stores - The users and what groups are derived from.
+ * @param stores - The users, what groups are derived from, the POSIX ids and settings.
  * @param baseDn - The directory's base.
  * @param request - The search.
  * @param [overrides] - LDAP settings to replace, such as the size limit.
@@ -215,7 +430,7 @@ function scoped(entries: readonly DirectoryEntry[], base: Dn, scope: number): Di
  * `sizeLimitExceeded`.
  */
 export function searchDirectory(
-  stores: GroupStores,
+  stores: DirectoryStores,
   baseDn: string,
   request: Pick<SearchRequest, 'base' | 'scope' | 'sizeLimit' | 'typesOnly' | 'filter' | 'attributes'>,
   overrides: Partial<LdapSettings> = {},

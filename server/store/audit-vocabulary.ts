@@ -159,6 +159,18 @@ export const AuditType = {
   ProxyCookieDomainSet: 'proxy_cookie_domain_set',
   /** The LDAP directory's base DN was set, or left to follow the issuer again. */
   LdapBaseDnSet: 'ldap_base_dn_set',
+  /** The home directory template or login shell of the LDAP directory's POSIX accounts changed. */
+  LdapPosixAccountsSet: 'ldap_posix_accounts_set',
+  /** A user added an SSH public key on their account page. The detail has its fingerprint, never the key. */
+  SshKeyAdded: 'ssh_key_added',
+  /** An SSH public key was removed: by its user, or by an admin. The detail has its fingerprint. */
+  SshKeyRemoved: 'ssh_key_removed',
+  /** Anonymous searches of the LDAP directory were turned on or off. */
+  LdapAnonymousSearchSet: 'ldap_anonymous_search_set',
+  /** A group was shown in the LDAP directory, with its members, or hidden from it. */
+  GroupLdapExposureSet: 'group_ldap_exposure_set',
+  /** The usernames the operator reserves on top of the built-in ones changed. The detail lists them. */
+  ReservedUsernamesSet: 'reserved_usernames_set',
 } as const;
 export type AuditType = (typeof AuditType)[keyof typeof AuditType];
 

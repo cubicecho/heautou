@@ -19,7 +19,7 @@ import { FormElement } from '@/components/ui/form-element';
 import { useBackupInfo } from '@/core/backup';
 import { useGroupOptions } from '@/core/groups';
 import { commaListOf, linesOf, pairsOf } from '@/core/lists';
-import { SaveFailure } from '@/core/save-failure';
+import { SaveFailure, submitForm } from '@/core/save-failure';
 import { useCreateUpstream, useUpdateUpstream, useUpstreamRedirectUri } from '@/core/upstreams';
 import { UPSTREAM_KIND_OPTIONS, UPSTREAM_KINDS, upstreamKindOf } from '@/upstreams/kinds';
 import {
@@ -175,7 +175,7 @@ export function UpstreamFormDialog({ upstream, open, onOpenChange }: UpstreamFor
       hasUnsavedChanges={() => !form.state.isDefaultValue}
       wrapperSlot={(parts, { className }) => (
         <form.AppForm>
-          <FormElement onSubmit={() => form.handleSubmit()} className={className}>
+          <FormElement onSubmit={() => submitForm(form)} className={className}>
             {parts}
           </FormElement>
         </form.AppForm>

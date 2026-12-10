@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import type { UserFieldsFragment } from '@/__generated__/graphql';
+import { RemoveSshKeysCheckbox } from '@/account/remove-ssh-keys-checkbox';
 import { useAppForm } from '@/components/app-form';
 import { DialogLayout } from '@/components/dialog-layout';
 import { PasswordField } from '@/components/password-field';
@@ -6,6 +8,7 @@ import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { FormElement } from '@/components/ui/form-element';
 import { messageOf } from '@/core/errors';
+import { submitForm } from '@/core/save-failure';
 import { useSetUserPassword } from '@/core/users';
 import { PasswordStrengthMeter } from '@/passwords/strength-meter';
 import { passwordProblem } from '@/users/user-form-dialog';
@@ -23,10 +26,11 @@ interface PasswordDialogProps {
  */
 export function PasswordDialog({ user, open, onOpenChange }: PasswordDialogProps) {
   const setPassword = useSetUserPassword();
+  const [removeSshKeys, setRemoveSshKeys] = useState(false);
   const form = useAppForm({
     defaultValues: { password: '' },
     onSubmit: async ({ value }) => {
-      await setPassword.mutateAsync({ id: user.id, password: value.password });
+      await setPassword.mutateAsync({ id: user.id, password: value.password, removeSshKeys });
       onOpenChange(false);
     },
   });
@@ -40,7 +44,7 @@ export function PasswordDialog({ user, open, onOpenChange }: PasswordDialogProps
       hasUnsavedChanges={() => !form.state.isDefaultValue}
       wrapperSlot={(parts, { className }) => (
         <form.AppForm>
-          <FormElement onSubmit={() => form.handleSubmit()} className={className}>
+          <FormElement onSubmit={() => submitForm(form)} className={className}>
             {parts}
           </FormElement>
         </form.AppForm>
@@ -58,6 +62,9 @@ export function PasswordDialog({ user, open, onOpenChange }: PasswordDialogProps
           <form.Subscribe selector={(state) => state.values.password}>
             {(password) => <PasswordStrengthMeter password={password} owner={[user.username, user.name, user.email]} />}
           </form.Subscribe>
+          {user.sshKeysAggregate.count > 0 && (
+            <RemoveSshKeysCheckbox checked={removeSshKeys} onCheckedChange={setRemoveSshKeys} />
+          )}
           {setPassword.error !== null && (
             <Alert variant="destructive" title="Password not set" description={messageOf(setPassword.error)} />
           )}

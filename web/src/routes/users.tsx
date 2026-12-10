@@ -19,19 +19,23 @@ import {
   MonitorSmartphone,
   ShieldCheck,
   ShieldOff,
+  Terminal,
   UserRoundCheck,
   UsersRound,
 } from '@/core/app-icons';
 import { messageOf } from '@/core/errors';
 import { useGroups } from '@/core/groups';
 import { useProfilePictures } from '@/core/pictures';
+import { badgedRow } from '@/core/row-badges';
 import { useDeleteUser, useResetSecondFactors, useSetUserDisabled, useUsers } from '@/core/users';
 import { UpstreamsSection } from '@/upstreams/upstreams-section';
 import { LinkedAccountsDialog } from '@/users/linked-accounts-dialog';
 import { PasswordDialog } from '@/users/password-dialog';
 import { PasswordLinkDialog } from '@/users/password-link-dialog';
 import { PictureDialog } from '@/users/picture-dialog';
+import { POSIX_REFUSAL } from '@/users/posix-account';
 import { SessionsDialog } from '@/users/sessions-dialog';
+import { SshKeysDialog } from '@/users/ssh-keys-dialog';
 import { UserFormDialog } from '@/users/user-form-dialog';
 
 export const Route = createFileRoute('/users')({ component: UsersPage });
@@ -44,6 +48,7 @@ type Dialog =
   | { kind: 'password'; user: UserFieldsFragment }
   | { kind: 'link'; user: UserFieldsFragment }
   | { kind: 'sessions'; user: UserFieldsFragment }
+  | { kind: 'sshKeys'; user: UserFieldsFragment }
   | { kind: 'linked'; user: UserFieldsFragment }
   | { kind: 'picture'; user: UserFieldsFragment };
 
@@ -81,7 +86,7 @@ function hasTwoFactor(user: UserFieldsFragment): boolean {
 
 /**
  * The badges a user's row carries: whether they are an admin, disabled, or invited and not signed up yet, whether they
- * use a second factor, and the sign-in providers they have linked.
+ * use a second factor, the sign-in providers they have linked, and a username hosts can't log in with.
  *
  * @param user - The user.
  * @param adminGroup - The group that makes a user an admin, or undefined while it loads.
@@ -100,12 +105,28 @@ function badgesOf(user: UserFieldsFragment, adminGroup: string | undefined) {
     user.upstreamLinks.length === 0 ? null : (
       <Badge variant="outline">{user.upstreamLinks.map((link) => link.provider.name).join(', ')}</Badge>
     );
-  return admin === null && state === null && twoFactor === null && linked === null ? null : (
+  const notPosix =
+    user.posix.refusal === POSIX_REFUSAL.reserved ? (
+      <Badge variant="warning-soft" title="Hosts have an account of this name: no POSIX account, group or SSH keys.">
+        Reserved username
+      </Badge>
+    ) : user.posix.refusal === POSIX_REFUSAL.groupName ? (
+      <Badge variant="warning-soft" title="A group has this name, so the directory serves no private group for them.">
+        Same name as a group
+      </Badge>
+    ) : user.posix.isPosixName ? null : (
+      <Badge variant="warning-soft" title="Hosts can't log them in over LDAP.">
+        Not a POSIX name
+      </Badge>
+    );
+  const hasNone = admin === null && state === null && twoFactor === null && linked === null && notPosix === null;
+  return hasNone ? null : (
     <>
       {admin}
       {state}
       {twoFactor}
       {linked}
+      {notPosix}
     </>
   );
 }
@@ -142,6 +163,7 @@ function UsersPage() {
   const isShowingLinked = dialog.kind === 'linked';
   const isSettingPicture = dialog.kind === 'picture' && pictures !== undefined;
   const isShowingSessions = dialog.kind === 'sessions';
+  const isShowingSshKeys = dialog.kind === 'sshKeys';
 
   return (
     <PageLayout
@@ -193,8 +215,7 @@ function UsersPage() {
                     <img src={user.pictureUrl} alt="" className="size-8 rounded-full object-cover" />
                   ) : undefined
                 }
-                description={summaryOf(user)}
-                meta={badgesOf(user, adminGroup)}
+                {...badgedRow(summaryOf(user), badgesOf(user, adminGroup))}
                 actionSlot={
                   <>
                     <Button
@@ -221,25 +242,34 @@ function UsersPage() {
                         />
                         <MenuItem
                           iconSlot={<Link2 />}
-                          label={user.hasPassword ? 'Reset link' : 'Invite link'}
+                          label={user.hasPassword ? 'Create reset link' : 'Create invite link'}
                           onSelect={() => setDialog({ kind: 'link', user })}
                         />
                         {pictures?.isEnabled && (
                           <MenuItem
                             iconSlot={<ImageUp />}
-                            label="Picture"
+                            label="Change picture"
                             onSelect={() => setDialog({ kind: 'picture', user })}
                           />
                         )}
                         <MenuItem
                           iconSlot={<MonitorSmartphone />}
-                          label="Sessions"
+                          label="Show sessions"
                           onSelect={() => setDialog({ kind: 'sessions', user })}
+                        />
+                        <MenuItem
+                          iconSlot={<Terminal />}
+                          label={
+                            user.sshKeysAggregate.count === 0
+                              ? 'Show SSH keys'
+                              : `Show SSH keys (${user.sshKeysAggregate.count})`
+                          }
+                          onSelect={() => setDialog({ kind: 'sshKeys', user })}
                         />
                         {user.upstreamLinks.length > 0 && (
                           <MenuItem
                             iconSlot={<ShieldCheck />}
-                            label="Linked accounts"
+                            label="Show linked accounts"
                             onSelect={() => setDialog({ kind: 'linked', user })}
                           />
                         )}
@@ -338,6 +368,14 @@ function UsersPage() {
             />
           )}
           {isShowingSessions && <SessionsDialog key={dialog.user.id} user={dialog.user} open onOpenChange={close} />}
+          {isShowingSshKeys && (
+            <SshKeysDialog
+              key={dialog.user.id}
+              user={users.find((each) => each.id === dialog.user.id) ?? dialog.user}
+              open
+              onOpenChange={close}
+            />
+          )}
         </>
       }
     />

@@ -9,6 +9,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { messageOf } from '@/core/errors';
 import { useGroupOptions } from '@/core/groups';
 import { useCancelPairing, useFinishPairing, usePairing, useStartPairing } from '@/core/pairing';
+import { submitForm } from '@/core/save-failure';
 import { formatDateTime } from '@/lib/format';
 
 /** The claim groups are released in unless the application reads another. */
@@ -84,7 +85,7 @@ function OffersForm({ id, client, offers, isLooking }: OffersFormProps) {
         ? `Adds the API ${api.identifier}${api.scopes.length === 0 ? '' : ` (scopes: ${api.scopes.join(', ')})`}, and lets ${client.name}'s clients ask for tokens to it. Its tokens are JWTs.`
         : `Lets ${client.name}'s clients ask for tokens to ${api.existing.name} (${api.identifier}), which is already added.`;
   return (
-    <FormElement onSubmit={() => form.handleSubmit()} className="grid gap-4">
+    <FormElement onSubmit={() => submitForm(form)} className="grid gap-4">
       <Alert
         variant="info"
         title={`Paired with ${client.name}`}
@@ -259,7 +260,7 @@ export function PairDialog({ open, onOpenChange, onPaired }: PairDialogProps) {
         started === undefined
           ? (parts, { className }) => (
               <form.AppForm>
-                <FormElement onSubmit={() => form.handleSubmit()} className={className}>
+                <FormElement onSubmit={() => submitForm(form)} className={className}>
                   {parts}
                 </FormElement>
               </form.AppForm>

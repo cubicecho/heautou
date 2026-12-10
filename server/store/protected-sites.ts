@@ -168,11 +168,17 @@ export interface ProtectedSiteStore {
  * @param options - Where Heautou is, to check the cookie domain against, and the clock.
  * @param options.issuerHost - The issuer's host.
  * @param [options.now] - The clock, in epoch milliseconds.
+ * @param [options.onGroupsSaved] - Told a site's allowed groups once it is added or changed and saved, so new group
+ * names get their ids.
  * @returns The store.
  */
 export function createProtectedSiteStore(
   document: DataDocument<ProtectedSitesDocument>,
-  { issuerHost, now = Date.now }: { issuerHost: string; now?: () => number },
+  {
+    issuerHost,
+    now = Date.now,
+    onGroupsSaved = async () => {},
+  }: { issuerHost: string; now?: () => number; onGroupsSaved?: (groups: readonly string[]) => Promise<void> },
 ): ProtectedSiteStore {
   const sites = (): ProtectedSite[] => document.read().sites ?? [];
   const find = (id: string): ProtectedSite | null => sites().find((site) => site.id === id) ?? null;
@@ -215,12 +221,14 @@ export function createProtectedSiteStore(
         createdAt: new Date(now()).toISOString(),
       };
       await write([...sites(), site]);
+      await onGroupsSaved(site.allowedGroups);
       return site;
     },
     update: async (id, input) => {
       const current = load(id);
       const site: ProtectedSite = { ...current, ...checked(input, id) };
       await write(sites().map((other) => (other.id === id ? site : other)));
+      await onGroupsSaved(site.allowedGroups);
       return site;
     },
     remove: async (id) => {

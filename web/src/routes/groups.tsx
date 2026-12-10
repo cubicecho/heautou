@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import type { GroupsQuery } from '@/__generated__/graphql';
 import { ConfirmButton } from '@/components/confirm-button';
 import { EmptyState } from '@/components/empty-state';
@@ -11,9 +11,12 @@ import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Pencil, Trash2 } from '@/components/ui/icons';
+import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
 import { Tags } from '@/core/app-icons';
 import { messageOf } from '@/core/errors';
-import { useDeleteGroup, useGroups } from '@/core/groups';
+import { useDeleteGroup, useGroups, useSetGroupLdapExposed } from '@/core/groups';
+import { badgedRow } from '@/core/row-badges';
 import { RenameGroupDialog } from '@/groups/rename-group-dialog';
 import { formatCount, joinStats } from '@/lib/format';
 
@@ -22,7 +25,7 @@ export const Route = createFileRoute('/groups')({ component: GroupsPage });
 type Group = GroupsQuery['groups'][number];
 
 /**
- * A line on who is in a group and which clients only let it in.
+ * A line on who is in a group, which clients only let it in, and its gid on hosts.
  *
  * @param group - The group.
  * @returns The line.
@@ -32,6 +35,44 @@ function summaryOf(group: Group): string {
   return joinStats(
     group.members.length === 0 ? 'No users' : `${formatCount(group.members.length, 'user')}: ${members}`,
     group.clients.length > 0 && `Limits ${group.clients.map((client) => client.name).join(', ')}`,
+    typeof group.gidNumber === 'number' && `gid ${group.gidNumber}`,
+  );
+}
+
+/**
+ * The badges on a group's row: the admin group, a name hosts give powers to or a user has, and a name hosts can't
+ * use. Whether the LDAP directory shows it is the row's switch.
+ *
+ * @param group - The group.
+ * @returns The badges, or null when it has none.
+ */
+function badgesOf(group: Group): ReactNode {
+  const hasBadges = group.isProtected || !group.isPosixName || group.isPrivilegedName || group.isUsername;
+  if (!hasBadges) {
+    return null;
+  }
+  return (
+    <>
+      {group.isProtected && <Badge variant="secondary">Admins</Badge>}
+      {group.isPrivilegedName && (
+        <Badge
+          variant="warning-soft"
+          title="Hosts give powers to a group of this name: sudo or root, the Docker socket, raw disks or logs. Exposed over LDAP, its members get them on every host that knows it."
+        >
+          Privileged name
+        </Badge>
+      )}
+      {group.isUsername && (
+        <Badge variant="warning-soft" title="A user has this name, so the directory serves no private group for them.">
+          Same name as a user
+        </Badge>
+      )}
+      {!group.isPosixName && (
+        <Badge variant="warning-soft" title="Hosts logging in over LDAP don't see it as a group.">
+          Not a POSIX name
+        </Badge>
+      )}
+    </>
   );
 }
 
@@ -49,11 +90,13 @@ function deleteBlocker(group: Group): string | undefined {
 }
 
 /**
- * Every group a user or client names, with rename and delete. Groups are made by giving them to a user.
+ * Every group a user or client names, with the switch that shows it in the LDAP directory, rename and delete.
+ * Groups are made by giving them to a user.
  */
 function GroupsPage() {
   const query = useGroups();
   const remove = useDeleteGroup();
+  const expose = useSetGroupLdapExposed();
   const groups = query.data ?? [];
   const [renaming, setRenaming] = useState<string | null>(null);
 
@@ -65,6 +108,9 @@ function GroupsPage() {
         <>
           {remove.error !== null && (
             <Alert variant="destructive" title="Group not deleted" description={messageOf(remove.error)} />
+          )}
+          {expose.error !== null && (
+            <Alert variant="destructive" title="LDAP exposure not saved" description={messageOf(expose.error)} />
           )}
           <LoadState
             query={query}
@@ -82,10 +128,20 @@ function GroupsPage() {
                 <ListItem
                   key={group.name}
                   title={group.name}
-                  description={summaryOf(group)}
-                  meta={group.isProtected ? <Badge variant="secondary">Admins</Badge> : null}
+                  {...badgedRow(summaryOf(group), badgesOf(group))}
                   actionSlot={
                     <>
+                      <Label
+                        className="flex items-center gap-2 font-normal"
+                        title="Show in the LDAP directory: its members appear there and may bind."
+                      >
+                        <Switch
+                          aria-label={`Show in LDAP: ${group.name}`}
+                          checked={group.isLdapExposed}
+                          onCheckedChange={(exposed) => expose.mutate({ name: group.name, exposed })}
+                        />
+                        Show in LDAP
+                      </Label>
                       <Button
                         aria-label={`Rename ${group.name}`}
                         hint={group.isProtected ? 'The admin group keeps its name.' : 'Rename'}

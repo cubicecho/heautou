@@ -6,15 +6,17 @@ import { errorMessage } from '../core/errors.ts';
 import type { PasswordPolicy } from '../core/password-policy.ts';
 import { HttpStatus } from '../core/wire.ts';
 import { sameOriginJson, sendRefusal } from '../http/guards.ts';
-import { type LoginThrottle, sendTooMany } from '../http/rate-limit.ts';
+import { sendTooMany } from '../http/rate-limit.ts';
 import type { SessionTools } from '../oidc/sessions.ts';
-import { type AuditLog, type AuditTarget, AuditType, actorOf, SIGN_IN_TYPES } from '../store/audit.ts';
+import { type AuditTarget, AuditType, actorOf, SIGN_IN_TYPES } from '../store/audit.ts';
 import type { BrandingStore } from '../store/branding.ts';
 import type { ClientStore } from '../store/clients.ts';
 import type { PasswordLinkStore } from '../store/password-links.ts';
 import type { SettingsStore } from '../store/settings.ts';
-import { isAdmin, type UserStore } from '../store/users.ts';
+import type { SshKeyStore } from '../store/ssh-keys.ts';
+import { isAdmin, type PublicUser } from '../store/users.ts';
 import type { WebSessionStore } from '../store/web-sessions.ts';
+import { Confirmation, type ConfirmationDeps, confirmationFields, createConfirmer } from './confirmation.ts';
 import { PUBLIC_PATH } from './paths.ts';
 import { ACCOUNT_API, clearSessionCookie, requireSignedIn, signedInUser, viewerOf } from './session.ts';
 
@@ -24,6 +26,10 @@ export const ACCOUNT_PATH = {
   account: ACCOUNT_API,
   /** Changes the signed-in user's password (POST). */
   password: `${ACCOUNT_API}/password`,
+  /** Sets the first password of a signed-in user who has none (POST). */
+  setPassword: `${ACCOUNT_API}/password/set`,
+  /** The passkey challenge that confirms setting a first password, for a user with a passkey only (POST). */
+  passwordPasskeyOptions: `${ACCOUNT_API}/password/passkey-options`,
   /** Ends every session of the signed-in user (POST). */
   signOut: `${ACCOUNT_API}/sign-out-everywhere`,
   /** The signed-in user's recent sign-ins, from the audit log. */
@@ -31,23 +37,23 @@ export const ACCOUNT_PATH = {
 } as const;
 
 /** What the account, password link and branding routes use. */
-export interface AccountDeps {
-  users: UserStore;
+export interface AccountDeps extends ConfirmationDeps {
   clients: ClientStore;
   webSessions: WebSessionStore;
   passwordLinks: PasswordLinkStore;
   sessions: SessionTools;
   branding: BrandingStore;
-  issuer: string;
-  throttle: LoginThrottle;
-  audit: AuditLog;
   /** Holds the password rules, which the strength meters read. */
   settings: SettingsStore;
   passwordPolicy: PasswordPolicy;
+  /** Removed with a sign-out everywhere when the user asks. */
+  sshKeys: SshKeyStore;
 }
 
 const changePasswordSchema = z.object({ currentPassword: z.string(), newPassword: z.string() });
+const setPasswordSchema = z.object({ newPassword: z.string(), ...confirmationFields });
 const linkSchema = z.object({ token: z.string().min(1) });
+const signOutSchema = z.object({ removeSshKeys: z.boolean().optional() });
 const setWithLinkSchema = linkSchema.extend({ password: z.string() });
 
 /**
@@ -72,14 +78,17 @@ function sendDeadLink(res: Response): void {
  *
  * @remarks
  * `GET /api/account` says who is signed in, with their sessions, or 401. `POST /api/account/password` changes
- * their password given the current one, and `POST /api/account/sign-out-everywhere` ends every session and token.
+ * their password given the current one, and `POST /api/account/password/set` sets the first one of a user who has
+ * none, confirmed as `Confirmation` says (a passkey answers `/password/passkey-options`; a user with no second
+ * factor needs only the session), and
+ * `POST /api/account/sign-out-everywhere` ends every session and token. Neither password route ends any session.
  * `GET /api/account/activity` lists their last `AUDIT_DEFAULTS.accountEntries` sign-ins.
  * `POST /api/password-link` names a link's user and `POST /api/password-link/set` sets the password with it;
  * the token travels in the body, never in a URL. `GET /api/branding`, `/api/branding/logo` and
  * `/api/password-rules` are public: the sign-in and set-password pages show them.
  */
 export function createAccountRouter(deps: AccountDeps): Router {
-  const { users, clients, webSessions, passwordLinks, sessions, branding, issuer, throttle, audit } = deps;
+  const { users, clients, webSessions, passwordLinks, sessions, branding, issuer, throttle, audit, sshKeys } = deps;
   const { settings, passwordPolicy } = deps;
   const urls = adminUrls(issuer);
   const json = [sameOriginJson(urls.origin), express.json({ limit: HTTP_DEFAULTS.bodyLimit })];
@@ -94,6 +103,22 @@ export function createAccountRouter(deps: AccountDeps): Router {
     target.id === ADMIN_DEFAULTS.clientId || clients.find(target.id) !== null ? clientName(target.id) : target.name;
   const signedIn = requireSignedIn(deps);
   const router = Router();
+  const { confirmationOf, confirm, passkeyOptions } = createConfirmer(deps, { name: 'password', unconfirmable: null });
+
+  /**
+   * Refuses a first password for a user who has one, who changes it with their current one instead.
+   *
+   * @param res - The response.
+   * @param user - The user, as they are now.
+   * @returns True when refused.
+   */
+  const refuseSecondPassword = (res: Response, user: PublicUser | null): boolean => {
+    const hasPassword = user?.hasPassword ?? false;
+    if (hasPassword) {
+      sendRefusal(res, HttpStatus.Conflict, 'You already have a password. Change it with your current one instead.');
+    }
+    return hasPassword;
+  };
 
   router.get(ACCOUNT_PATH.account, signedIn, (_req, res) => {
     const user = viewerOf(res);
@@ -105,6 +130,8 @@ export function createAccountRouter(deps: AccountDeps): Router {
       email,
       groups,
       isAdmin: isAdmin(user),
+      hasPassword: user.hasPassword,
+      confirmWith: confirmationOf(user),
       sessions: sessions.sessionsOf(id).map(({ clientIds, ...session }) => ({
         ...session,
         clientNames: clientIds.map(clientName),
@@ -162,12 +189,67 @@ export function createAccountRouter(deps: AccountDeps): Router {
     }
   });
 
+  router.post(ACCOUNT_PATH.passwordPasskeyOptions, ...json, signedIn, passkeyOptions);
+
+  router.post(ACCOUNT_PATH.setPassword, ...json, signedIn, async (req, res) => {
+    const user = viewerOf(res);
+    const parsed = setPasswordSchema.safeParse(req.body);
+    if (!parsed.success) {
+      sendRefusal(res, HttpStatus.BadRequest, 'Send the new password.');
+      return;
+    }
+    const isRefused = refuseSecondPassword(res, user);
+    if (isRefused) {
+      return;
+    }
+    const how = confirmationOf(user);
+    const isConfirmed = await confirm(req, res, user, parsed.data);
+    if (!isConfirmed) {
+      return;
+    }
+    try {
+      await passwordPolicy.check(parsed.data.newPassword, user);
+      // Checked again: another request may have set one during the waits above.
+      const isSetMeanwhile = refuseSecondPassword(res, users.find(user.id));
+      if (isSetMeanwhile) {
+        return;
+      }
+      await users.setPassword(user.id, parsed.data.newPassword);
+      await passwordLinks.cancelFor(user.id);
+      throttle.succeed(user.username);
+      audit.record({
+        type: AuditType.AccountPasswordChanged,
+        actor: actorOf(user),
+        ip: req.ip ?? null,
+        // A user with no second factor confirms with their session alone.
+        detail: { password: 'first', method: how === Confirmation.None ? 'session' : how },
+      });
+      res.json({ ok: true });
+    } catch (caught) {
+      sendRefusal(res, HttpStatus.BadRequest, errorMessage(caught));
+    }
+  });
+
   router.post(ACCOUNT_PATH.signOut, ...json, async (req, res) => {
     const user = signedInUser(deps, req);
     if (user !== null) {
       await webSessions.removeUser(user.id);
       await sessions.revokeAccount(user.id, req.ip ?? null);
       audit.record({ type: AuditType.AccountSignedOutEverywhere, actor: actorOf(user), ip: req.ip ?? null });
+      // Asked for with the sign-out, so a key someone else added with the session stops working too.
+      const isRemovingKeys = signOutSchema.safeParse(req.body).data?.removeSshKeys === true;
+      if (isRemovingKeys) {
+        const keys = sshKeys.listFor(user.id);
+        await sshKeys.removeUser(user.id);
+        for (const key of keys) {
+          audit.record({
+            type: AuditType.SshKeyRemoved,
+            actor: actorOf(user),
+            ip: req.ip ?? null,
+            detail: { fingerprint: key.fingerprint, keyType: key.type, comment: key.comment, reason: 'all_removed' },
+          });
+        }
+      }
     }
     clearSessionCookie(res, issuer);
     res.json({ redirectTo: `${ADMIN_PATH.login}?return=${encodeURIComponent(WEB_APP_PAGE.account)}` });

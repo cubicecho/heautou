@@ -13,6 +13,7 @@ import { BrandIcon, useBrandName } from '@/core/brand';
 import { messageOf } from '@/core/errors';
 import { redirectReplySchema } from '@/core/json-reply';
 import { useForgotPasswordAvailable } from '@/core/mail';
+import { submitForm } from '@/core/save-failure';
 import {
   interactionPath,
   loginReplySchema,
@@ -159,6 +160,9 @@ function LoginPage() {
       }}
     />
   );
+  // The word sits on the card's surface, where the separator's own background would draw a patch around it.
+  const orSeparator = <FieldSeparator className="*:*:bg-secondary">or</FieldSeparator>;
+  const hasOtherWays = canUsePasskeys || hasUpstreams;
 
   const passwordStep = (
     <div className="grid gap-4">
@@ -182,9 +186,11 @@ function LoginPage() {
         />
       )}
       {failureAlert}
-      {hasUpstreams && <FieldSeparator />}
-      {hasUpstreams && (
+      <passwordForm.SubmitButton createLabel="Sign in" />
+      {hasOtherWays && orSeparator}
+      {hasOtherWays && (
         <div className="grid gap-2">
+          {canUsePasskeys && passkeyButton}
           {upstreams.map((upstream) => (
             <Button
               key={upstream.id}
@@ -217,6 +223,9 @@ function LoginPage() {
         />
       )}
       {failureAlert}
+      {isAskingCode && <codeForm.SubmitButton createLabel="Continue" />}
+      {isAskingCode && canUseOwnPasskey && orSeparator}
+      {canUseOwnPasskey && passkeyButton}
     </div>
   );
 
@@ -230,21 +239,22 @@ function LoginPage() {
       iconSlot={<BrandIcon className="size-5" />}
       title={secondFactor === null ? 'Sign in' : 'Confirm it’s you'}
       description={description}
-      // Each step is its own form, around the footer too, so its submit is inside it and Enter sends it.
+      // Each step is its own form, so its submit is inside it and Enter sends it. The submit comes straight after the
+      // fields, and the other ways to sign in after it, so the keyboard reaches it first.
       wrapperSlot={
         details.error !== null
           ? undefined
           : secondFactor === null
             ? (parts, { className }) => (
                 <passwordForm.AppForm>
-                  <FormElement id={PASSWORD_FORM_ID} onSubmit={() => passwordForm.handleSubmit()} className={className}>
+                  <FormElement id={PASSWORD_FORM_ID} onSubmit={() => submitForm(passwordForm)} className={className}>
                     {parts}
                   </FormElement>
                 </passwordForm.AppForm>
               )
             : (parts, { className }) => (
                 <codeForm.AppForm>
-                  <FormElement id={CODE_FORM_ID} onSubmit={() => codeForm.handleSubmit()} className={className}>
+                  <FormElement id={CODE_FORM_ID} onSubmit={() => submitForm(codeForm)} className={className}>
                     {parts}
                   </FormElement>
                 </codeForm.AppForm>
@@ -263,19 +273,6 @@ function LoginPage() {
             title="This sign-in has expired"
             description={`${messageOf(details.error)} Go back to the application and start again.`}
           />
-        )
-      }
-      footerActionsSlot={
-        details.error !== null ? undefined : secondFactor === null ? (
-          <>
-            {canUsePasskeys && passkeyButton}
-            <passwordForm.SubmitButton createLabel="Sign in" />
-          </>
-        ) : (
-          <>
-            {canUseOwnPasskey && passkeyButton}
-            {isAskingCode && <codeForm.SubmitButton createLabel="Continue" />}
-          </>
         )
       }
     />

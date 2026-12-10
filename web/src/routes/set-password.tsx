@@ -10,6 +10,7 @@ import { usePasswordLink, useSetPasswordWithLink } from '@/core/account';
 import { BrandIcon, useBrandName } from '@/core/brand';
 import { messageOf } from '@/core/errors';
 import { signInAfterReset } from '@/core/mail';
+import { submitForm } from '@/core/save-failure';
 import { fragmentParam } from '@/core/url-fragment';
 import { PasswordStrengthMeter } from '@/passwords/strength-meter';
 import { passwordProblem } from '@/users/user-form-dialog';
@@ -61,7 +62,7 @@ function SetPasswordPage() {
           ? undefined
           : (parts, { className }) => (
               <form.AppForm>
-                <FormElement id={FORM_ID} onSubmit={() => form.handleSubmit()} className={className}>
+                <FormElement id={FORM_ID} onSubmit={() => submitForm(form)} className={className}>
                   {parts}
                 </FormElement>
               </form.AppForm>

@@ -14,6 +14,7 @@ import { closeLdapServer, createLdapServer, type LdapServices } from '../../serv
 import { type AuditEvent, AuditType } from '../../server/store/audit.ts';
 import { PASSWORD } from '../browser.ts';
 import { createTestUser, startTestApp, type TestApp } from '../helpers.ts';
+import { EVERYONE } from './start-ldap.ts';
 
 /** The base DN of a test app, whose issuer's host is an IP address. */
 const BASE = 'dc=heautou';
@@ -124,7 +125,7 @@ describe('the LDAP listener under load', () => {
    */
   async function startLdap(
     overrides: Partial<LdapSettings> = {},
-    services: LdapServices = app.services,
+    services: LdapServices = { ...app.services, ldapExposure: () => EVERYONE },
   ): Promise<{ server: Server; port: number; accepted: Socket[] }> {
     const server = createLdapServer(services, overrides);
     const accepted: Socket[] = [];

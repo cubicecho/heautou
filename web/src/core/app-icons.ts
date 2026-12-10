@@ -12,6 +12,7 @@ export {
   ShieldCheck,
   ShieldOff,
   Tags,
+  Terminal,
   UserRoundCheck,
   UsersRound,
 } from 'lucide-react';

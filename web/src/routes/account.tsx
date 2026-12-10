@@ -1,6 +1,10 @@
 import { createFileRoute } from '@tanstack/react-router';
+import { useState } from 'react';
 import { LinkedAccountsSection } from '@/account/linked-accounts';
 import { ProfilePictureSection } from '@/account/profile-picture';
+import { RemoveSshKeysCheckbox } from '@/account/remove-ssh-keys-checkbox';
+import { SetPassword } from '@/account/set-password';
+import { SshKeysSection } from '@/account/ssh-keys';
 import { TwoFactorSection } from '@/account/two-factor';
 import { auditTypeLabel } from '@/activity/audit-types';
 import { useAppForm } from '@/components/app-form';
@@ -26,8 +30,11 @@ import {
   useSignOutEverywhere,
 } from '@/core/account';
 import { useBrandName } from '@/core/brand';
+import type { Confirmation } from '@/core/confirmation';
 import { messageOf } from '@/core/errors';
+import { submitForm } from '@/core/save-failure';
 import { signOut } from '@/core/session';
+import { useSshKeys } from '@/core/ssh-keys';
 import { formatAgo, formatDateTime, joinStats } from '@/lib/format';
 import { PasswordStrengthMeter } from '@/passwords/strength-meter';
 import { passwordProblem } from '@/users/user-form-dialog';
@@ -38,8 +45,11 @@ const PASSWORD_FORM_ID = 'password-form';
 
 /**
  * Changes the signed-in user's password. The current one is asked for, so a browser left signed in is not enough.
+ *
+ * @param props - Whether the password was only just set.
+ * @param props.isFirstSet - True right after the user set their first one on this page, which it then says.
  */
-function ChangePassword() {
+function ChangePassword({ isFirstSet }: { isFirstSet: boolean }) {
   const change = useChangePassword();
   const account = useAccount();
   const { username = '', name = '', email = '' } = account.data ?? {};
@@ -55,7 +65,7 @@ function ChangePassword() {
     <Section
       title="Password"
       contentSlot={
-        <FormElement id={PASSWORD_FORM_ID} onSubmit={() => form.handleSubmit()} className="grid gap-4">
+        <FormElement id={PASSWORD_FORM_ID} onSubmit={() => submitForm(form)} className="grid gap-4">
           <PasswordField
             form={form}
             name="currentPassword"
@@ -80,6 +90,12 @@ function ChangePassword() {
           {change.isSuccess && (
             <Alert variant="info" description="Your password is changed. Signed-in browsers stay signed in." />
           )}
+          {isFirstSet && !change.isSuccess && (
+            <Alert
+              variant="info"
+              description="Your password is set, so you can sign in with your username and password. Signed-in browsers stay signed in."
+            />
+          )}
           <div className="flex justify-end">
             <form.AppForm>
               <form.SubmitButton variant="outline" createLabel="Change password" />
@@ -88,6 +104,22 @@ function ChangePassword() {
         </FormElement>
       }
     />
+  );
+}
+
+/**
+ * The signed-in user's password: a form to change it, or to set a first one when they have none.
+ *
+ * @param props - The user's account.
+ * @param props.hasPassword - Whether they have a password.
+ * @param props.confirmWith - How they confirm setting a first one.
+ */
+function PasswordSection({ hasPassword, confirmWith }: { hasPassword: boolean; confirmWith: Confirmation }) {
+  const [isFirstSet, setIsFirstSet] = useState(false);
+  return hasPassword ? (
+    <ChangePassword isFirstSet={isFirstSet} />
+  ) : (
+    <SetPassword confirmWith={confirmWith} onSet={() => setIsFirstSet(true)} />
   );
 }
 
@@ -138,6 +170,22 @@ function RecentSignIns() {
 function SessionsSection({ sessions }: { sessions: AccountSession[] }) {
   const hasNoSessions = sessions.length === 0;
   const signOutEverywhere = useSignOutEverywhere();
+  const [removeSshKeys, setRemoveSshKeys] = useState(false);
+  const sshKeys = useSshKeys();
+  const hasSshKeys = (sshKeys.data?.keys.length ?? 0) > 0;
+  const isRemovingKeys = removeSshKeys && hasSshKeys;
+  // The list holds this browser's own session, so one session is nowhere else to sign out of.
+  const isOnlySession = sessions.length <= 1;
+  const action = isRemovingKeys
+    ? isOnlySession
+      ? 'Sign out and remove SSH keys'
+      : 'Sign out everywhere and remove SSH keys'
+    : 'Sign out everywhere';
+  const consequence = isRemovingKeys
+    ? isOnlySession
+      ? 'Every SSH key you have is removed, and you sign in again.'
+      : 'Every browser and application signed in as you has to sign in again, this one too, and every SSH key you have is removed.'
+    : 'Every browser and application signed in as you has to sign in again, this one too.';
   return (
     <Section
       title="Where you are signed in"
@@ -146,16 +194,17 @@ function SessionsSection({ sessions }: { sessions: AccountSession[] }) {
         <ConfirmButton
           variant="destructive-outline"
           size="sm"
-          content="Sign out everywhere"
-          title="Sign out everywhere?"
-          description="Every browser and application signed in as you has to sign in again, this one too."
-          confirmLabel="Sign out"
-          onConfirm={() => signOutEverywhere.mutate()}
+          content={action}
+          title={`${action}?`}
+          description={consequence}
+          confirmLabel={isRemovingKeys ? 'Sign out and remove keys' : 'Sign out'}
+          onConfirm={() => signOutEverywhere.mutate(isRemovingKeys)}
         />
       }
       contentSlot={
         <div className="grid gap-2">
           {hasNoSessions && <EmptyState compact title="Not signed in anywhere else." />}
+          {hasSshKeys && <RemoveSshKeysCheckbox checked={removeSshKeys} onCheckedChange={setRemoveSshKeys} />}
           <List
             label="Sessions"
             contentSlot={sessions.map((session) => (
@@ -213,9 +262,10 @@ function AccountPage() {
               ]}
             />
             <ProfilePictureSection isAdmin={me.isAdmin} />
-            <ChangePassword />
+            <PasswordSection hasPassword={me.hasPassword} confirmWith={me.confirmWith} />
             <TwoFactorSection />
             <LinkedAccountsSection />
+            <SshKeysSection />
             <SessionsSection sessions={me.sessions} />
             <RecentSignIns />
           </>

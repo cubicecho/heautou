@@ -1,6 +1,7 @@
+import type { SecureContext } from 'node:tls';
 import type Provider from 'oidc-provider';
 import type { Client, KoaContextWithOIDC } from 'oidc-provider';
-import { adminClientMetadata, adminUrls } from '../admin/admin-client.ts';
+import { adminClientMetadata, adminUrls, WEB_APP_PAGE } from '../admin/admin-client.ts';
 import { type AdminPasswordReset, type AdminPasswordResetResult, resetAdminPassword } from '../admin/password-reset.ts';
 import { createSetupGate, type SetupGate } from '../admin/setup.ts';
 import type { Database } from '../db/client.ts';
@@ -16,9 +17,12 @@ import {
   MAIL_DOCUMENT,
   PAIRINGS_DOCUMENT,
   PASSWORD_LINKS_DOCUMENT,
+  POSIX_HIGH_WATER_DOCUMENT,
+  POSIX_IDS_DOCUMENT,
   PROTECTED_SITES_DOCUMENT,
   PROXY_SESSIONS_DOCUMENT,
   SETTINGS_DOCUMENT,
+  SSH_KEYS_DOCUMENT,
   UPSTREAMS_DOCUMENT,
   USERS_DOCUMENT,
   WEB_SESSIONS_DOCUMENT,
@@ -26,6 +30,7 @@ import {
 import { forwardAuthUrls, proxyClientMetadata } from '../forward-auth/client.ts';
 import type { ForwardAuthConfig } from '../forward-auth/routes.ts';
 import { createLoginThrottle, type LoginThrottle } from '../http/rate-limit.ts';
+import { exposureOf, type LdapExposure } from '../ldap/directory.ts';
 import { createMailer, type Mailer, type MailTransportFactory, smtpTransport } from '../mail/mailer.ts';
 import { sendNotifications } from '../mail/notifications.ts';
 import { createAdapterFactory, openModelDocuments } from '../oidc/adapter.ts';
@@ -37,18 +42,28 @@ import { claimNamesIn, createProvider, SCOPES } from '../oidc/provider.ts';
 import { createSessionTools, type SessionTools } from '../oidc/sessions.ts';
 import { type ApiStore, createApiStore } from '../store/apis.ts';
 import { type AuditLog, AuditType, KEYS_TARGET, openAuditLog } from '../store/audit.ts';
-import { type BackupOptions, exportArchive, type RestoreSummary, restoreArchive } from '../store/backup.ts';
+import {
+  type BackupOptions,
+  checkArchive,
+  exportArchive,
+  type RestoreSummary,
+  restoreArchive,
+} from '../store/backup.ts';
 import { type BrandingStore, createBrandingStore } from '../store/branding.ts';
 import { type ClientStore, clientSecretsIn, createClientStore } from '../store/clients.ts';
 import { createFactorStore, type FactorStore, factorSecretsIn } from '../store/factors.ts';
+import { assignPosixIds } from '../store/groups.ts';
 import { type KeyStore, openKeyStore, privateKeysIn } from '../store/keys.ts';
 import { createMailStore, type MailServer, mailSecretsIn } from '../store/mail.ts';
+import { createNameRules, type NameRules } from '../store/name-rules.ts';
 import { createPairingStore, type PairingStore } from '../store/pairings.ts';
 import { createPasswordLinkStore, type PasswordLinkStore } from '../store/password-links.ts';
+import { createPosixIdStore, type PosixIdStore } from '../store/posix-ids.ts';
 import { createProtectedSiteStore, type ProtectedSiteStore } from '../store/protected-sites.ts';
 import { createProxySessionStore, type ProxySessionStore } from '../store/proxy-sessions.ts';
 import { checkSecrets, openSealedDocument } from '../store/sealed-document.ts';
 import { createSettingsStore, type SettingsStore } from '../store/settings.ts';
+import { createSshKeyStore, type SshKeyStore } from '../store/ssh-keys.ts';
 import { createUpstreamStore, type UpstreamStore, upstreamSecretsIn } from '../store/upstreams.ts';
 import { createUserStore, type UserStore } from '../store/users.ts';
 import { createWebSessionStore, type WebSessionStore } from '../store/web-sessions.ts';
@@ -79,6 +94,14 @@ export interface DataBackup {
    * @throws BackupError when the archive is refused; nothing is written then.
    */
   restore: (archive: Buffer) => Promise<RestoreSummary>;
+  /**
+   * Checks an archive as `restore` would, and says what restoring it would bring back, writing nothing.
+   *
+   * @param archive - The gzipped archive.
+   * @returns What a restore would put back, and its warnings.
+   * @throws BackupError when a restore would refuse the archive.
+   */
+  check: (archive: Buffer) => Promise<RestoreSummary>;
 }
 
 /** Where the services keep their data and how the provider is reached. */
@@ -113,6 +136,10 @@ export interface ServiceSettings {
   adminPasswordReset?: AdminPasswordReset | null;
   /** `LDAP_PORT`, which the LDAP directory listens on. Unset or null, the directory is off. */
   ldapPort?: number | null;
+  /** `LDAP_TRUSTED_PROXIES`. Unset or null, every address may connect and no PROXY header is believed. */
+  ldapTrustedProxies?: readonly string[] | null;
+  /** The certificate and key the LDAP directory serves LDAPS with, or null (the default) for plain LDAP. */
+  ldapTls?: SecureContext | null;
 }
 
 /** Everything the HTTP app is built from. */
@@ -179,6 +206,18 @@ export interface Services {
   ldapThrottle: LoginThrottle;
   /** The port the LDAP directory listens on, or null when it is off. */
   ldapPort: number | null;
+  /** The addresses and ranges the LDAP directory takes connections and PROXY headers from, or null for any. */
+  ldapTrustedProxies: readonly string[] | null;
+  /** The certificate and key the LDAP directory speaks TLS with from the first byte, or null for plain LDAP. */
+  ldapTls: SecureContext | null;
+  /** Which groups and users the LDAP directory shows, as the settings say now. */
+  ldapExposure: () => LdapExposure;
+  /** Users' uids and groups' gids, for the POSIX accounts and groups in the LDAP directory. */
+  posixIds: PosixIdStore;
+  /** Reserved usernames, and usernames and group names that would be taken for each other. */
+  nameRules: NameRules;
+  /** Users' SSH public keys, which the LDAP directory serves to hosts. */
+  sshKeys: SshKeyStore;
 }
 
 /**
@@ -224,17 +263,27 @@ export async function openServices(settings: ServiceSettings): Promise<Services>
     allowsHttpRedirects: () => providerSettings.httpRedirects().isAllowed,
     // A removed client, by an admin or by an app's own RFC 7592 delete, is taken off every API.
     onRemove: (clientId) => apis.removeClient(clientId),
+    // A group name first saved on a client gets its gid at once.
+    onGroupsSaved: (groups) => posixIds.assign([], groups),
   });
   const apis: ApiStore = createApiStore(tracked(await openDocument(store, APIS_DOCUMENT)), {
     clientExists: (clientId) => clients.find(clientId) !== null,
     reservedScopes: SCOPES,
   });
-  const users = createUserStore(tracked(await openDocument(store, USERS_DOCUMENT)));
+  const posixIds = createPosixIdStore(
+    tracked(await openDocument(store, POSIX_IDS_DOCUMENT)),
+    await openDocument(store, POSIX_HIGH_WATER_DOCUMENT),
+  );
+  const users = createUserStore(tracked(await openDocument(store, USERS_DOCUMENT)), now, {
+    // A new or changed user gets a uid at once, and new group names on them their gids.
+    onSave: (user) => posixIds.assign([user.id], user.groups),
+  });
   const pictures = createProfilePictures({
     storage: settings.objectStorage ?? null,
     users,
     base: adminUrls(settings.issuer).base,
   });
+  const sshKeys = createSshKeyStore(tracked(await openDocument(store, SSH_KEYS_DOCUMENT)), now);
   const factors = createFactorStore(tracked(await openSealedDocument(factorDocument, box, factorSecretsIn)), now);
   const audit = openAuditLog(store, now);
   const upstreams = createUpstreamStore(tracked(await openSealedDocument(upstreamDocument, box, upstreamSecretsIn)), {
@@ -269,7 +318,13 @@ export async function openServices(settings: ServiceSettings): Promise<Services>
     branding,
     audit,
   });
-  sendNotifications({ audit, mailer: mail, users, branding });
+  sendNotifications({
+    audit,
+    mailer: mail,
+    users,
+    branding,
+    accountUrl: `${adminUrls(settings.issuer).base}${WEB_APP_PAGE.account}`,
+  });
   const passwordPolicy = createPasswordPolicy(providerSettings.passwordRules, {}, settings.fetchRange);
   const reset = settings.adminPasswordReset ?? null;
   const adminPasswordReset =
@@ -285,6 +340,7 @@ export async function openServices(settings: ServiceSettings): Promise<Services>
   const protectedSites = createProtectedSiteStore(tracked(await openDocument(store, PROTECTED_SITES_DOCUMENT)), {
     issuerHost: forwardAuthUrls(settings.issuer).host,
     now,
+    onGroupsSaved: (groups) => posixIds.assign([], groups),
   });
   const proxySessions = createProxySessionStore(tracked(await openDocument(store, PROXY_SESSIONS_DOCUMENT)), now);
   const environmentCookieDomain = settings.proxyCookieDomain ?? null;
@@ -293,6 +349,10 @@ export async function openServices(settings: ServiceSettings): Promise<Services>
     environmentCookieDomain,
     trustedProxies: settings.trustedProxies ?? null,
   };
+  // Users and groups made before POSIX ids existed, or put back by an older backup, get theirs.
+  const posixStores = { users, clients, protectedSites, posixIds };
+  await assignPosixIds(posixStores);
+  const nameRules = createNameRules({ users, clients, protectedSites, upstreams, settings: providerSettings });
   const models = await openModelDocuments(store);
   const adapter = createAdapterFactory({
     models,
@@ -349,12 +409,14 @@ export async function openServices(settings: ServiceSettings): Promise<Services>
   const backup: DataBackup = {
     isSealed: box !== null,
     create: (options) => exportArchive(dataSet, options, now),
+    check: (archive) => checkArchive(dataSet, archive, box),
     restore: async (archive) => {
       const summary = await restoreArchive(dataSet, archive, box);
       for (const reload of reloads) {
         await reload();
       }
       await models.reload();
+      await assignPosixIds(posixStores);
       host.rebuild();
       return summary;
     },
@@ -397,5 +459,11 @@ export async function openServices(settings: ServiceSettings): Promise<Services>
     throttle: createLoginThrottle(now),
     ldapThrottle: createLoginThrottle(now),
     ldapPort: settings.ldapPort ?? null,
+    ldapTrustedProxies: settings.ldapTrustedProxies ?? null,
+    ldapTls: settings.ldapTls ?? null,
+    ldapExposure: () => exposureOf(providerSettings.ldapExposedGroups()),
+    posixIds,
+    nameRules,
+    sshKeys,
   };
 }

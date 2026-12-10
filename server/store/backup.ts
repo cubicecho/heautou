@@ -6,6 +6,7 @@ import { BACKUP_DEFAULTS, type BackupSettings } from '../core/defaults.ts';
 import { isSealed, type SecretBox, SecretKeyError } from '../core/secret-box.ts';
 import type { DataSet } from '../db/data-set.ts';
 import { archivePathOf, DOCUMENT_NAMES } from '../db/documents.ts';
+import { posixIdsProblem, posixSettingsProblem, sshKeysProblem } from './posix-checks.ts';
 
 /** What the `format` member of every archive says. */
 export const BACKUP_FORMAT = 'heautou-backup';
@@ -42,6 +43,13 @@ export const BACKUP_LAYOUT: BackupLayout = Object.freeze({
   required: Object.freeze([archivePathOf(DOCUMENT_NAMES.keys)]),
 });
 
+/** The files whose contents a restore checks beyond parsing, each with what is wrong with it, or null. */
+const CONTENT_CHECKS: Readonly<Record<string, (document: unknown) => string | null>> = Object.freeze({
+  [archivePathOf(DOCUMENT_NAMES.posixIds)]: posixIdsProblem,
+  [archivePathOf(DOCUMENT_NAMES.settings)]: posixSettingsProblem,
+  [archivePathOf(DOCUMENT_NAMES.sshKeys)]: sshKeysProblem,
+});
+
 /** Where a restore was asked for, as its audit entry says. */
 export const RestoreVia = { Web: 'web', Cli: 'cli' } as const;
 export type RestoreVia = (typeof RestoreVia)[keyof typeof RestoreVia];
@@ -60,6 +68,82 @@ export interface RestoreSummary {
   createdAt: string;
   /** Whether the archive held the provider's sessions and tokens. */
   includesSessions: boolean;
+  /** What the operator should know about what the restore brings back or leaves out, each a sentence. */
+  warnings: string[];
+}
+
+/** The POSIX ids' file, which an archive from before them lacks. */
+const POSIX_IDS_FILE = archivePathOf(DOCUMENT_NAMES.posixIds);
+/** The SSH keys' file, compared with the keys there are now. */
+const SSH_KEYS_FILE = archivePathOf(DOCUMENT_NAMES.sshKeys);
+/** The users' file, for the owners of the keys a restore brings back. */
+const USERS_FILE = archivePathOf(DOCUMENT_NAMES.users);
+/** The files of the data there is now that a restore's warnings compare the archive with. */
+export const COMPARED_FILES: readonly string[] = Object.freeze([SSH_KEYS_FILE]);
+
+/**
+ * Reads the fingerprints and owners of the keys an SSH keys file holds.
+ *
+ * @param text - The file's text, or undefined when there is none.
+ * @returns Each key's fingerprint and owner's user id.
+ */
+function sshKeysIn(text: string | undefined): { fingerprint: string; userId: string }[] {
+  const document: unknown = text === undefined ? [] : JSON.parse(text);
+  const keys: unknown[] = Array.isArray(document) ? document : [];
+  return keys.flatMap((entry) => {
+    const fields: Record<string, unknown> = typeof entry === 'object' && entry !== null ? { ...entry } : {};
+    const { fingerprint, userId } = fields;
+    const isKey = typeof fingerprint === 'string' && typeof userId === 'string';
+    return isKey ? [{ fingerprint, userId }] : [];
+  });
+}
+
+/**
+ * Reads each user's username from a users file.
+ *
+ * @param text - The file's text, or undefined when there is none.
+ * @returns Usernames by user id.
+ */
+function usernamesIn(text: string | undefined): Map<string, string> {
+  const document: unknown = text === undefined ? [] : JSON.parse(text);
+  const users: unknown[] = Array.isArray(document) ? document : [];
+  return new Map(
+    users.flatMap((entry) => {
+      const fields: Record<string, unknown> = typeof entry === 'object' && entry !== null ? { ...entry } : {};
+      const { id, username } = fields;
+      const isUser = typeof id === 'string' && typeof username === 'string';
+      return isUser ? [[id, username] as const] : [];
+    }),
+  );
+}
+
+/**
+ * Says what an operator should know before a restore puts an archive's files back: that it has no POSIX ids, so
+ * everyone gets new ones, and which SSH keys it brings back that no account has now, as a key removed since the
+ * archive was made would be.
+ *
+ * @param files - The files the restore puts back, checked.
+ * @param current - The data there is now, as `COMPARED_FILES`.
+ * @returns The warnings, each a sentence; empty when there is nothing to say.
+ */
+export function restoreWarnings(files: Record<string, string>, current: Record<string, string>): string[] {
+  const warnings: string[] = [];
+  const hasPosixIds = POSIX_IDS_FILE in files;
+  if (!hasPosixIds) {
+    warnings.push(
+      'The archive has no POSIX ids, so every user and group gets a new uid and gid, past every one this server gave. Hosts that cached the old ones see files change owner.',
+    );
+  }
+  const present = new Set(sshKeysIn(current[SSH_KEYS_FILE]).map((key) => key.fingerprint));
+  const returning = sshKeysIn(files[SSH_KEYS_FILE]).filter((key) => !present.has(key.fingerprint));
+  if (returning.length > 0) {
+    const usernames = usernamesIn(files[USERS_FILE]);
+    const listed = returning.map((key) => `${key.fingerprint} (${usernames.get(key.userId) ?? 'an unknown user'})`);
+    warnings.push(
+      `The archive brings back ${returning.length} SSH ${returning.length === 1 ? 'key' : 'keys'} no account has now, which hosts will take again: ${listed.join(', ')}. Remove any that were taken off on purpose once it is restored.`,
+    );
+  }
+  return warnings;
 }
 
 /** Why an archive was refused. Nothing is written when one is. */
@@ -257,7 +341,8 @@ function unpack(archive: Buffer, limits: BackupSettings): unknown {
 
 /**
  * Checks an archive through before anything is written: its format and version, every path, that every file parses,
- * the files a server needs, and that every sealed secret opens under the current keys.
+ * the POSIX ids, paths and SSH keys (`CONTENT_CHECKS`), the files a server needs, and that every sealed secret opens
+ * under the current keys.
  *
  * @param archive - The gzipped bytes.
  * @param layout - Which files the archive must hold.
@@ -299,8 +384,13 @@ export function readBackup(
     if (!isSafePath) {
       throw new BackupError(BackupErrorCode.BadFile, `The archive names a file "${relative}" that is not a data file.`);
     }
-    for (const value of parseDataFile(relative, text)) {
+    const values = parseDataFile(relative, text);
+    for (const value of values) {
       sealedValuesIn(value, sealed);
+    }
+    const problem = CONTENT_CHECKS[relative]?.(values[0]) ?? null;
+    if (problem !== null) {
+      throw new BackupError(BackupErrorCode.BadFile, `${relative} in the archive can't be restored: ${problem}.`);
     }
   }
   const missing = layout.required.filter((relative) => {
@@ -350,6 +440,7 @@ export function filesToRestore(
     files: Object.keys(files).length,
     createdAt: backup.createdAt,
     includesSessions: backup.includesSessions,
+    warnings: [],
   };
   return { files, summary };
 }
@@ -387,10 +478,42 @@ export async function restoreArchive(
   archive: Buffer,
   box: SecretBox | null,
 ): Promise<RestoreSummary> {
-  const checked = readBackup(archive, BACKUP_LAYOUT, box);
-  const { files, summary } = filesToRestore(BACKUP_LAYOUT, checked);
+  const { files, summary } = await prepareRestore(dataSet, archive, box);
   await dataSet.replaceAll(files);
   return summary;
+}
+
+/**
+ * Checks an archive as a restore would and says what restoring it would put back, writing nothing.
+ *
+ * @param dataSet - Everything kept, as files, to compare the archive with.
+ * @param archive - The gzipped archive.
+ * @param box - The keys the data is sealed with, or null when no `SECRET_KEY` is set.
+ * @returns What a restore would put back, and its warnings.
+ * @throws BackupError when the archive would be refused.
+ */
+export async function checkArchive(dataSet: DataSet, archive: Buffer, box: SecretBox | null): Promise<RestoreSummary> {
+  return (await prepareRestore(dataSet, archive, box)).summary;
+}
+
+/**
+ * Checks an archive and works out what restoring it puts back, comparing it with the data there is now.
+ *
+ * @param dataSet - Everything kept, as files.
+ * @param archive - The gzipped archive.
+ * @param box - The keys the data is sealed with, or null when no `SECRET_KEY` is set.
+ * @returns The files to put back, and the summary with its warnings.
+ * @throws BackupError when the archive is refused.
+ */
+async function prepareRestore(
+  dataSet: DataSet,
+  archive: Buffer,
+  box: SecretBox | null,
+): Promise<{ files: Record<string, string>; summary: RestoreSummary }> {
+  const checked = readBackup(archive, BACKUP_LAYOUT, box);
+  const { files, summary } = filesToRestore(BACKUP_LAYOUT, checked);
+  const current = await dataSet.readFiles(COMPARED_FILES);
+  return { files, summary: { ...summary, warnings: restoreWarnings(files, current) } };
 }
 
 /**
@@ -405,6 +528,7 @@ export function restoredDetail(summary: RestoreSummary, via: RestoreVia): Record
     madeAt: summary.createdAt,
     files: String(summary.files),
     sessions: summary.includesSessions ? 'included' : 'left out',
+    warnings: String(summary.warnings.length),
     via,
   };
 }

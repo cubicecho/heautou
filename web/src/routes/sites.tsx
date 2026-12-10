@@ -24,6 +24,7 @@ import {
   useProtectedSites,
   useSetForwardAuthCookieDomain,
 } from '@/core/protected-sites';
+import { submitForm } from '@/core/save-failure';
 import { formatDateTime } from '@/lib/format';
 import { ProxySnippet } from '@/sites/proxy-snippet';
 import { SiteFormDialog } from '@/sites/site-form-dialog';
@@ -82,7 +83,7 @@ function CookieDomainForm({ settings }: { settings: ForwardAuthFieldsFragment })
   }
   return (
     <div className="grid gap-2">
-      <FormElement onSubmit={() => form.handleSubmit()} className="items-end gap-2">
+      <FormElement onSubmit={() => submitForm(form)} className="items-end gap-2">
         <InputField
           form={form}
           name="domain"

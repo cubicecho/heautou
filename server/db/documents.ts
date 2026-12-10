@@ -14,9 +14,11 @@ import type { ProviderKeys } from '../store/keys.ts';
 import type { MailDocument } from '../store/mail.ts';
 import type { PairingDocument } from '../store/pairings.ts';
 import type { PasswordLinkDocument } from '../store/password-links.ts';
+import type { PosixHighWaterDocument, PosixIdsDocument } from '../store/posix-ids.ts';
 import { EMPTY_PROTECTED_SITES, type ProtectedSite, type ProtectedSitesDocument } from '../store/protected-sites.ts';
 import type { ProxySession, ProxySessionDocument } from '../store/proxy-sessions.ts';
 import type { SettingsDocument } from '../store/settings.ts';
+import type { SshKeysDocument } from '../store/ssh-keys.ts';
 import {
   EMPTY_UPSTREAMS,
   UnknownIdentity,
@@ -43,6 +45,7 @@ import {
   upstreamGroupMappings,
   upstreamLinks,
   upstreams,
+  userSshKeys,
   users,
   webSessions,
 } from './schema.ts';
@@ -69,6 +72,9 @@ export const DOCUMENT_NAMES = {
   protectedSites: 'protected-sites',
   proxySessions: 'proxy-sessions',
   adminPasswordReset: 'admin-password-reset',
+  posixIds: 'posix-ids',
+  posixHighWater: 'posix-high-water',
+  sshKeys: 'ssh-keys',
 } as const;
 
 /** The directory oidc-provider's models were kept in, one file per model. */
@@ -422,6 +428,33 @@ export const UPSTREAMS_DOCUMENT: DocumentMapping<
   }),
 };
 
+export const SSH_KEYS_DOCUMENT: DocumentMapping<SshKeysDocument, readonly [typeof userSshKeys]> = {
+  name: DOCUMENT_NAMES.sshKeys,
+  fallback: [],
+  tables: [{ table: userSshKeys, keys: ['id'] }],
+  toRows: (list) => [
+    list.map((key) => ({
+      id: key.id,
+      userId: key.userId,
+      type: key.type,
+      key: key.key,
+      comment: key.comment,
+      fingerprint: key.fingerprint,
+      createdAt: toDate(key.createdAt),
+    })),
+  ],
+  fromRows: ([rows]) =>
+    oldestFirst(rows, (row) => row.id).map((row) => ({
+      id: row.id,
+      userId: row.userId,
+      type: row.type,
+      key: row.key,
+      comment: row.comment,
+      fingerprint: row.fingerprint,
+      createdAt: toIso(row.createdAt),
+    })),
+};
+
 /** A user with no second factor of any kind, before their rows are read. */
 const NO_FACTORS: Readonly<UserFactors> = Object.freeze({ totp: null, recoveryCodes: [], passkeys: [] });
 
@@ -669,6 +702,9 @@ export const KEYS_DOCUMENT = singleDocument<ProviderKeys | null>(DOCUMENT_NAMES.
 export const BRANDING_DOCUMENT = singleDocument<Partial<Branding>>(DOCUMENT_NAMES.branding, {});
 export const SETTINGS_DOCUMENT = singleDocument<SettingsDocument>(DOCUMENT_NAMES.settings, {});
 export const MAIL_DOCUMENT = singleDocument<MailDocument>(DOCUMENT_NAMES.mail, {});
+export const POSIX_IDS_DOCUMENT = singleDocument<PosixIdsDocument>(DOCUMENT_NAMES.posixIds, {});
+/** Not in `DOCUMENT_MAPPINGS`: backups and restores leave it alone, so a restore never lowers it. */
+export const POSIX_HIGH_WATER_DOCUMENT = singleDocument<PosixHighWaterDocument>(DOCUMENT_NAMES.posixHighWater, {});
 /** Not in `DOCUMENT_MAPPINGS`: it is about this server's environment, so backups and restores leave it alone. */
 export const ADMIN_PASSWORD_RESET_DOCUMENT = singleDocument<AdminPasswordResetDocument>(
   DOCUMENT_NAMES.adminPasswordReset,
@@ -726,7 +762,7 @@ export function modelOfFile(file: string): string | null {
 
 /**
  * Every store's document but the provider's models, which `oidcModelDocument` lays out one model at a time, and the
- * admin password reset's marker.
+ * admin password reset's marker and the POSIX high-water mark.
  */
 export const DOCUMENT_MAPPINGS: readonly LooseMapping[] = [
   loosen(USERS_DOCUMENT),
@@ -743,4 +779,6 @@ export const DOCUMENT_MAPPINGS: readonly LooseMapping[] = [
   loosen(BRANDING_DOCUMENT),
   loosen(SETTINGS_DOCUMENT),
   loosen(MAIL_DOCUMENT),
+  loosen(POSIX_IDS_DOCUMENT),
+  loosen(SSH_KEYS_DOCUMENT),
 ];

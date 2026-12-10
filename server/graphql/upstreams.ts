@@ -96,6 +96,16 @@ function upstreamFieldsOf(input: UpstreamInputArgs): UpstreamFields {
   return withoutBlanks(input) as UpstreamFields;
 }
 
+/**
+ * Lists the local groups a provider's settings name: those it gives users it makes, and those it maps to.
+ *
+ * @param fields - The provider's settings.
+ * @returns The group names.
+ */
+function localGroupsOf(fields: Partial<Pick<UpstreamFields, 'createGroups' | 'groupMappings'>>): string[] {
+  return [...(fields.createGroups ?? []), ...(fields.groupMappings ?? []).map((mapping) => mapping.local)];
+}
+
 /** The resolvers for the upstream providers, merged with the rest of the schema's. */
 export const upstreamResolvers = {
   Upstream: {
@@ -147,7 +157,9 @@ export const upstreamResolvers = {
       ctx: Context,
       info: GraphQLResolveInfo,
     ) => {
-      const upstream = await ctx.upstreams.create({ ...upstreamFieldsOf(args.input), id: args.id });
+      const fields = upstreamFieldsOf(args.input);
+      ctx.nameRules.assertNewGroups(localGroupsOf(fields));
+      const upstream = await ctx.upstreams.create({ ...fields, id: args.id });
       recordAdminChange(ctx, AuditType.UpstreamCreated, upstreamTarget(upstream), { kind: upstream.kind });
       return requiredRow(ctx, info, GeneratedTable.Upstreams, upstreamById(upstream.id));
     },
@@ -167,7 +179,9 @@ export const upstreamResolvers = {
       info: GraphQLResolveInfo,
     ) => {
       const isNewSecret = (args.input.clientSecret ?? '').trim() !== '';
-      const upstream = await ctx.upstreams.update(args.id, upstreamFieldsOf(args.input));
+      const fields = upstreamFieldsOf(args.input);
+      ctx.nameRules.assertNewGroups(localGroupsOf(fields));
+      const upstream = await ctx.upstreams.update(args.id, fields);
       recordAdminChange(ctx, AuditType.UpstreamUpdated, upstreamTarget(upstream), {
         clientSecret: isNewSecret ? 'replaced' : 'kept',
       });

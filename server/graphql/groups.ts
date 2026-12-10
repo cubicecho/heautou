@@ -1,7 +1,10 @@
 import type { GraphQLResolveInfo } from 'graphql';
 import type { Context } from '../core/context.ts';
+import { notFound } from '../core/errors.ts';
 import { AuditType, groupTarget, recordAdminChange } from '../store/audit.ts';
 import { deleteGroup, type Group, listGroups, renameGroup } from '../store/groups.ts';
+import { isPrivilegedGroupName } from '../store/name-rules.ts';
+import { isPosixName } from '../store/posix-ids.ts';
 import { type GeneratedRow, GeneratedTable, rowsWhere } from './rows.ts';
 
 /** The groups part of the admin API: the groups users and clients name, renamed or removed everywhere at once. */
@@ -15,6 +18,16 @@ export const GROUP_TYPE_DEFS = /* GraphQL */ `
     clients: [Client!]!
     "Whether it is the admin group, which cannot be renamed or removed."
     isProtected: Boolean!
+    "Its gid in the LDAP directory. Null when none was left to give."
+    gidNumber: Int
+    "Whether its name can be a POSIX group name (lower case, a letter or _ first, at most 32 characters). Without one the directory serves it as no POSIX group."
+    isPosixName: Boolean!
+    "Whether the LDAP directory shows it, and so its members."
+    isLdapExposed: Boolean!
+    "Whether its name is one hosts give powers to, such as sudo, wheel or docker: a host that knows the name grants them to its members."
+    isPrivilegedName: Boolean!
+    "Whether a user has its name as their username, so the directory gives that user no private group."
+    isUsername: Boolean!
   }
 
   extend type Query {
@@ -27,6 +40,8 @@ export const GROUP_TYPE_DEFS = /* GraphQL */ `
     renameGroup(name: String!, newName: String!): Group!
     "Takes a group off every user. Refused while a client is limited to it. Returns how many users had it."
     deleteGroup(name: String!): Int!
+    "Shows a group in the LDAP directory, with its members, or hides it."
+    setGroupLdapExposed(name: String!, exposed: Boolean!): Group!
   }
 `;
 
@@ -55,6 +70,49 @@ export const groupResolvers = {
      */
     clients: (group: Group, _args: unknown, ctx: Context, info: GraphQLResolveInfo): Promise<GeneratedRow[]> =>
       rowsWhere(ctx, info, GeneratedTable.Clients, { clientId: { inArray: group.clientIds } }),
+    /**
+     * Resolves `Group.gidNumber`.
+     *
+     * @param group - The group.
+     * @param _args - Unused.
+     * @param ctx - Request context.
+     * @returns Its gid, or null.
+     */
+    gidNumber: (group: Group, _args: unknown, ctx: Context): number | null => ctx.posixIds.gidOf(group.name),
+    /**
+     * Resolves `Group.isPosixName`.
+     *
+     * @param group - The group.
+     * @returns Whether its name can be a POSIX group name.
+     */
+    isPosixName: (group: Group): boolean => isPosixName(group.name),
+    /**
+     * Resolves `Group.isLdapExposed`.
+     *
+     * @param group - The group.
+     * @param _args - Unused.
+     * @param ctx - Request context.
+     * @returns Whether the LDAP directory shows it.
+     */
+    isLdapExposed: (group: Group, _args: unknown, ctx: Context): boolean =>
+      ctx.settings.ldapExposedGroups().includes(group.name),
+    /**
+     * Resolves `Group.isPrivilegedName`.
+     *
+     * @param group - The group.
+     * @returns Whether hosts give powers to a group of its name.
+     */
+    isPrivilegedName: (group: Group): boolean => isPrivilegedGroupName(group.name),
+    /**
+     * Resolves `Group.isUsername`.
+     *
+     * @param group - The group.
+     * @param _args - Unused.
+     * @param ctx - Request context.
+     * @returns Whether a user has its name as their username.
+     */
+    isUsername: (group: Group, _args: unknown, ctx: Context): boolean =>
+      ctx.users.list().some((user) => user.username.toLowerCase() === group.name.toLowerCase()),
   },
   Query: {
     /**
@@ -77,6 +135,7 @@ export const groupResolvers = {
      * @returns The renamed group.
      */
     renameGroup: async (_parent: unknown, args: { name: string; newName: string }, ctx: Context): Promise<Group> => {
+      ctx.nameRules.assertNewGroups([args.newName.trim()]);
       const group = await renameGroup(ctx, args.name, args.newName);
       recordAdminChange(ctx, AuditType.GroupRenamed, groupTarget(group.name), { from: args.name });
       return group;
@@ -93,6 +152,30 @@ export const groupResolvers = {
       const members = await deleteGroup(ctx, args.name);
       recordAdminChange(ctx, AuditType.GroupDeleted, groupTarget(args.name), { members: String(members) });
       return members;
+    },
+    /**
+     * Resolves `Mutation.setGroupLdapExposed`.
+     *
+     * @param _parent - Unused.
+     * @param args - The group, and whether to show it.
+     * @param ctx - Request context.
+     * @returns The group.
+     * @throws NOT_FOUND when no user or client names the group.
+     */
+    setGroupLdapExposed: async (
+      _parent: unknown,
+      args: { name: string; exposed: boolean },
+      ctx: Context,
+    ): Promise<Group> => {
+      const group = listGroups(ctx).find((candidate) => candidate.name === args.name);
+      if (group === undefined) {
+        throw notFound(`No user or client has the group "${args.name}".`);
+      }
+      await ctx.settings.setGroupLdapExposed(group.name, args.exposed);
+      recordAdminChange(ctx, AuditType.GroupLdapExposureSet, groupTarget(group.name), {
+        exposed: String(args.exposed),
+      });
+      return group;
     },
   },
 };

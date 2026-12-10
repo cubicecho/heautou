@@ -74,6 +74,9 @@ async function restoreFrom(store: DocumentStore, file: string, label: string): P
   console.log(
     `[backup] Restored ${summary.files} files from the backup made ${summary.createdAt} into ${label}. Start the server to use them.`,
   );
+  for (const warning of summary.warnings) {
+    console.warn(`[backup] ${warning}`);
+  }
 }
 
 const [command, file, ...flags] = process.argv.slice(2);

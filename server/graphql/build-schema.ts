@@ -50,7 +50,7 @@ const SECRET_COLUMNS = {
 };
 
 /** The tables only ever read as another table's relation, whose lists are short. */
-const RELATED_TABLES = ['upstreamLinks', 'upstreamGroupMappings'];
+const RELATED_TABLES = ['upstreamLinks', 'upstreamGroupMappings', 'userSshKeys'];
 
 /** Drizzle's name for a Postgres timestamp column. */
 const TIMESTAMP_COLUMN = 'PgTimestamp';
@@ -166,6 +166,7 @@ export function createSchema(db: Database): GraphQLSchema {
       upstreams: { orderBy: OLDEST_FIRST },
       protectedSites: { orderBy: OLDEST_FIRST },
       upstreamGroupMappings: { orderBy: { position: { direction: 'asc', priority: 1 } } },
+      userSshKeys: { orderBy: OLDEST_FIRST },
       auditEntries: { orderBy: { seq: { direction: 'desc', priority: 1 } } },
     },
     // Without this, a null timestamp in a filter parses as the epoch.

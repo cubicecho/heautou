@@ -6,6 +6,7 @@ import { QUERY_KEYS } from '@/core/query-keys';
 /** The server's backup routes. */
 const BACKUP_URL = '/admin/backup';
 const RESTORE_URL = '/admin/restore';
+const CHECK_URL = '/admin/restore/check';
 /** The archive's media type, which the restore route takes. */
 const ARCHIVE_TYPE = 'application/gzip';
 /** What the file is saved as when the reply names none. */
@@ -14,6 +15,17 @@ const FALLBACK_NAME = 'heautou-backup.json.gz';
 const FILE_NAME = /filename="([^"]+)"/;
 
 const infoSchema = z.object({ isSealed: z.boolean() });
+const checkedSchema = z.object({
+  checked: z.object({
+    files: z.number(),
+    createdAt: z.string(),
+    includesSessions: z.boolean(),
+    warnings: z.array(z.string()),
+  }),
+});
+
+/** What restoring an archive would put back, as the server checked it. */
+export type CheckedArchive = z.infer<typeof checkedSchema>['checked'];
 
 /**
  * Reads whether this server seals secrets, so the backup section can say what the archive holds.
@@ -56,6 +68,23 @@ export function useDownloadBackup() {
       }
       const name = FILE_NAME.exec(response.headers.get('content-disposition') ?? '')?.[1] ?? FALLBACK_NAME;
       save(await response.blob(), name);
+    },
+  });
+}
+
+/**
+ * Checks an archive as a restore would, writing nothing, so the admin sees its warnings before confirming.
+ *
+ * @returns The mutation; its variable is the archive.
+ */
+export function useCheckBackup() {
+  return useMutation({
+    mutationFn: async (archive: Blob): Promise<CheckedArchive> => {
+      const reply = await jsonReply(
+        await fetch(CHECK_URL, { method: 'POST', headers: { 'content-type': ARCHIVE_TYPE }, body: archive }),
+        checkedSchema,
+      );
+      return reply.checked;
     },
   });
 }

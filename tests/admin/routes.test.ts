@@ -174,7 +174,7 @@ describe('first admin setup', () => {
   });
 
   it('refuses the wrong token', async () => {
-    const res = await postSetup({ token: 'guess', username: 'root', password: PASSWORD });
+    const res = await postSetup({ token: 'guess', username: 'boss', password: PASSWORD });
     expect(res.status).toBe(HttpStatus.Forbidden);
     expect(app.services.users.hasAdmin()).toBe(false);
   });
@@ -217,13 +217,23 @@ describe('first admin setup without a token', () => {
     });
 
   it('makes a new admin while the window is open', async () => {
-    const res = await postSetup({ username: 'root', password: PASSWORD });
+    const res = await postSetup({ username: 'boss', password: PASSWORD });
     expect(await res.json()).toEqual({ redirectTo: '/admin/login' });
     expect(app.services.users.hasAdmin()).toBe(true);
   });
 
+  it("refuses a reserved username, or a group's name, for a new admin", async () => {
+    const reserved = await postSetup({ username: 'root', password: PASSWORD });
+    expect(reserved.status).toBe(HttpStatus.BadRequest);
+    expect((await reserved.json()).error).toMatch(/"root" is reserved/);
+    await createTestUser(app, { username: 'ada', groups: ['media'] });
+    const groupName = await postSetup({ username: 'media', password: PASSWORD });
+    expect((await groupName.json()).error).toMatch(/is a group's name/);
+    expect(app.services.users.hasAdmin()).toBe(false);
+  });
+
   it('refuses a weak password for a new admin, saying why', async () => {
-    const res = await postSetup({ username: 'root', password: 'password1' });
+    const res = await postSetup({ username: 'boss', password: 'password1' });
     expect(res.status).toBe(HttpStatus.BadRequest);
     expect((await res.json()).error).toMatch(/too easy to guess/);
     expect(app.services.users.hasAdmin()).toBe(false);
@@ -239,9 +249,9 @@ describe('first admin setup without a token', () => {
   it('needs the token once the window has closed', async () => {
     now += ADMIN_DEFAULTS.setupWindowSeconds * MS_PER_SECOND;
     expect(await (await fetch(`${app.base}/admin/setup`)).json()).toEqual({ needed: true, tokenRequired: true });
-    const without = await postSetup({ username: 'root', password: PASSWORD });
+    const without = await postSetup({ username: 'boss', password: PASSWORD });
     expect(without.status).toBe(HttpStatus.Forbidden);
-    const withToken = await postSetup({ token: app.services.setup.token, username: 'root', password: PASSWORD });
+    const withToken = await postSetup({ token: app.services.setup.token, username: 'boss', password: PASSWORD });
     expect(withToken.status).toBe(HttpStatus.Ok);
   });
 });

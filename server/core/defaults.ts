@@ -574,6 +574,10 @@ export interface LdapSettings {
   bindLogSeconds: number;
   /** How deeply a search filter's and, or and not may nest. A deeper one closes the connection. */
   maxFilterDepth: number;
+  /** How long a trusted proxy has to send its whole PROXY protocol header, in milliseconds. */
+  proxyHeaderTimeoutMs: number;
+  /** Largest PROXY protocol header taken, in bytes. A bigger one closes the connection. */
+  maxProxyHeaderBytes: number;
   /** Most parts one search filter may have, every and, or, not and comparison counted. More close the connection. */
   maxFilterNodes: number;
   /** Longest DN a bind or a search base may name, in bytes. A longer one closes the connection. */
@@ -590,12 +594,19 @@ export interface LdapSettings {
   bindsPerIp: number;
   /** The window `requestsPerIp` and `bindsPerIp` are counted in, in seconds. */
   requestWindowSeconds: number;
-  /** How long a refused bind is logged once per address and username, in seconds. */
+  /**
+   * How long a refusal is logged once, in seconds: a refused connection once per address, a refused bind once per
+   * address and username.
+   */
   refusalLogSeconds: number;
-  /** Most connections open at once from one address. More are closed as they open. */
+  /** Most refusals remembered for `refusalLogSeconds`, each kind; past it the oldest are forgotten first. */
+  maxRefusalsLogged: number;
+  /** Most connections open at once from one client address. More are closed as they open. */
   maxConnectionsPerIp: number;
   /** How long the rest of a request may take to arrive once it has begun, in seconds. */
   incompleteMessageSeconds: number;
+  /** How long an LDAPS client has to finish its TLS handshake, in seconds. */
+  tlsHandshakeSeconds: number;
 }
 
 export const LDAP_DEFAULTS: Readonly<LdapSettings> = /* @__PURE__ */ Object.freeze({
@@ -605,6 +616,8 @@ export const LDAP_DEFAULTS: Readonly<LdapSettings> = /* @__PURE__ */ Object.free
   maxConnections: 256,
   bindLogSeconds: 300,
   maxFilterDepth: 32,
+  proxyHeaderTimeoutMs: 5000,
+  maxProxyHeaderBytes: 512,
   maxFilterNodes: 256,
   maxDnBytes: 1024,
   maxValueBytes: 1024,
@@ -614,6 +627,75 @@ export const LDAP_DEFAULTS: Readonly<LdapSettings> = /* @__PURE__ */ Object.free
   bindsPerIp: 60,
   requestWindowSeconds: 60,
   refusalLogSeconds: 300,
+  maxRefusalsLogged: 10_000,
   maxConnectionsPerIp: 32,
   incompleteMessageSeconds: 15,
+  tlsHandshakeSeconds: 10,
+});
+
+/**
+ * POSIX accounts and groups in the LDAP directory, for hosts that log users in from it. Users' uids and groups' gids
+ * come from two ranges that never overlap, so a user's private group (gid = uid) can't clash with a group. Both stay
+ * below systemd's reserved ids (60000 and up, `nobody` at 65534) and the subordinate ids rootless containers use
+ * (100000 and up).
+ */
+export interface PosixSettings {
+  /** The first uid a user is given. */
+  firstUid: number;
+  /** The last uid there is to give. A user past it has no POSIX account. */
+  lastUid: number;
+  /** The first gid a group is given. */
+  firstGid: number;
+  /** The last gid there is to give. A group past it is not a POSIX group. */
+  lastGid: number;
+  /** Where a user's home directory is while the operator has not chosen; `{username}` is their username. */
+  homeDirectory: string;
+  /** The login shell while the operator has not chosen. */
+  loginShell: string;
+  /** Longest home directory template or login shell, in characters. */
+  maxPathLength: number;
+  /** Longest username the operator may reserve, in characters. */
+  maxReservedNameLength: number;
+  /** Most usernames the operator may reserve. */
+  maxReservedNames: number;
+}
+
+export const POSIX_DEFAULTS: Readonly<PosixSettings> = /* @__PURE__ */ Object.freeze({
+  firstUid: 10_000,
+  lastUid: 39_999,
+  firstGid: 40_000,
+  lastGid: 59_999,
+  homeDirectory: '/home/{username}',
+  loginShell: '/bin/bash',
+  maxPathLength: 255,
+  maxReservedNameLength: 64,
+  maxReservedNames: 500,
+});
+
+/** SSH public keys users add on their account page, which the LDAP directory serves to hosts. */
+export interface SshKeySettings {
+  /** Most keys one user may have. */
+  maxKeysPerUser: number;
+  /** Longest comment after a key, in characters. */
+  maxCommentLength: number;
+  /** Longest public key line, in characters. A 16384-bit RSA key fits. */
+  maxLineLength: number;
+  /** Smallest RSA modulus taken, in bits. */
+  minRsaBits: number;
+  /** Keys one user may add or remove on their account page per window. Past it, each change is refused. */
+  changesPerUser: number;
+  /** Keys one address may add or remove per window, whoever is signed in. */
+  changesPerIp: number;
+  /** The window `changesPerUser` and `changesPerIp` are counted in, in seconds. */
+  changeWindowSeconds: number;
+}
+
+export const SSH_KEY_DEFAULTS: Readonly<SshKeySettings> = /* @__PURE__ */ Object.freeze({
+  maxKeysPerUser: 20,
+  maxCommentLength: 100,
+  maxLineLength: 8192,
+  minRsaBits: 2048,
+  changesPerUser: 30,
+  changesPerIp: 90,
+  changeWindowSeconds: 3600,
 });

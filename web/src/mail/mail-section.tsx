@@ -15,6 +15,7 @@ import { Switch } from '@/components/ui/switch';
 import { Send } from '@/core/app-icons';
 import { messageOf } from '@/core/errors';
 import { useMail, useRemoveMailServer, useSendTestEmail, useSetMailOptions, useSetMailServer } from '@/core/mail';
+import { submitForm } from '@/core/save-failure';
 
 /** The optional emails, each a switch under the server. */
 const OPTIONS = [
@@ -38,6 +39,11 @@ const OPTIONS = [
     key: 'notifyFactorRemoved',
     title: 'Tell users when a second factor is removed',
     description: 'By them, or by an admin resetting their two-factor sign-in.',
+  },
+  {
+    key: 'notifySshKeyAdded',
+    title: 'Tell users when an SSH key is added',
+    description: 'With its fingerprint, comment, time and address, never the key: a key logs in to hosts over LDAP.',
   },
 ] as const;
 
@@ -81,7 +87,7 @@ function ServerForm({ mail }: { mail: MailSettingsFieldsFragment }) {
   });
 
   return (
-    <FormElement onSubmit={() => form.handleSubmit()} className="grid gap-4">
+    <FormElement onSubmit={() => submitForm(form)} className="grid gap-4">
       <FieldRow
         contentSlot={
           <>
@@ -180,7 +186,7 @@ function TestEmail() {
   });
   return (
     <div className="grid gap-2">
-      <FormElement onSubmit={() => form.handleSubmit()} className="flex-row flex-wrap items-end gap-2">
+      <FormElement onSubmit={() => submitForm(form)} className="flex-row flex-wrap items-end gap-2">
         <InputField
           form={form}
           name="to"

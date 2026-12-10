@@ -31,6 +31,13 @@ export interface DataSet {
    */
   exportFiles: (options: ExportOptions) => Promise<Record<string, string>>;
   /**
+   * Writes some documents out as files, once every change made so far is saved, as `exportFiles` would.
+   *
+   * @param paths - The documents' paths in an archive, such as `ssh-keys.json`.
+   * @returns The files by path. A path that names no document, or one still as a new install has it, is left out.
+   */
+  readFiles: (paths: readonly string[]) => Promise<Record<string, string>>;
+  /**
    * Replaces everything with what files hold, in one transaction: a document whose file is missing is emptied. The
    * stores' documents in memory are not reloaded; the caller reloads them.
    *
@@ -125,6 +132,19 @@ export function createDataSet(store: DocumentStore): DataSet {
             const mapping = oidcModelDocument(model);
             const document = mapping.fromRows([rows]);
             files[archivePathOf(mapping.name)] = `${JSON.stringify(document, null, JSON_INDENT)}\n`;
+          }
+        }
+        return files;
+      }),
+    readFiles: (paths) =>
+      queue.run(async () => {
+        const files: Record<string, string> = {};
+        for (const mapping of DOCUMENT_MAPPINGS) {
+          const file = archivePathOf(mapping.name);
+          const document: unknown = paths.includes(file) ? await readDocument(db, mapping) : mapping.fallback;
+          const isUntouched = JSON.stringify(document) === JSON.stringify(mapping.fallback);
+          if (!isUntouched) {
+            files[file] = `${JSON.stringify(document, null, JSON_INDENT)}\n`;
           }
         }
         return files;

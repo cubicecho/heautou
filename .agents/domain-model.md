@@ -21,7 +21,7 @@ groups from a read-only LDAP directory and check passwords with a bind.
 app → /oidc/auth → interaction → sign-in page → (password | passkey | upstream) → second factor → grant → code → app
 admin UI → web sign-in (built-in client heautou-admin) → web session → /graphql → store → document → tables
 reverse proxy → /auth/verify → proxy session → grant still stands? user allowed? → 200 + Remote-* headers
-LDAP client → LDAP_PORT → bind (checkPassword, shared throttle) | search → tree built from the stores
+LDAP client → [TLS proxy → PROXY header] → LDAP_PORT → trusted? → [TLS] → bind (checkPassword, LDAP's own throttle, exposed?) | search (anonymous allowed?) → tree of the exposed groups built from the stores
 app (setup URL) → /oidc/reg with the pairing's token → registration policy → client store (source: paired)
 store change → document in memory → write queue → tables;  audit.record → write queue → audit_entries
 backup: data set → archive (files) → restore: check → data set replaces all → stores reload → provider rebuilt
@@ -39,11 +39,11 @@ Who can change things, and through what. Read from the guards, not the docs.
 | Actor | Is | Reaches the system through | May change |
 |---|---|---|---|
 | Operator (admin) | A user in the `ADMIN_DEFAULTS.group` group | A web session, `requireAdmin` on `/graphql` and `/admin/backup`, `/admin/restore` | Every client, user, group, API, upstream, protected site, key, setting, branding and mail setting; backups and restores |
-| Signed-in user | Any enabled user with a web session | `/api/account/*` routes (`requireSignedIn`) | Their own profile, password, second factors, profile picture, sessions and upstream links |
+| Signed-in user | Any enabled user with a web session | `/api/account/*` routes (`requireSignedIn`) | Their own profile, password, second factors, profile picture, SSH public keys, sessions and upstream links |
 | Anyone in a browser | Nobody signed in | The interaction routes, `/setup`, `/set-password`, forgot password | Sign in; make the first admin while `setup.ts` allows; set a password with a valid password link; ask for a reset link when it is on |
 | App (client) | A registered OIDC client | `/oidc/*` (oidc-provider) | Its own grants and tokens; with a setup URL's token its own registration (RFC 7591), then its registration through RFC 7592 |
 | Reverse proxy | An address `createProxyTrust` believes | `/auth/verify`, `/auth/sign-in`, `/auth/callback`, `/auth/sign-out` | Proxy sessions (by signing a user in or out) |
-| LDAP client | Anyone who reaches `LDAP_PORT` | `server/ldap/server.ts`: anonymous searches, password binds | Nothing: writes answer `unwillingToPerform`; failed binds count against the sign-in throttle |
+| LDAP client | Anyone who reaches `LDAP_PORT`, or only `LDAP_TRUSTED_PROXIES` when set | `server/ldap/server.ts`: anonymous searches while the operator allows them, password binds by members of exposed groups | Nothing: writes answer `unwillingToPerform`; failed binds count against LDAP's sign-in throttle; the throttle and every per-address limit use the address a trusted proxy's PROXY header names |
 | Upstream provider | Another OIDC provider or GitHub | `/upstream/:id/callback` | Nothing itself; its answer may create a user or link an identity, as the upstream's settings allow |
 | The server | The running process | Boot and timers | Makes keys on first boot, rotates them at boot when due, imports an older data directory once, sets an admin's password from `RESET_ADMIN_PASSWORD` once, prunes the audit log |
 | Shell operator | Someone with the data, the server stopped | `npm run backup`, `npm run db:migrate` | Replaces all data from an archive; applies migrations |
@@ -55,11 +55,13 @@ Who can change things, and through what. Read from the guards, not the docs.
 ```
 invited (no password) --password link used, by the user--> active
 active --disabled, by an admin--> disabled --enabled--> active
-any --deleted, by an admin--> gone (picture deleted, sessions ended, logout tokens sent)
+any --deleted, by an admin--> gone (picture deleted, sessions ended, logout tokens sent, SSH keys deleted)
 ```
 
 An admin may also create a user with a password. A disabled user's sessions and tokens are
-ended when they are disabled. Owner: `server/store/users.ts`.
+ended when they are disabled. A user gets a uidNumber when made (or at the next boot, for one
+made before), which outlives them: it is never given to anyone else. Owner: `server/store/users.ts`,
+`server/store/posix-ids.ts`.
 
 ### Client
 
@@ -153,8 +155,15 @@ Owner: `server/store/audit.ts`.
 | `/graphql`, admin POSTs and the login POST take only same-origin JSON | `sameOriginJson` / `sameOriginPost` in `server/http/guards.ts` |
 | A setup URL works once, for `PAIRING_DEFAULTS.linkSeconds` | `server/oidc/pairing.ts`, `server/store/pairings.ts` |
 | A user outside a client's `allowedGroups`, or disabled, gets no code | `findAccount` in `server/oidc/provider.ts`, the `account_refused` policy check |
-| Every password check, web or LDAP, counts against one sign-in throttle | `checkPassword` in `server/account/credentials.ts`, on `services.throttle` |
+| Every password check counts against a sign-in throttle, reserved before the password is checked: the web's, or LDAP's with failure counts of its own | `checkPassword` in `server/account/credentials.ts`, on `services.throttle` or `services.ldapThrottle` |
 | The LDAP directory never shows a disabled user, a hash or a secret, and changes nothing | `server/ldap/directory.ts`, `server/ldap/server.ts` |
+| The LDAP directory shows, and lets bind, only members of the groups the operator exposed; none by default | `exposureOf` in `server/ldap/directory.ts`, `ldapExposedGroups` in `server/store/settings.ts`, `bindAs` in `server/ldap/server.ts` |
+| No new user takes a reserved username or a group's name, and no new group a username; a user who has one gets no POSIX account (reserved) or no private group (shared) | `server/store/name-rules.ts`, at the entry points in `server/graphql/`, `server/admin/routes.ts`, `server/upstream/accounts.ts` |
+| Adding an SSH key is confirmed with the password, else a second factor; a user with neither adds none | `confirm` in `server/account/ssh-keys.ts` |
+| A restore refuses POSIX ids, home and shell settings and SSH keys that fail their checks, and the directory leaves out any that reach it | `server/store/posix-checks.ts`, `readBackup` in `server/store/backup.ts`, `server/ldap/directory.ts` |
+| A uidNumber or gidNumber is given out once, ever, even across restores; uids and gids never overlap | `server/store/posix-ids.ts` (counters that only rise, the `posix-high-water` document that backups leave out, `POSIX_DEFAULTS` ranges) |
+| With `LDAP_TRUSTED_PROXIES` set, no other address reaches the directory, and only those addresses may name a client's | `createLdapServer` in `server/ldap/server.ts` |
+| Heautou holds only public SSH keys, and the audit log only their fingerprints | `server/account/ssh-keys.ts`, `removeUserSshKey` in `server/graphql/users.ts` |
 | A protected site that requires a second factor sees only `acr` `mfa` sessions | `server/forward-auth/routes.ts` |
 | A rule or limit the web checks too (a site host, an upstream id, the archive and logo sizes, a password's guessable words) is the server's own, imported | `@server/` imports of `server/core/defaults.ts`, `server/core/password-words.ts`, `server/store/site-host.ts`, `server/store/upstream-id.ts`; `tests/web/server-imports.test.ts` keeps what the web imports free of Node-only code |
 | A restore writes nothing unless every file parses and every sealed value opens | `readBackup` in `server/store/backup.ts`, then one transaction in `server/db/data-set.ts` |
@@ -214,12 +223,31 @@ Owner: `server/store/audit.ts`.
 - **Group:** a name on users that apps read in the groups claim and clients and sites may
   require. Groups have no record of their own; they are what users and clients name. Owner:
   `server/store/groups.ts`.
+- **POSIX ids:** the uidNumber each user and gidNumber each group name has, for hosts that log
+  users in from the LDAP directory; from ranges that don't overlap (`POSIX_DEFAULTS`), given
+  out in order and never reused, when a user or a group name is first saved (never on a read). A group's gid follows
+  a rename. Only POSIX names
+  (`isPosixName`) get a POSIX account or group. Owner: `server/store/posix-ids.ts`
+  (the `posix-ids` document), `assignPosixIds` in `server/store/groups.ts`.
+- **Private group (user group):** each POSIX user's own group, named after them, whose gid is
+  their uid, under `ou=user-groups`. It has no record; it is derived from the user. Owner:
+  `userGroupEntry` in `server/ldap/directory.ts`.
+- **Home directory and login shell:** what every POSIX account gets; a template with
+  `{username}` and a path, set under Settings. Owner: `posixAccounts` in
+  `server/store/settings.ts`.
+- **SSH public key:** an OpenSSH public key a user pasted, served as `sshPublicKey` so hosts'
+  sshd let them in; checked against its own encoding and known by its SHA256 fingerprint, which is on one account
+  only. Adding one is confirmed (`Confirmation`, `server/account/confirmation.ts`) and may be emailed to the user. Heautou never holds a private key. Owner: `server/core/ssh-public-key.ts` (parsing),
+  `server/store/ssh-keys.ts` (`user_ssh_keys`), `server/account/ssh-keys.ts`.
 - **Claim:** a fact about the user released in tokens; the operator may add their own.
   Owner: `server/store/claims.ts`, `server/oidc/provider.ts` (`claimNamesIn`).
 - **Allowed groups:** the groups a client, site or pairing lets in; empty means everyone.
   Owner: `allowedGroups` on clients, protected sites and pairings.
 - **Password link (invite, reset link):** a one-time link to set a password, by email or
   copied by an admin. Owner: `server/store/password-links.ts`.
+- **First password:** the password a user with none (made by an upstream provider, or invited and not
+  through the link yet) sets on their account page, confirmed with their second factor when they have
+  one. Owner: `/api/account/password/set` in `server/account/routes.ts`.
 - **Password rules:** the minimum strength a new password must reach, and the optional
   breach check. Owner: `server/core/password-policy.ts`, `server/store/settings.ts`.
 - **Setup (first admin):** making the first admin while none exists: free for ten minutes
@@ -260,15 +288,33 @@ Owner: `server/store/audit.ts`.
 ### LDAP
 
 - **LDAP directory:** the users and groups served read-only over LDAP on `LDAP_PORT`, for apps
-  that sign users in with a bind. Anyone may search it; a bind checks the password alone.
+  that sign users in with a bind. It holds only exposed groups and their members; anyone may
+  search it unless anonymous search is off; a bind checks the password alone.
   Owner: `server/ldap/`.
 - **Base DN:** the name every entry is under, derived from the issuer's host unless the
   operator sets one. Owner: `ldapBaseDn` in `server/store/settings.ts`, `server/ldap/dn.ts`.
+- **Exposed group:** a group the operator shows in the LDAP directory (**Show in LDAP**); only
+  its enabled members appear and may bind. Owner: `ldapExposedGroups` in
+  `server/store/settings.ts`, `exposureOf` in `server/ldap/directory.ts`.
+- **Anonymous search:** whether a connection that has not bound may search; off, it reads the
+  root DSE alone. Owner: `ldapAnonymousSearch` in `server/store/settings.ts`.
+- **Reserved username:** a username hosts have themselves (system accounts and the privileged
+  group names) or the operator lists; no new user may have one. Owner:
+  `server/store/name-rules.ts`.
+- **Privileged group name:** a group name hosts give powers to (sudo, wheel, docker…), allowed
+  with a warning. Owner: `PRIVILEGED_GROUP_NAMES` in `server/store/name-rules.ts`.
+- **LDAPS:** the directory speaking TLS from the first byte, with `LDAP_TLS_CERT_FILE` and
+  `LDAP_TLS_KEY_FILE`. Owner: `server/ldap/tls.ts`.
+- **Trusted LDAP proxy:** an address `LDAP_TRUSTED_PROXIES` lists: when set, the only peers
+  that may connect; each must start with a PROXY protocol header naming the client's address,
+  which every per-address limit, the throttle and the audit log then use. Owner: `server/ldap/server.ts`, `server/ldap/proxy-protocol.ts`,
+  `server/core/address-list.ts` (the list, shared with forward auth's trusted proxies).
 
 ### Operating it
 
 - **Settings:** the operator's choices: plain http redirect URIs, the password rules, email,
-  the LDAP base DN.
+  the LDAP base DN, POSIX users' home directory and login shell, the exposed groups, anonymous
+  search and the reserved usernames.
   Owner: `server/store/settings.ts`, `server/store/mail.ts`.
 - **Branding:** the name and logo the pages and emails show. Owner: `server/store/branding.ts`.
 - **Email:** optional mail for invites, resets, forgot password and notifications, through

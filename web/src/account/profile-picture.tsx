@@ -24,7 +24,7 @@ export function ProfilePictureSection({ isAdmin }: { isAdmin: boolean }) {
 
   return (
     <Section
-      title="Picture"
+      title="Profile picture"
       contentSlot={
         picture.isError ? (
           <LoadError error={picture.error} onRetry={picture.refetch} what="your picture" />

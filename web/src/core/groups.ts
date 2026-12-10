@@ -1,5 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { DeleteGroupDocument, GroupsDocument, RenameGroupDocument } from '@/__generated__/graphql';
+import {
+  DeleteGroupDocument,
+  GroupsDocument,
+  RenameGroupDocument,
+  SetGroupLdapExposedDocument,
+} from '@/__generated__/graphql';
 import { request } from '@/core/gql';
 import { QUERY_KEYS, refetching } from '@/core/query-keys';
 
@@ -46,5 +51,19 @@ export function useDeleteGroup() {
   return useMutation({
     mutationFn: async (name: string) => (await request(DeleteGroupDocument, { name })).deleteGroup,
     onSuccess: refetching(queryClient, QUERY_KEYS.groups, QUERY_KEYS.users),
+  });
+}
+
+/**
+ * Shows a group in the LDAP directory, with its members, or hides it.
+ *
+ * @returns The mutation.
+ */
+export function useSetGroupLdapExposed() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (vars: { name: string; exposed: boolean }) =>
+      (await request(SetGroupLdapExposedDocument, vars)).setGroupLdapExposed,
+    onSuccess: refetching(queryClient, QUERY_KEYS.groups, QUERY_KEYS.ldap),
   });
 }

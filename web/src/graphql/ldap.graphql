@@ -3,6 +3,15 @@ fragment LdapFields on Ldap {
   baseDn
   isBaseDnSet
   derivedBaseDn
+  homeDirectory
+  loginShell
+  trustedProxies
+  tls
+  anonymousSearch
+  exposedGroups
+  privilegedExposedGroups
+  builtInReservedUsernames
+  reservedUsernames
 }
 
 query Ldap {
@@ -13,6 +22,24 @@ query Ldap {
 
 mutation SetLdapBaseDn($baseDn: String) {
   setLdapBaseDn(baseDn: $baseDn) {
+    ...LdapFields
+  }
+}
+
+mutation SetPosixAccounts($homeDirectory: String, $loginShell: String) {
+  setPosixAccounts(homeDirectory: $homeDirectory, loginShell: $loginShell) {
+    ...LdapFields
+  }
+}
+
+mutation SetLdapAnonymousSearch($allowed: Boolean!) {
+  setLdapAnonymousSearch(allowed: $allowed) {
+    ...LdapFields
+  }
+}
+
+mutation SetReservedUsernames($usernames: [String!]!) {
+  setReservedUsernames(usernames: $usernames) {
     ...LdapFields
   }
 }

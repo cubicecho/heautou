@@ -1,5 +1,3 @@
-import { once } from 'node:events';
-import type { Server } from 'node:net';
 import {
   Attribute,
   BusyError,
@@ -9,13 +7,13 @@ import {
   SizeLimitExceededError,
   UnwillingToPerformError,
 } from 'ldapts';
-import type { LdapSettings } from '../../server/core/defaults.ts';
 import { AUDIT_DEFAULTS, RATE_LIMIT_DEFAULTS } from '../../server/core/defaults.ts';
 import { ExtendedOid } from '../../server/ldap/protocol.ts';
-import { closeLdapServer, createLdapServer } from '../../server/ldap/server.ts';
+import { closeLdapServer } from '../../server/ldap/server.ts';
 import { AuditType } from '../../server/store/audit.ts';
 import { PASSWORD } from '../browser.ts';
 import { createTestUser, startTestApp, type TestApp } from '../helpers.ts';
+import { startLdap, type TestLdap } from './start-ldap.ts';
 
 /** The base DN of a test app, whose issuer's host is an IP address. */
 const BASE = 'dc=heautou';
@@ -24,30 +22,9 @@ const GROUPS = `ou=groups,${BASE}`;
 const ALICE_DN = `uid=alice,${PEOPLE}`;
 const MEDIA_DN = `cn=media,${GROUPS}`;
 
-/**
- * Starts an LDAP server for an app on a random loopback port.
- *
- * @param app - The app whose stores it serves.
- * @param [overrides] - LDAP settings to replace.
- * @returns The server and its URL.
- */
-async function startLdap(
-  app: TestApp,
-  overrides: Partial<LdapSettings> = {},
-): Promise<{ server: Server; url: string }> {
-  const server = createLdapServer(app.services, overrides);
-  server.listen(0, '127.0.0.1');
-  await once(server, 'listening');
-  const address = server.address();
-  if (address === null || typeof address === 'string') {
-    throw new Error('The LDAP server is not listening on a TCP port.');
-  }
-  return { server, url: `ldap://127.0.0.1:${address.port}` };
-}
-
 describe('the LDAP directory', () => {
   let app: TestApp;
-  let ldap: { server: Server; url: string };
+  let ldap: TestLdap;
   const clients: Client[] = [];
 
   /**
@@ -97,7 +74,7 @@ describe('the LDAP directory', () => {
       sn: 'Liddell',
       mail: 'alice@home.lan',
       memberOf: MEDIA_DN,
-      objectClass: ['top', 'person', 'organizationalPerson', 'inetOrgPerson'],
+      objectClass: ['top', 'person', 'organizationalPerson', 'inetOrgPerson', 'posixAccount'],
     });
     expect(byDn.get(`uid=alicia,${PEOPLE}`)).toMatchObject({ cn: 'alicia', sn: 'alicia' });
     expect(byDn.get(`uid=alicia,${PEOPLE}`)).not.toHaveProperty('givenName');
@@ -254,7 +231,7 @@ describe('LDAP limits per address', () => {
 
 describe('LDAP binds and the web sign-in', () => {
   let app: TestApp;
-  let ldap: { server: Server; url: string };
+  let ldap: TestLdap;
 
   beforeAll(async () => {
     app = await startTestApp();

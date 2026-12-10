@@ -31,6 +31,8 @@ export interface MailOptions {
   notifyFactorAdded: boolean;
   /** Email a user when a second factor is removed, by them or by an admin's reset. */
   notifyFactorRemoved: boolean;
+  /** Email a user when an SSH key is added to their account, which lets it log in to hosts over LDAP. */
+  notifySshKeyAdded: boolean;
 }
 
 /** Every option off: email only goes out when an admin sends a link or a test. */
@@ -39,6 +41,7 @@ export const MAIL_OPTIONS_OFF: Readonly<MailOptions> = Object.freeze({
   notifyPasswordChanged: false,
   notifyFactorAdded: false,
   notifyFactorRemoved: false,
+  notifySshKeyAdded: false,
 });
 
 /** The `mail` document: the server saved under Settings, and the options. */
@@ -99,6 +102,7 @@ const optionsSchema = z.object({
   notifyPasswordChanged: z.boolean().optional(),
   notifyFactorAdded: z.boolean().optional(),
   notifyFactorRemoved: z.boolean().optional(),
+  notifySshKeyAdded: z.boolean().optional(),
 });
 
 /** The SMTP server saved under Settings and the email options, kept in one document. */

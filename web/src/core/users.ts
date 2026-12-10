@@ -5,6 +5,7 @@ import {
   DeleteUserDocument,
   EndUserSessionDocument,
   type NewUserInput,
+  RemoveUserSshKeyDocument,
   ResetSecondFactorsDocument,
   SetUserDisabledDocument,
   SetUserPasswordDocument,
@@ -12,6 +13,7 @@ import {
   UpdateUserDocument,
   type UserInput,
   UserSessionsDocument,
+  UserSshKeysDocument,
   UsersDocument,
 } from '@/__generated__/graphql';
 import { request } from '@/core/gql';
@@ -53,14 +55,14 @@ export function useUpdateUser() {
 }
 
 /**
- * Sets a user's password.
+ * Sets a user's password, and with `removeSshKeys` removes their SSH keys.
  *
  * @returns The mutation.
  */
 export function useSetUserPassword() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (vars: { id: string; password: string }) =>
+    mutationFn: async (vars: { id: string; password: string; removeSshKeys?: boolean }) =>
       (await request(SetUserPasswordDocument, vars)).setUserPassword,
     onSuccess: refetching(queryClient, QUERY_KEYS.users),
   });
@@ -121,15 +123,16 @@ export function useEndUserSession() {
 }
 
 /**
- * Ends every session and token of a user.
+ * Ends every session and token of a user, and with `removeSshKeys` removes their SSH keys.
  *
  * @returns The mutation.
  */
 export function useSignOutUser() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (id: string) => (await request(SignOutUserDocument, { id })).signOutUser,
-    onSuccess: refetching(queryClient, QUERY_KEYS.sessions),
+    mutationFn: async (vars: { id: string; removeSshKeys?: boolean }) =>
+      (await request(SignOutUserDocument, vars)).signOutUser,
+    onSuccess: refetching(queryClient, QUERY_KEYS.sessions, QUERY_KEYS.users),
   });
 }
 
@@ -147,12 +150,44 @@ export function useResetSecondFactors() {
 }
 
 /**
- * Makes a link that sets a user's password. Their previous link stops working.
+ * Reads the SSH public keys a user added. The users list only counts them: every user's keys at once would cost more
+ * than the server takes in one query.
+ *
+ * @param id - The user.
+ * @returns The query; it resolves to the keys, oldest first.
+ */
+export function useUserSshKeys(id: string) {
+  return useQuery({
+    queryKey: [...QUERY_KEYS.userSshKeys, id],
+    queryFn: async () => (await request(UserSshKeysDocument, { id })).user?.sshKeys ?? [],
+  });
+}
+
+/**
+ * Removes one of a user's SSH public keys.
+ *
+ * @returns The mutation; it resolves to the user.
+ */
+export function useRemoveUserSshKey() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (variables: { id: string; keyId: string }) =>
+      (await request(RemoveUserSshKeyDocument, variables)).removeUserSshKey,
+    onSuccess: refetching(queryClient, QUERY_KEYS.userSshKeys, QUERY_KEYS.users),
+  });
+}
+
+/**
+ * Makes a link that sets a user's password, and with `removeSshKeys` removes their SSH keys. Their previous link
+ * stops working.
  *
  * @returns The mutation; it resolves to the link.
  */
 export function useCreatePasswordLink() {
+  const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (id: string) => (await request(CreatePasswordLinkDocument, { id })).createPasswordLink,
+    mutationFn: async (vars: { id: string; removeSshKeys?: boolean }) =>
+      (await request(CreatePasswordLinkDocument, vars)).createPasswordLink,
+    onSuccess: refetching(queryClient, QUERY_KEYS.users),
   });
 }

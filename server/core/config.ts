@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import type { AdminPasswordReset } from '../admin/password-reset.ts';
+import { addressEntriesOf } from './address-list.ts';
 import { DATABASE_DEFAULTS, HTTP_DEFAULTS, OBJECT_STORAGE_DEFAULTS } from './defaults.ts';
 import { parseSecretKey, SecretKeyError, SecretKeyErrorCode, type SecretKeys } from './secret-box.ts';
 
@@ -37,8 +38,39 @@ function envNumber(value: string | undefined, fallback: number): number {
  */
 export const port = (): number => envNumber(process.env.PORT, HTTP_DEFAULTS.port);
 
+/** The variable the LDAP directory's trusted proxies are read from. */
+export const LDAP_TRUSTED_PROXIES_VARIABLE = 'LDAP_TRUSTED_PROXIES';
+
 /** The highest TCP port. */
 const MAX_PORT = 65_535;
+
+/** The files the LDAP directory's TLS certificate and key are read from. */
+export interface LdapTlsFiles {
+  /** `LDAP_TLS_CERT_FILE`: the certificate chain, PEM. */
+  certFile: string;
+  /** `LDAP_TLS_KEY_FILE`: its private key, PEM. */
+  keyFile: string;
+}
+
+/**
+ * The certificate and key the LDAP directory serves LDAPS with.
+ *
+ * @returns Both paths, or null when neither is set, which leaves the directory plain LDAP.
+ * @throws When only one of `LDAP_TLS_CERT_FILE` and `LDAP_TLS_KEY_FILE` is set.
+ */
+export const ldapTlsFiles = (): LdapTlsFiles | null => {
+  const certFile = process.env.LDAP_TLS_CERT_FILE?.trim() ?? '';
+  const keyFile = process.env.LDAP_TLS_KEY_FILE?.trim() ?? '';
+  if (certFile === '' && keyFile === '') {
+    return null;
+  }
+  if (certFile === '' || keyFile === '') {
+    throw new Error(
+      'Set both LDAP_TLS_CERT_FILE and LDAP_TLS_KEY_FILE to serve LDAPS, or neither to serve plain LDAP.',
+    );
+  }
+  return { certFile, keyFile };
+};
 
 /**
  * The port the LDAP directory listens on.
@@ -129,13 +161,8 @@ export const forwardAuthCookieDomain = (): string | null => {
  * @returns `FORWARD_AUTH_TRUSTED_PROXIES` split on commas (addresses or CIDR ranges), or null when unset; then
  * `TRUST_PROXY` and loopback decide.
  */
-export const forwardAuthTrustedProxies = (): string[] | null => {
-  const entries = (process.env.FORWARD_AUTH_TRUSTED_PROXIES ?? '')
-    .split(',')
-    .map((entry) => entry.trim())
-    .filter((entry) => entry !== '');
-  return entries.length === 0 ? null : entries;
-};
+export const forwardAuthTrustedProxies = (): string[] | null =>
+  addressEntriesOf(process.env.FORWARD_AUTH_TRUSTED_PROXIES);
 
 /**
  * Reads one secret key from its variable, or from the file its `_FILE` variable names (a Docker secret). The file
@@ -209,6 +236,14 @@ function envOrFile(name: string): string {
   }
   return (process.env[name] ?? '').trim();
 }
+
+/**
+ * The proxies the LDAP directory takes connections from, and believes a PROXY protocol header from.
+ *
+ * @returns `LDAP_TRUSTED_PROXIES` (or the file `LDAP_TRUSTED_PROXIES_FILE` names) split on commas, addresses or CIDR
+ * ranges; or null when unset, and every address may connect with no PROXY header believed.
+ */
+export const ldapTrustedProxies = (): string[] | null => addressEntriesOf(envOrFile(LDAP_TRUSTED_PROXIES_VARIABLE));
 
 /** What a Postgres connection URL starts with. */
 const POSTGRES_URL = /^postgres(ql)?:\/\//;

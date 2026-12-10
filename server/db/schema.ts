@@ -19,6 +19,7 @@ import {
   timestamp,
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
+import { SshKeyType } from '../core/ssh-public-key.ts';
 import { TOKEN_FORMAT_JWT, TOKEN_FORMAT_OPAQUE } from '../store/apis.ts';
 import { AuditTargetKind, AuditType } from '../store/audit-vocabulary.ts';
 import { CLIENT_SOURCE_ADMIN, CLIENT_SOURCE_PAIRED, ClientAuthMethod } from '../store/clients.ts';
@@ -65,6 +66,7 @@ export const upstreamKind = pgEnum('upstream_kind', valuesOf(UpstreamKind));
 export const unknownIdentity = pgEnum('unknown_identity', valuesOf(UnknownIdentity));
 export const auditType = pgEnum('audit_type', valuesOf(AuditType));
 export const auditTargetKind = pgEnum('audit_target_kind', valuesOf(AuditTargetKind));
+export const sshKeyType = pgEnum('ssh_key_type', valuesOf(SshKeyType));
 
 /** Someone who can sign in through the provider. */
 export const users = pgTable(
@@ -229,6 +231,27 @@ export const passkeys = pgTable(
     position: integer('position').notNull(),
   },
   (table) => [index('idx_passkeys_user_id').on(table.userId)],
+);
+
+/** An SSH public key a user added, which the LDAP directory serves to hosts as `sshPublicKey`. */
+export const userSshKeys = pgTable(
+  'user_ssh_keys',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id').notNull(),
+    type: sshKeyType('type').notNull(),
+    /** The key blob, base64. A public key: never a private one. */
+    key: text('key').notNull(),
+    comment: text('comment').notNull().default(''),
+    /** `SHA256:…`, as `ssh-keygen -lf` prints it. */
+    fingerprint: text('fingerprint').notNull(),
+    createdAt: instant('created_at').notNull(),
+  },
+  (table) => [
+    index('idx_user_ssh_keys_user_id').on(table.userId),
+    // A key belongs to one account: hosts would otherwise let either user in with it.
+    uniqueIndex('uq_user_ssh_keys_fingerprint').on(table.fingerprint),
+  ],
 );
 
 /** A setup URL handed out for an app to register itself with. */

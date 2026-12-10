@@ -10,7 +10,7 @@ import { FilePickerButton } from '@/components/ui/file-picker';
 import type { PickedFile } from '@/components/ui/file-picker-base';
 import { Download, Upload } from '@/components/ui/icons';
 import { Switch } from '@/components/ui/switch';
-import { useBackupInfo, useDownloadBackup, useRestoreBackup } from '@/core/backup';
+import { useBackupInfo, useCheckBackup, useDownloadBackup, useRestoreBackup } from '@/core/backup';
 import { messageOf } from '@/core/errors';
 import { formatBytes } from '@/lib/format';
 
@@ -59,6 +59,7 @@ export function BackupSection() {
   const info = useBackupInfo();
   const download = useDownloadBackup();
   const restore = useRestoreBackup();
+  const check = useCheckBackup();
   const [includeSessions, setIncludeSessions] = useState(false);
   const [picked, setPicked] = useState<PickedArchive | null>(null);
   const [tooBig, setTooBig] = useState<string | null>(null);
@@ -68,6 +69,7 @@ export function BackupSection() {
       return;
     }
     restore.reset();
+    check.reset();
     if (file.size > BACKUP_DEFAULTS.maxArchiveBytes) {
       setPicked(null);
       setTooBig(
@@ -77,12 +79,14 @@ export function BackupSection() {
     }
     setTooBig(null);
     setPicked({ name: file.name, size: file.size, blob: file.blob });
+    check.mutate(file.blob);
   };
+  const isChecked = check.data !== undefined;
 
   return (
     <CardLayout
       title="Backup"
-      description="An archive of the database: clients, APIs, users and their groups, second factors, invite and reset links, sign-in providers, protected sites, keys, branding, settings, email settings, pairings and the audit log. Profile pictures stay in their bucket, and sign-ins to this site and to protected sites are never in it."
+      description="An archive of the database: clients, APIs, users and their groups, uids, gids and SSH keys, second factors, invite and reset links, sign-in providers, protected sites, signing keys, branding, settings, email settings, pairings and the audit log. Profile pictures stay in their bucket, and sign-ins to this site and to protected sites are never in it."
       level={2}
       contentSlot={
         <div className="grid gap-4">
@@ -97,7 +101,7 @@ export function BackupSection() {
           />
           <SettingRow
             title="Download backup"
-            description="Saves the archive as a .json.gz file, the same one node server/backup.ts export writes on the server."
+            description="Saves the archive as a .json.gz file, the same one npm run backup -- export writes on the server."
             actionSlot={
               <Button
                 variant="outline"
@@ -141,7 +145,8 @@ export function BackupSection() {
                     variant="destructive"
                     size="sm"
                     content="Restore"
-                    loading={restore.isPending}
+                    disabled={!isChecked}
+                    loading={restore.isPending || check.isPending}
                     title="Replace all data with this backup?"
                     description="Clients, users, keys, settings and the audit log become what the archive holds; anything made since it was taken is lost. Everyone is signed out, and you sign in again as a user the archive knows."
                     confirmLabel="Restore"
@@ -150,6 +155,13 @@ export function BackupSection() {
                 </div>
               }
             />
+          )}
+          {picked !== null &&
+            check.data?.warnings.map((warning) => (
+              <Alert key={warning} variant="warning" title="Before you restore" description={warning} />
+            ))}
+          {check.error !== null && (
+            <Alert variant="destructive" title="Archive not used" description={messageOf(check.error)} />
           )}
           {tooBig !== null && <Alert variant="destructive" title="Archive not used" description={tooBig} />}
           {download.error !== null && (

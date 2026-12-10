@@ -49,6 +49,7 @@ export const ResultCode = {
   NoSuchObject: 32,
   InvalidDnSyntax: 34,
   InvalidCredentials: 49,
+  InsufficientAccessRights: 50,
   Busy: 51,
   UnwillingToPerform: 53,
 } as const;

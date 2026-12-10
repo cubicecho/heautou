@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { FormElement } from '@/components/ui/form-element';
 import { messageOf } from '@/core/errors';
 import { useRenameGroup } from '@/core/groups';
+import { submitForm } from '@/core/save-failure';
 
 interface RenameGroupDialogProps {
   /** The group's current name. */
@@ -37,7 +38,7 @@ export function RenameGroupDialog({ name, open, onOpenChange }: RenameGroupDialo
       hasUnsavedChanges={() => !form.state.isDefaultValue}
       wrapperSlot={(parts, { className }) => (
         <form.AppForm>
-          <FormElement onSubmit={() => form.handleSubmit()} className={className}>
+          <FormElement onSubmit={() => submitForm(form)} className={className}>
             {parts}
           </FormElement>
         </form.AppForm>
