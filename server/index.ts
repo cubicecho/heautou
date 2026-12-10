@@ -3,6 +3,7 @@ import './core/preflight.ts';
 import type { Server as NetServer } from 'node:net';
 import { adminUrls } from './admin/admin-client.ts';
 import { AdminPasswordResetOutcome } from './admin/password-reset.ts';
+import { rangesIn } from './core/address-list.ts';
 import {
   adminPasswordReset,
   databaseUrl,
@@ -12,6 +13,7 @@ import {
   forwardAuthTrustedProxies,
   isProduction,
   issuerUrl,
+  LDAP_TRUSTED_PROXIES_VARIABLE,
   ldapPort,
   ldapTrustedProxies,
   port,
@@ -169,7 +171,13 @@ function startDirectory(directoryPort: number): NetServer {
   const reach =
     trusted === null
       ? 'Anyone on the network may search it; set LDAP_TRUSTED_PROXIES to take connections only from your TLS proxy.'
-      : `Only ${trusted.join(', ')} (LDAP_TRUSTED_PROXIES) may connect, with a PROXY header or without.`;
+      : `Only ${trusted.join(', ')} (LDAP_TRUSTED_PROXIES) may connect, each starting with a PROXY header.`;
+  const ranges = trusted === null ? [] : rangesIn(trusted, LDAP_TRUSTED_PROXIES_VARIABLE);
+  if (ranges.length > 0) {
+    console.warn(
+      `[ldap] ${LDAP_TRUSTED_PROXIES_VARIABLE} has ${ranges.join(', ')}, covering more than one address: anything there may name any client address in a PROXY header. List the proxy's own address where you can.`,
+    );
+  }
   return directory.listen(directoryPort, LISTEN_HOST, () => {
     directory.off('error', failToListen);
     directory.on('error', (error) => console.error(`[ldap] ${errorMessage(error)}`));

@@ -2,7 +2,7 @@
 import { createServer, type Server, type Socket } from 'node:net';
 import { setImmediate as nextTurn } from 'node:timers/promises';
 import { checkPassword, PasswordCheck } from '../account/credentials.ts';
-import { createAddressCheck } from '../core/address-list.ts';
+import { canonicalAddress, createAddressCheck } from '../core/address-list.ts';
 import { LDAP_TRUSTED_PROXIES_VARIABLE } from '../core/config.ts';
 import { LDAP_DEFAULTS, type LdapSettings } from '../core/defaults.ts';
 import { errorMessage } from '../core/errors.ts';
@@ -29,7 +29,13 @@ import {
   ResultCode,
   type SearchRequest,
 } from './protocol.ts';
-import { type ProxyHeaderRead, ProxyHeaderState, readProxyHeader } from './proxy-protocol.ts';
+import {
+  ProxyHeaderError,
+  type ProxyHeaderRead,
+  ProxyHeaderState,
+  proxySignatureIn,
+  readProxyHeader,
+} from './proxy-protocol.ts';
 
 /** What the directory reads and records. */
 export type LdapServices = Pick<
@@ -119,8 +125,9 @@ function usernameOf(name: string, baseDn: string): string | null {
  * answers `invalidCredentials` for every failure. Writes answer `unwillingToPerform`.
  *
  * With `LDAP_TRUSTED_PROXIES` set, a connection from any other address is closed before a byte is read, and a
- * trusted proxy may start with a PROXY protocol header (version 1 or 2) whose source address the throttle and the
- * audit log then use. Unset, every address may connect and a PROXY header closes the connection.
+ * trusted proxy must start with a PROXY protocol header (version 1 or 2) whose source address the per-address limits,
+ * the throttle and the audit log then use. Unset, every address may connect and one whose bytes start with a PROXY
+ * signature is closed.
  */
 export function createLdapServer(
   services: LdapServices,
@@ -130,7 +137,8 @@ export function createLdapServer(
   const settings = { ...LDAP_DEFAULTS, ...overrides };
   const { users, settings: providerSettings, ldapThrottle, audit } = services;
   const bindsLogged = createExpiringMap<true>(settings.bindLogSeconds, now);
-  const refusalsLogged = createExpiringMap<true>(settings.refusalLogSeconds, now);
+  const connectionRefusalsLogged = createExpiringMap<true>(settings.refusalLogSeconds, now, settings.maxRefusalsLogged);
+  const bindRefusalsLogged = createExpiringMap<true>(settings.refusalLogSeconds, now, settings.maxRefusalsLogged);
   const trustedProxies = services.ldapTrustedProxies;
   const isTrustedProxy =
     trustedProxies === null ? null : createAddressCheck(trustedProxies, LDAP_TRUSTED_PROXIES_VARIABLE);
@@ -142,16 +150,15 @@ export function createLdapServer(
   const connectionsByIp = new Map<string, number>();
 
   /**
-   * Logs a refused connection, once per address and reason every `refusalLogSeconds`.
+   * Logs a refused connection, once per address every `refusalLogSeconds`, whatever the reason.
    *
    * @param address - The peer's address.
-   * @param reason - Why it was refused.
+   * @param reason - Why it was refused, holding nothing the peer sent.
    */
   const logRefusal = (address: string, reason: string): void => {
-    const key = `${address} ${reason}`;
-    const isLogged = refusalsLogged.get(key) !== null;
+    const isLogged = connectionRefusalsLogged.get(address) !== null;
     if (!isLogged) {
-      refusalsLogged.set(key, true);
+      connectionRefusalsLogged.set(address, true);
       console.warn(`${LOG_TAG} Closed a connection from ${address}: ${reason}`);
     }
   };
@@ -200,11 +207,11 @@ export function createLdapServer(
     detail: AuditEvent['detail'] = {},
   ): void => {
     const key = `${type} ${ip} ${username?.toLowerCase() ?? ''}`;
-    const isLogged = refusalsLogged.get(key) !== null;
+    const isLogged = bindRefusalsLogged.get(key) !== null;
     if (isLogged) {
       return;
     }
-    refusalsLogged.set(key, true);
+    bindRefusalsLogged.set(key, true);
     recordBind(type, ip, username, named, detail);
   };
 
@@ -540,9 +547,11 @@ export function createLdapServer(
   };
 
   /**
-   * Reads what a connection starts with before LDAP: a trusted proxy's PROXY header naming the client, if it sends
-   * one. A header from anyone else, a malformed or oversized one, or a trusted proxy's that takes longer than
-   * `proxyHeaderTimeoutMs`, closes the connection. Once the client's address is known, the connection is served.
+   * Reads what a connection starts with before LDAP. A trusted proxy must start with a PROXY header, which names the
+   * client (a v2 LOCAL header, as a health check sends, names the proxy itself); no header, a malformed or oversized
+   * one, or one not whole within `proxyHeaderTimeoutMs` closes the connection. Anyone else is closed as soon as their
+   * bytes match a PROXY signature, which is not read further. Once the client's address is known, the connection is
+   * served.
    *
    * @param socket - The connection, not yet read.
    * @param peer - The connection's own address.
@@ -552,11 +561,21 @@ export function createLdapServer(
     let buffered = Buffer.alloc(0);
     const headerTimer = isTrusted
       ? setTimeout(() => {
-          logRefusal(peer, 'its PROXY header took too long.');
+          logRefusal(peer, 'its PROXY header did not arrive whole in time.');
           socket.destroy();
         }, settings.proxyHeaderTimeoutMs)
       : undefined;
     socket.once('close', () => clearTimeout(headerTimer));
+
+    /**
+     * Closes the connection and logs why.
+     *
+     * @param reason - Why, with no byte the peer sent.
+     */
+    const refuse = (reason: string): void => {
+      logRefusal(peer, reason);
+      socket.destroy();
+    };
 
     /**
      * Hands the connection on to LDAP.
@@ -574,6 +593,39 @@ export function createLdapServer(
       }
     };
 
+    /** Reads a trusted proxy's header. */
+    const readTrusted = (): void => {
+      let read: ProxyHeaderRead;
+      try {
+        read = readProxyHeader(buffered, settings.maxProxyHeaderBytes);
+      } catch (error) {
+        const isHeaderProblem = error instanceof ProxyHeaderError;
+        refuse(isHeaderProblem ? error.message : 'its PROXY header could not be read.');
+        return;
+      }
+      if (read.state === ProxyHeaderState.Incomplete) {
+        return;
+      }
+      if (read.state === ProxyHeaderState.Absent) {
+        refuse(`it is in ${LDAP_TRUSTED_PROXIES_VARIABLE} and sent no PROXY header.`);
+        return;
+      }
+      proceed(read.source === null ? peer : canonicalAddress(read.source), buffered.subarray(read.length));
+    };
+
+    /** Looks for a PROXY signature from a peer that may not send one. */
+    const readUntrusted = (): void => {
+      const signature = proxySignatureIn(buffered);
+      if (signature === ProxyHeaderState.Incomplete) {
+        return;
+      }
+      if (signature === ProxyHeaderState.Read) {
+        refuse(`it sent a PROXY header, and is not in ${LDAP_TRUSTED_PROXIES_VARIABLE}.`);
+        return;
+      }
+      proceed(peer, buffered);
+    };
+
     /**
      * Reads the connection's first bytes.
      *
@@ -581,33 +633,17 @@ export function createLdapServer(
      */
     const onData = (chunk: Buffer): void => {
       buffered = Buffer.concat([buffered, chunk]);
-      let read: ProxyHeaderRead;
-      try {
-        read = readProxyHeader(buffered, settings.maxProxyHeaderBytes);
-      } catch (error) {
-        logRefusal(peer, errorMessage(error));
-        socket.destroy();
-        return;
+      if (isTrusted) {
+        readTrusted();
+      } else {
+        readUntrusted();
       }
-      if (read.state === ProxyHeaderState.Incomplete) {
-        return;
-      }
-      if (read.state === ProxyHeaderState.Absent) {
-        proceed(peer, buffered);
-        return;
-      }
-      if (!isTrusted) {
-        logRefusal(peer, `it sent a PROXY header, and is not in ${LDAP_TRUSTED_PROXIES_VARIABLE}.`);
-        socket.destroy();
-        return;
-      }
-      proceed(read.source ?? peer, buffered.subarray(read.length));
     };
     socket.on('data', onData);
   };
 
   const server = createServer((socket) => {
-    const peer = socket.remoteAddress ?? '';
+    const peer = canonicalAddress(socket.remoteAddress ?? '');
     const isTrusted = isTrustedProxy?.(peer) ?? false;
     const isAllowed = isTrustedProxy === null || isTrusted;
     if (!isAllowed) {

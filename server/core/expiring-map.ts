@@ -27,15 +27,21 @@ export interface ExpiringMap<T> {
 }
 
 /**
- * Builds a map whose entries last a fixed time. Expired entries are dropped whenever one is added, so it holds no
- * more than were added in one lifetime.
+ * Builds a map whose entries last a fixed time. Every entry lives as long, so the map is kept in the order entries
+ * expire (a key set again moves to the end), and adding one drops the expired entries from the front only: each
+ * `set` costs as many steps as entries it drops, never a pass over the whole map.
  *
  * @typeParam T - What it holds.
  * @param seconds - How long an entry lasts.
  * @param [now] - The clock, in epoch milliseconds.
+ * @param [maxEntries] - The most entries kept, or null for no cap; past it the oldest are dropped first.
  * @returns The map.
  */
-export function createExpiringMap<T>(seconds: number, now: () => number = Date.now): ExpiringMap<T> {
+export function createExpiringMap<T>(
+  seconds: number,
+  now: () => number = Date.now,
+  maxEntries: number | null = null,
+): ExpiringMap<T> {
   const entries = new Map<string, { value: T; expiresAt: number }>();
   const get = (key: string): T | null => {
     const entry = entries.get(key);
@@ -49,14 +55,28 @@ export function createExpiringMap<T>(seconds: number, now: () => number = Date.n
     }
     return entry.value;
   };
+
+  /**
+   * Drops expired entries from the front, and the oldest past `maxEntries`, to make room for one more.
+   *
+   * @param at - The time now.
+   */
+  const prune = (at: number): void => {
+    for (const [key, entry] of entries) {
+      const isOverCap = maxEntries !== null && entries.size >= maxEntries;
+      const isExpired = entry.expiresAt <= at;
+      if (!isExpired && !isOverCap) {
+        return;
+      }
+      entries.delete(key);
+    }
+  };
+
   return {
     set: (key, value) => {
       const at = now();
-      for (const [other, entry] of entries) {
-        if (entry.expiresAt <= at) {
-          entries.delete(other);
-        }
-      }
+      entries.delete(key);
+      prune(at);
       entries.set(key, { value, expiresAt: at + seconds * MS_PER_SECOND });
     },
     get,

@@ -285,8 +285,8 @@ Owner: `server/store/audit.ts`.
 - **Base DN:** the name every entry is under, derived from the issuer's host unless the
   operator sets one. Owner: `ldapBaseDn` in `server/store/settings.ts`, `server/ldap/dn.ts`.
 - **Trusted LDAP proxy:** an address `LDAP_TRUSTED_PROXIES` lists: when set, the only peers
-  that may connect, and the only ones whose PROXY protocol header (the client's own address)
-  is believed. Owner: `server/ldap/server.ts`, `server/ldap/proxy-protocol.ts`,
+  that may connect; each must start with a PROXY protocol header naming the client's address,
+  which every per-address limit, the throttle and the audit log then use. Owner: `server/ldap/server.ts`, `server/ldap/proxy-protocol.ts`,
   `server/core/address-list.ts` (the list, shared with forward auth's trusted proxies).
 
 ### Operating it

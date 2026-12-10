@@ -136,7 +136,7 @@ function readV1(bytes: Buffer): ProxyHeaderRead {
     .split(' ');
   const isAddress = V1_PROTOCOLS[protocol];
   if (isAddress === undefined) {
-    throw new ProxyHeaderError(`The PROXY header is for ${protocol || 'nothing'}; only TCP4 and TCP6 are taken.`);
+    throw new ProxyHeaderError('The PROXY header is not for TCP4 or TCP6, the only ones taken.');
   }
   const isPort = (port: string): boolean => PORT.test(port) && Number(port) <= MAX_PORT;
   const isWellFormed =
@@ -188,6 +188,23 @@ function readV2(bytes: Buffer, maxBytes: number): ProxyHeaderRead {
   }
   const source = transport.format(bytes.subarray(V2_FIXED_BYTES, V2_FIXED_BYTES + transport.addressBytes));
   return { state: ProxyHeaderState.Read, source, length };
+}
+
+/**
+ * Says whether a connection's first bytes are a PROXY protocol signature, without reading the header past it.
+ *
+ * @param bytes - Every byte the connection has sent so far.
+ * @returns Incomplete while the bytes so far could still start either signature; read when they hold a whole
+ * signature; absent when they start with anything else.
+ */
+export function proxySignatureIn(bytes: Buffer): ProxyHeaderState {
+  const signatures = [V1_SIGNATURE, V2_SIGNATURE];
+  const isWhole = signatures.some((signature) => bytes.length >= signature.length && startsLike(bytes, signature));
+  if (isWhole) {
+    return ProxyHeaderState.Read;
+  }
+  const couldStart = bytes.length === 0 || signatures.some((signature) => startsLike(bytes, signature));
+  return couldStart ? ProxyHeaderState.Incomplete : ProxyHeaderState.Absent;
 }
 
 /**

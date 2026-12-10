@@ -251,16 +251,20 @@ stores, so give SMB users local TrueNAS accounts or use NFS.
 Heautou serves plain LDAP. To give apps `ldaps://`, put a proxy that terminates TLS in front of it, and set
 `LDAP_TRUSTED_PROXIES` to that proxy's address (or addresses and CIDR ranges, comma-separated):
 
-- A connection from any other address is closed before a byte is read, and logged once per address every five
-  minutes. Only the proxy reaches the plain port.
-- The proxy may send a PROXY protocol header (v1, or v2 as HAProxy's `send-proxy-v2`) first. Its client address
-  is then the one binds are throttled and logged under, rather than the proxy's, and the per-address limits
-  (connections, requests and binds) count it too: clients behind the proxy never share the proxy's allowance. Only TCP over IPv4 or IPv6 is
-  taken; a v2 LOCAL header (a health check) and no header at all keep the proxy's address. An `UNKNOWN`,
-  malformed or oversized header, or one not finished within five seconds, closes the connection.
+- A connection from any other address is closed before a byte is read. Only the proxy reaches the plain port.
+- The proxy must start every connection with a PROXY protocol header (v1, or v2 as HAProxy's `send-proxy-v2`).
+  Its client address is then the one binds are throttled and logged under, rather than the proxy's, and the
+  per-address limits (connections, requests and binds) count it too: clients behind the proxy never share the
+  proxy's allowance. Only TCP over IPv4 or IPv6 is taken, and an IPv4 address mapped into IPv6 is written as plain
+  IPv4. A v2 LOCAL header (HAProxy's health checks send one) keeps the proxy's own address. No header, or an
+  `UNKNOWN`, malformed or oversized one, or one not finished within five seconds, closes the connection.
+- Entries may be CIDR ranges (a prefix from 1 to 32, or 128 for IPv6), but anything in a range may claim any
+  client address, so boot warns about each entry wider than one address. List the proxy's own address where you can.
 
-Unset, any address may connect and a PROXY header closes the connection, so no client can claim another's
-address. **Settings → LDAP** shows the list and warns while it is unset. A bad entry stops boot.
+Unset, any address may connect, and a connection whose first bytes are a PROXY signature is closed before the rest
+is read, so no client can claim another's address. **Settings → LDAP** shows the list and warns while it is unset. A
+bad entry, an empty prefix (`10.0.0.5/`) or `/0` stops boot. Refused connections are logged once per address every
+five minutes, never with what they sent.
 
 ### pfSense with HAProxy
 

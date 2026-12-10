@@ -222,7 +222,7 @@ export function LdapSection() {
                       value={ldap.trustedProxies?.join(', ') ?? 'Any address'}
                       hint={
                         ldap.trustedProxies
-                          ? 'From LDAP_TRUSTED_PROXIES. Only these may connect, and each may send a PROXY header naming the client.'
+                          ? 'From LDAP_TRUSTED_PROXIES. Only these may connect, and each must start with a PROXY header naming the client.'
                           : 'LDAP_TRUSTED_PROXIES is unset.'
                       }
                       code={Boolean(ldap.trustedProxies)}

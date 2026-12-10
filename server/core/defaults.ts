@@ -599,6 +599,8 @@ export interface LdapSettings {
    * address and username.
    */
   refusalLogSeconds: number;
+  /** Most refusals remembered for `refusalLogSeconds`, each kind; past it the oldest are forgotten first. */
+  maxRefusalsLogged: number;
   /** Most connections open at once from one client address. More are closed as they open. */
   maxConnectionsPerIp: number;
   /** How long the rest of a request may take to arrive once it has begun, in seconds. */
@@ -623,6 +625,7 @@ export const LDAP_DEFAULTS: Readonly<LdapSettings> = /* @__PURE__ */ Object.free
   bindsPerIp: 60,
   requestWindowSeconds: 60,
   refusalLogSeconds: 300,
+  maxRefusalsLogged: 10_000,
   maxConnectionsPerIp: 32,
   incompleteMessageSeconds: 15,
 });

@@ -199,13 +199,20 @@ describe('the LDAP directory behind a proxy', () => {
     expect(await bindThrough(port, proxyV2('198.51.100.1'), 'ada', PASSWORD)).toBe(RESULT.success);
   });
 
-  it('keeps a trusted peer’s own address when it sends no header or a v2 LOCAL one', async () => {
+  it('refuses a trusted peer that sends no header, and keeps its own address for a v2 LOCAL one', async () => {
     const { port } = await start(['127.0.0.1']);
-    expect(await bindThrough(port, Buffer.alloc(0), 'eve', 'wrong')).toBe(RESULT.invalidCredentials);
-    expect(await bindThrough(port, proxyV2(null), 'eve2', 'wrong')).toBe(RESULT.invalidCredentials);
+    expect(await bindThrough(port, Buffer.alloc(0), 'ada', PASSWORD)).toBeNull();
+    expect(await bindThrough(port, proxyV2(null), 'eve', 'wrong')).toBe(RESULT.invalidCredentials);
     expect(await failedBindIps(app, 'eve')).toEqual(['127.0.0.1']);
-    expect(await failedBindIps(app, 'eve2')).toEqual(['127.0.0.1']);
     expect(await bindThrough(port, proxyV2(null), 'ada', PASSWORD)).toBe(RESULT.success);
+  });
+
+  it('writes a header’s mapped or long-form address as the plain socket would', async () => {
+    const { port } = await start(['127.0.0.1']);
+    expect(await bindThrough(port, proxyV1('::ffff:203.0.113.8', '::ffff:192.0.2.10'), 'mapped', 'x')).toBe(
+      RESULT.invalidCredentials,
+    );
+    expect(await failedBindIps(app, 'mapped')).toEqual(['203.0.113.8']);
   });
 
   it('caps connections and requests per client the header names, never per proxy', async () => {
@@ -257,10 +264,26 @@ describe('the LDAP directory behind a proxy', () => {
     }
   });
 
-  it('with no list set, takes any address and closes one that sends a PROXY header', async () => {
+  it('with no list set, takes any address and closes one whose bytes start with a PROXY signature', async () => {
     const { port } = await start(null);
     expect(await bindThrough(port, Buffer.alloc(0), 'ada', PASSWORD)).toBe(RESULT.success);
     expect(await bindThrough(port, proxyV1(CLIENT_V4), 'ada', PASSWORD)).toBeNull();
     expect(await bindThrough(port, proxyV2(CLIENT_V4), 'ada', PASSWORD)).toBeNull();
+    // Not a header at all, only the signature: closed all the same, without reading on.
+    expect(await bindThrough(port, Buffer.from('PROXY nonsense'), 'ada', PASSWORD)).toBeNull();
+  });
+
+  it('logs refused connections once per address, never with what they sent', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      const { port } = await start(null);
+      await bindThrough(port, Buffer.from('PROXY SECRET-BYTES\r\n'), 'ada', PASSWORD);
+      await bindThrough(port, proxyV2(CLIENT_V4), 'ada', PASSWORD);
+      const lines = warn.mock.calls.map((call) => call.join(' '));
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).not.toContain('SECRET');
+    } finally {
+      warn.mockRestore();
+    }
   });
 });

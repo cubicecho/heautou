@@ -19,8 +19,20 @@ describe('address lists', () => {
   });
 
   it('takes a prefix only as digits in range, and never an empty one or /0', () => {
-    const refused = ['10.0.0.5/', '10.0.0.0/0', '::/0', '10.0.0.0/33', 'fd00::/129', '10.0.0.0/+8', '10.0.0.0/ 8',
-      '10.0.0.0/8.0', '10.0.0.0/0x8', '10.0.0.0/1e1', '10.0.0.0/8/8', '10.0.0.0/-1'];
+    const refused = [
+      '10.0.0.5/',
+      '10.0.0.0/0',
+      '::/0',
+      '10.0.0.0/33',
+      'fd00::/129',
+      '10.0.0.0/+8',
+      '10.0.0.0/ 8',
+      '10.0.0.0/8.0',
+      '10.0.0.0/0x8',
+      '10.0.0.0/1e1',
+      '10.0.0.0/8/8',
+      '10.0.0.0/-1',
+    ];
     for (const entry of refused) {
       expect(() => createAddressCheck([entry], 'LDAP_TRUSTED_PROXIES'), entry).toThrow(/LDAP_TRUSTED_PROXIES has/);
     }
