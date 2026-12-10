@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  CreateGroupDocument,
   DeleteGroupDocument,
   GroupsDocument,
   RenameGroupDocument,
@@ -9,7 +10,7 @@ import { request } from '@/core/gql';
 import { QUERY_KEYS, refetching } from '@/core/query-keys';
 
 /**
- * Reads every group a user or client names.
+ * Reads every group: those an admin created, and those a user, client or protected site names.
  *
  * @returns The query.
  */
@@ -25,6 +26,20 @@ export function useGroups() {
 export function useGroupOptions() {
   const { data } = useGroups();
   return (data ?? []).map(({ name }) => ({ value: name, label: name }));
+}
+
+/**
+ * Creates an empty group, shown in the LDAP directory at once when asked.
+ *
+ * @returns The mutation; it resolves to the group.
+ */
+export function useCreateGroup() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (vars: { name: string; ldapExposed: boolean }) =>
+      (await request(CreateGroupDocument, vars)).createGroup,
+    onSuccess: refetching(queryClient, QUERY_KEYS.groups, QUERY_KEYS.ldap),
+  });
 }
 
 /**

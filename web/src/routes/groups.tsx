@@ -10,13 +10,15 @@ import { PageLayout } from '@/components/page-layout';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Pencil, Trash2 } from '@/components/ui/icons';
+import { Pencil, Plus, Trash2 } from '@/components/ui/icons';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Tags } from '@/core/app-icons';
 import { messageOf } from '@/core/errors';
 import { useDeleteGroup, useGroups, useSetGroupLdapExposed } from '@/core/groups';
 import { badgedRow } from '@/core/row-badges';
+import { NewGroupDialog } from '@/groups/new-group-dialog';
+import { PRIVILEGED_NAME_WARNING } from '@/groups/privileged-name';
 import { RenameGroupDialog } from '@/groups/rename-group-dialog';
 import { formatCount, joinStats } from '@/lib/format';
 
@@ -55,10 +57,7 @@ function badgesOf(group: Group): ReactNode {
     <>
       {group.isProtected && <Badge variant="secondary">Admins</Badge>}
       {group.isPrivilegedName && (
-        <Badge
-          variant="warning-soft"
-          title="Hosts give powers to a group of this name: sudo or root, the Docker socket, raw disks or logs. Exposed over LDAP, its members get them on every host that knows it."
-        >
+        <Badge variant="warning-soft" title={PRIVILEGED_NAME_WARNING}>
           Privileged name
         </Badge>
       )}
@@ -90,8 +89,8 @@ function deleteBlocker(group: Group): string | undefined {
 }
 
 /**
- * Every group a user or client names, with the switch that shows it in the LDAP directory, rename and delete.
- * Groups are made by giving them to a user.
+ * Every group, those created here and those a user, client or site names, with the switch that shows it in the LDAP
+ * directory, create, rename and delete.
  */
 function GroupsPage() {
   const query = useGroups();
@@ -99,11 +98,16 @@ function GroupsPage() {
   const expose = useSetGroupLdapExposed();
   const groups = query.data ?? [];
   const [renaming, setRenaming] = useState<string | null>(null);
+  const [isCreating, setIsCreating] = useState(false);
+  const newButton = (size?: 'sm') => (
+    <Button variant="info" size={size} iconSlot={<Plus />} content="New group" onClick={() => setIsCreating(true)} />
+  );
 
   return (
     <PageLayout
       title="Groups"
-      description="The groups users hold and clients can be limited to. Add one by giving it to a user."
+      description="The groups users hold and clients can be limited to. Create one here, or by giving it to a user."
+      actionSlot={newButton('sm')}
       contentSlot={
         <>
           {remove.error !== null && (
@@ -117,7 +121,12 @@ function GroupsPage() {
             what="the groups"
             count={groups.length}
             emptySlot={
-              <EmptyState iconSlot={<Tags />} title="No groups yet" description="Give a user a group to add one." />
+              <EmptyState
+                iconSlot={<Tags />}
+                title="No groups yet"
+                description="Create one, or give a user a group."
+                actionSlot={newButton()}
+              />
             }
           />
           <List
@@ -168,6 +177,7 @@ function GroupsPage() {
               );
             })}
           />
+          {isCreating && <NewGroupDialog open onOpenChange={setIsCreating} />}
           {renaming !== null && (
             <RenameGroupDialog
               key={renaming}

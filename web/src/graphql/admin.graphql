@@ -281,6 +281,12 @@ query Groups {
   }
 }
 
+mutation CreateGroup($name: String!, $ldapExposed: Boolean) {
+  createGroup(name: $name, ldapExposed: $ldapExposed) {
+    name
+  }
+}
+
 mutation RenameGroup($name: String!, $newName: String!) {
   renameGroup(name: $name, newName: $newName) {
     name
