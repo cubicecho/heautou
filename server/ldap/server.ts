@@ -27,7 +27,10 @@ import {
 } from './protocol.ts';
 
 /** What the directory reads and records. */
-export type LdapServices = Pick<Services, 'users' | 'clients' | 'protectedSites' | 'settings' | 'throttle' | 'audit'>;
+export type LdapServices = Pick<
+  Services,
+  'users' | 'clients' | 'protectedSites' | 'settings' | 'ldapThrottle' | 'audit'
+>;
 
 /** The only LDAP version this directory speaks. */
 const LDAP_VERSION = 3;
@@ -72,13 +75,13 @@ function usernameOf(name: string, baseDn: string): string | null {
 /**
  * Builds the LDAP server. It does not listen.
  *
- * @param services - The stores, the throttle and the audit log.
+ * @param services - The stores, LDAP's own sign-in throttle and the audit log.
  * @param [overrides] - LDAP settings to replace.
  * @param [now] - The clock, in epoch milliseconds, for how often accepted binds are logged.
  * @returns The server.
  *
  * @remarks
- * Anyone may search the whole tree anonymously. A bind checks a user's password through the sign-in throttle and
+ * Anyone may search the whole tree anonymously. A bind checks a user's password through LDAP's sign-in throttle and
  * answers `invalidCredentials` for every failure. Writes answer `unwillingToPerform`.
  */
 export function createLdapServer(
@@ -87,7 +90,7 @@ export function createLdapServer(
   now: () => number = Date.now,
 ): Server {
   const settings = { ...LDAP_DEFAULTS, ...overrides };
-  const { users, settings: providerSettings, throttle, audit } = services;
+  const { users, settings: providerSettings, ldapThrottle, audit } = services;
   const bindsLogged = createExpiringMap<true>(settings.bindLogSeconds, now);
   const sockets = new Set<Socket>();
 
@@ -131,7 +134,7 @@ export function createLdapServer(
       return null;
     }
     const named = users.list().find((candidate) => candidate.username === username) ?? null;
-    const checked = await checkPassword({ users, throttle }, { ip, username, password });
+    const checked = await checkPassword({ users, throttle: ldapThrottle }, { ip, username, password });
     if (checked.outcome === PasswordCheck.Throttled) {
       recordBind(AuditType.SignInThrottled, ip, username, named);
       return null;

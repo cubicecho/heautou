@@ -21,7 +21,7 @@ export type PasswordCheckResult =
 /** What a password check reads. */
 export interface CredentialDeps {
   users: Pick<UserStore, 'authenticate'>;
-  /** The sign-in throttle every password check shares, on the web and over LDAP. */
+  /** The throttle the check counts against: the web sign-in's, or LDAP's own. */
   throttle: LoginThrottle;
 }
 

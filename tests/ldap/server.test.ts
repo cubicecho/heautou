@@ -197,6 +197,7 @@ describe('LDAP binds and the web sign-in', () => {
   beforeAll(async () => {
     app = await startTestApp();
     await createTestUser(app, { username: 'mallory' });
+    await createTestUser(app, { username: 'trudy' });
     ldap = await startLdap(app);
   });
 
@@ -205,17 +206,28 @@ describe('LDAP binds and the web sign-in', () => {
     await app.close();
   });
 
-  it('share the throttle: failed binds throttle the username on the web too', async () => {
+  it('count failures apart: failed binds throttle LDAP, never the web sign-in', async () => {
     for (let attempt = 0; attempt < RATE_LIMIT_DEFAULTS.failuresPerUsername; attempt += 1) {
       const client = new Client({ url: ldap.url });
       await expect(client.bind('mallory', 'wrong horse')).rejects.toBeInstanceOf(InvalidCredentialsError);
       await client.unbind();
     }
-    expect(app.services.throttle.wait('192.0.2.1', 'mallory')).toBeGreaterThan(0);
+    expect(app.services.ldapThrottle.wait('192.0.2.1', 'mallory')).toBeGreaterThan(0);
+    expect(app.services.throttle.wait('127.0.0.1', 'mallory')).toBe(0);
     const client = new Client({ url: ldap.url });
     await expect(client.bind('mallory', PASSWORD)).rejects.toBeInstanceOf(InvalidCredentialsError);
     await client.unbind();
     const { entries } = await app.services.audit.list({ types: [AuditType.SignInThrottled] });
     expect(entries).toHaveLength(1);
+  });
+
+  it('count failures apart: failed web sign-ins never throttle LDAP', async () => {
+    for (let attempt = 0; attempt < RATE_LIMIT_DEFAULTS.failuresPerUsername; attempt += 1) {
+      app.services.throttle.fail('127.0.0.1', 'trudy');
+    }
+    expect(app.services.throttle.wait('127.0.0.1', 'trudy')).toBeGreaterThan(0);
+    const client = new Client({ url: ldap.url });
+    await client.bind('trudy', PASSWORD);
+    await client.unbind();
   });
 });

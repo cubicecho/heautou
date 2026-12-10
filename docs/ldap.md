@@ -93,8 +93,9 @@ tree. Filters may use `&`, `|`, `!`, `=`, `~=` (the same as `=`), substrings (`u
   an app that took it for a success would let anyone in.
 - SASL binds answer `authMethodNotSupported` (7).
 
-Binds count against the same sign-in throttle as the web sign-in page, per address and per username, so guessing
-over LDAP locks the username on the web too. Failed, throttled and refused binds are in the Activity log with the
+Binds have a sign-in throttle of their own, with the web sign-in's limits per address and per username but separate
+counts: guessing over LDAP slows binds for that username, never the web sign-in, and failures on the web never slow
+binds. Failed, throttled and refused binds are in the Activity log with the
 method `ldap`; an accepted bind is logged once per user every five minutes, since apps bind at every sign-in.
 
 ## Examples

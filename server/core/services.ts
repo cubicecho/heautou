@@ -173,8 +173,10 @@ export interface Services {
   forwardAuth: ForwardAuthConfig;
   /** What became of the admin password reset in the environment, for boot to log. Null when none was set. */
   adminPasswordReset: AdminPasswordResetResult | null;
-  /** Slows password guessing; every password check counts against it, on the web and over LDAP. */
+  /** Slows password guessing on the web: the sign-in page, the admin sign-in and the account page. */
   throttle: LoginThrottle;
+  /** Slows password guessing over LDAP, with failure counts of its own, apart from the web's. */
+  ldapThrottle: LoginThrottle;
   /** The port the LDAP directory listens on, or null when it is off. */
   ldapPort: number | null;
 }
@@ -393,6 +395,7 @@ export async function openServices(settings: ServiceSettings): Promise<Services>
     forwardAuth,
     adminPasswordReset,
     throttle: createLoginThrottle(now),
+    ldapThrottle: createLoginThrottle(now),
     ldapPort: settings.ldapPort ?? null,
   };
 }
