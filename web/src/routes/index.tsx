@@ -52,7 +52,6 @@ function OverviewPage() {
     <PageLayout
       title="Overview"
       description="Point an application at the issuer below. Most only need the discovery URL, a client ID and a secret."
-      width="prose"
       loading={query.isPending}
       contentClassName="gap-6"
       contentSlot={

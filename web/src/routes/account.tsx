@@ -240,7 +240,6 @@ function AccountPage() {
     <PageLayout
       title={me === undefined ? 'Your account' : me.name || me.username}
       description={`Your ${brandName} account, which signs you in to its applications.`}
-      width="prose"
       loading={account.isPending}
       // An admin signs out from the sidebar; anyone else has only this page, so the button is here.
       actionSlot={
