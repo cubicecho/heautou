@@ -56,7 +56,8 @@ group (next).
 
 ## Exposure: who is in the directory
 
-Each row of the **Groups** page has a **Show in LDAP** switch, off for every group to begin with. The directory
+Each row of the **Groups** page has a **Show in LDAP** switch, off for every group to begin with, unless **New
+group** was asked to show it at once. An empty group can be exposed too, ready for the users given it later. The directory
 holds only the exposed groups and their enabled members:
 
 - A user in no exposed group is not in the tree, and a bind as them is refused with `invalidCredentials` (49), as a
@@ -122,12 +123,15 @@ the admin UI shows at once.
 |---|---|
 | `objectClass` | `top`, `groupOfNames`, and `posixGroup` when it has a gid |
 | `cn` | The group's name |
-| `member` | The DN of each enabled user in it |
+| `member` | The DN of each enabled user in it; left out when it has none |
 | `gidNumber` | Its POSIX group id, when its name is a POSIX name |
 | `memberUid` | The username of each enabled member with a POSIX account |
 
-A group is any name a user, a client or a protected site holds, as on the Groups page, so a group may have no
-members. Only exposed groups are in the directory.
+A group is one an admin created with **New group** on the Groups page, or any name a user, a client or a protected
+site holds, so a group may have no members. `groupOfNames` lists `member` as required in some schemas (OpenLDAP's
+core schema), but Heautou, like 389 Directory Server, leaves `member` out of a group with no enabled member rather
+than add a placeholder, and a `posixGroup` with no members has no `memberUid`. Only exposed groups are in the
+directory.
 
 ## POSIX accounts and groups
 
@@ -136,8 +140,8 @@ Hosts that log users in from the directory (sssd, nslcd) need numeric ids. Heaut
 - **uidNumber:** each user gets one when they are made, from 10000 to 39999, in order. Users made before this
   existed are given theirs at the next boot, oldest first. A number is never given out again, not even after its
   user is deleted, so a file a deleted user owned never passes to a new one.
-- **gidNumber:** each group gets one from 40000 to 59999, the first time a user, a client or a protected site is
-  saved with its name. Renaming a group on the Groups
+- **gidNumber:** each group gets one from 40000 to 59999 when an admin creates it, or the first time a user, a
+  client or a protected site is saved with its name. Renaming a group on the Groups
   page keeps its gid; deleting it frees the name but not the number. Renaming a group into one that exists keeps
   the existing group's gid.
 - **Private groups:** each POSIX user also has a group of their own, `cn=<username>,ou=user-groups,<base DN>`, whose
