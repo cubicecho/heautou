@@ -248,7 +248,7 @@ export function factorContent(
   return {
     subject: `${what} was ${change} your ${brandName} account`,
     paragraphs: [greeting(user), `${what} was just ${change} ${user.username} on ${brandName}.`],
-    action: isAdded ? { label: 'Review your second factors', url: accountUrl } : undefined,
+    action: isAdded ? { label: 'Review your second factors', url: `${accountUrl}?section=security` } : undefined,
     footnote: NOT_YOU,
   };
 }
@@ -288,7 +288,7 @@ export function sshKeyAddedContent(
       `An SSH key was just added to ${user.username} on ${brandName}. Hosts that read the directory let it log in as you.`,
       `Fingerprint: ${key.fingerprint}${comment}. Added on ${formatUtcMoment(key.at)}${from}.`,
     ],
-    action: { label: 'Review your SSH keys', url: accountUrl },
+    action: { label: 'Review your SSH keys', url: `${accountUrl}?section=ssh-keys` },
     footnote: NOT_YOU,
   };
 }
