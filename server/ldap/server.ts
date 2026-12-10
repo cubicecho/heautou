@@ -1,5 +1,6 @@
 // The LDAP listener: a read-only LDAPv3 directory of the users and groups, with password binds.
 import { createServer, type Server, type Socket } from 'node:net';
+import { setImmediate as nextTurn } from 'node:timers/promises';
 import { checkPassword, PasswordCheck } from '../account/credentials.ts';
 import { createAddressCheck } from '../core/address-list.ts';
 import { LDAP_TRUSTED_PROXIES_VARIABLE } from '../core/config.ts';
@@ -8,7 +9,8 @@ import { errorMessage } from '../core/errors.ts';
 import { createExpiringMap } from '../core/expiring-map.ts';
 import type { Services } from '../core/services.ts';
 import { MS_PER_SECOND } from '../core/wire.ts';
-import { type AuditEvent, AuditType, actorOf } from '../store/audit.ts';
+import { createRateLimiter } from '../http/rate-limit.ts';
+import { type AuditEvent, AuditType, actorOf, typedUsername } from '../store/audit.ts';
 import { assignPosixIds } from '../store/groups.ts';
 import type { PublicUser } from '../store/users.ts';
 import { BerError, readElement, readHeader } from './ber.ts';
@@ -36,7 +38,7 @@ export type LdapServices = Pick<
   | 'clients'
   | 'protectedSites'
   | 'settings'
-  | 'throttle'
+  | 'ldapThrottle'
   | 'audit'
   | 'posixIds'
   | 'sshKeys'
@@ -55,9 +57,30 @@ const BIND_REFUSED = 'The name or password is wrong.';
 const READ_ONLY = 'This directory is read-only.';
 /** Who an anonymous connection is bound as. */
 const ANONYMOUS = '';
+/** Why a bind whose name is neither a person's DN nor a username was refused, in its `reason` detail. */
+const NOT_A_USER = 'not_a_user';
+/** What a request past the address's rate is told. */
+const TOO_MANY = 'Too many requests from this address. Try again later.';
 
-/** Each server's open connections, so it can be stopped at once. */
-const openSockets = new WeakMap<Server, Set<Socket>>();
+/** The response each kind of request gets, or null for one that has none. A write's is on the request. */
+const RESPONSE_OPS: Readonly<Record<Exclude<RequestKind, typeof RequestKind.Write>, LdapOp | null>> = Object.freeze({
+  [RequestKind.Bind]: LdapOp.BindResponse,
+  [RequestKind.Search]: LdapOp.SearchResultDone,
+  [RequestKind.Extended]: LdapOp.ExtendedResponse,
+  [RequestKind.Unbind]: null,
+  [RequestKind.Abandon]: null,
+});
+
+/** What a server has under way, so it can be stopped at once. */
+interface Running {
+  /** Its open connections. */
+  sockets: Set<Socket>;
+  /** The binds whose password is being checked, which are let finish. */
+  binds: Set<Promise<unknown>>;
+}
+
+/** Each server's connections and binds under way. */
+const runningOf = new WeakMap<Server, Running>();
 
 /**
  * Reads the username a bind names: `uid=<username>,ou=people,<base>`, or a bare username.
@@ -86,13 +109,13 @@ function usernameOf(name: string, baseDn: string): string | null {
 /**
  * Builds the LDAP server. It does not listen.
  *
- * @param services - The stores, the throttle and the audit log.
+ * @param services - The stores, LDAP's own sign-in throttle and the audit log.
  * @param [overrides] - LDAP settings to replace.
  * @param [now] - The clock, in epoch milliseconds, for how often accepted binds are logged.
  * @returns The server.
  *
  * @remarks
- * Anyone may search the whole tree anonymously. A bind checks a user's password through the sign-in throttle and
+ * Anyone may search the whole tree anonymously. A bind checks a user's password through LDAP's sign-in throttle and
  * answers `invalidCredentials` for every failure. Writes answer `unwillingToPerform`.
  *
  * With `LDAP_TRUSTED_PROXIES` set, a connection from any other address is closed before a byte is read, and a
@@ -105,13 +128,18 @@ export function createLdapServer(
   now: () => number = Date.now,
 ): Server {
   const settings = { ...LDAP_DEFAULTS, ...overrides };
-  const { users, settings: providerSettings, throttle, audit } = services;
+  const { users, settings: providerSettings, ldapThrottle, audit } = services;
   const bindsLogged = createExpiringMap<true>(settings.bindLogSeconds, now);
   const refusalsLogged = createExpiringMap<true>(settings.refusalLogSeconds, now);
   const trustedProxies = services.ldapTrustedProxies;
   const isTrustedProxy =
     trustedProxies === null ? null : createAddressCheck(trustedProxies, LDAP_TRUSTED_PROXIES_VARIABLE);
+  const windowSeconds = settings.requestWindowSeconds;
+  const requestsByIp = createRateLimiter({ limit: settings.requestsPerIp, windowSeconds, now });
+  const bindsByIp = createRateLimiter({ limit: settings.bindsPerIp, windowSeconds, now });
   const sockets = new Set<Socket>();
+  const binds = new Set<Promise<unknown>>();
+  const connectionsByIp = new Map<string, number>();
 
   /**
    * Logs a refused connection, once per address and reason every `refusalLogSeconds`.
@@ -129,27 +157,55 @@ export function createLdapServer(
   };
 
   /**
-   * Records a bind against the user it named.
+   * Records a bind against the user it named. A username no user has is kept cut short.
    *
    * @param type - How it went.
    * @param ip - The client's address.
-   * @param username - The username tried.
+   * @param username - The username tried, or null when the name was not a user's.
    * @param named - The user with that username, or null.
    * @param [detail] - What else to keep.
    */
   const recordBind = (
     type: AuditType,
     ip: string,
-    username: string,
+    username: string | null,
     named: PublicUser | null,
     detail: AuditEvent['detail'] = {},
   ): void => {
+    const isUnknownUsername = named === null && username !== null;
     audit.record({
       type,
       actor: named === null ? null : actorOf(named),
       ip,
-      detail: named === null ? { method: LDAP_METHOD, username, ...detail } : { method: LDAP_METHOD, ...detail },
+      detail: isUnknownUsername
+        ? { method: LDAP_METHOD, username: typedUsername(username), ...detail }
+        : { method: LDAP_METHOD, ...detail },
     });
+  };
+
+  /**
+   * Records a refused bind once per address, username and outcome every `refusalLogSeconds`.
+   *
+   * @param type - How it went.
+   * @param ip - The client's address.
+   * @param username - The username tried, or null when the name was not a user's.
+   * @param named - The user with that username, or null.
+   * @param [detail] - What else to keep.
+   */
+  const recordRefusal = (
+    type: AuditType,
+    ip: string,
+    username: string | null,
+    named: PublicUser | null,
+    detail: AuditEvent['detail'] = {},
+  ): void => {
+    const key = `${type} ${ip} ${username?.toLowerCase() ?? ''}`;
+    const isLogged = refusalsLogged.get(key) !== null;
+    if (isLogged) {
+      return;
+    }
+    refusalsLogged.set(key, true);
+    recordBind(type, ip, username, named, detail);
   };
 
   /**
@@ -163,28 +219,35 @@ export function createLdapServer(
   const bindAs = async (name: string, password: string, ip: string): Promise<string | null> => {
     const baseDn = providerSettings.ldapBaseDn().baseDn;
     const username = usernameOf(name, baseDn);
-    if (username === null) {
-      recordBind(AuditType.SignInFailed, ip, name, null);
+    const named =
+      username === null ? null : (users.list().find((candidate) => candidate.username === username) ?? null);
+    if (bindsByIp.isBlocked(ip)) {
+      recordRefusal(AuditType.SignInThrottled, ip, username, named);
       return null;
     }
-    const named = users.list().find((candidate) => candidate.username === username) ?? null;
-    const checked = await checkPassword({ users, throttle }, { ip, username, password });
+    bindsByIp.add(ip);
+    if (username === null) {
+      recordRefusal(AuditType.SignInFailed, ip, null, null, { reason: NOT_A_USER });
+      return null;
+    }
+    const checked = await checkPassword({ users, throttle: ldapThrottle }, { ip, username, password });
     if (checked.outcome === PasswordCheck.Throttled) {
-      recordBind(AuditType.SignInThrottled, ip, username, named);
+      recordRefusal(AuditType.SignInThrottled, ip, username, named);
       return null;
     }
     if (checked.outcome === PasswordCheck.Wrong) {
-      recordBind(AuditType.SignInFailed, ip, username, named);
+      recordRefusal(AuditType.SignInFailed, ip, username, named);
       return null;
     }
     const { user } = checked;
     if (user.disabled) {
-      recordBind(AuditType.SignInRefused, ip, username, user, { reason: 'disabled' });
+      recordRefusal(AuditType.SignInRefused, ip, username, user, { reason: 'disabled' });
       return null;
     }
-    const isLogged = bindsLogged.get(user.id) !== null;
+    const logKey = `${user.id} ${ip}`;
+    const isLogged = bindsLogged.get(logKey) !== null;
     if (!isLogged) {
-      bindsLogged.set(user.id, true);
+      bindsLogged.set(logKey, true);
       recordBind(AuditType.SignInSucceeded, ip, username, user);
     }
     return personDn(user.username, baseDn);
@@ -204,78 +267,137 @@ export function createLdapServer(
     ];
   };
 
-  const server = createServer((socket) => {
-    const peer = socket.remoteAddress ?? '';
-    const isTrusted = isTrustedProxy?.(peer) ?? false;
-    const isAllowed = isTrustedProxy === null || isTrusted;
-    if (!isAllowed) {
-      logRefusal(peer, `it is not in ${LDAP_TRUSTED_PROXIES_VARIABLE}.`);
+  /**
+   * Counts a connection against its client's address, or closes it when that address already holds
+   * `maxConnectionsPerIp`. A trusted proxy's connections are counted against the client its header names, never the
+   * proxy.
+   *
+   * @param socket - The connection.
+   * @param ip - The client's address.
+   * @returns True when the connection may go on.
+   */
+  const admit = (socket: Socket, ip: string): boolean => {
+    const connections = (connectionsByIp.get(ip) ?? 0) + 1;
+    if (connections > settings.maxConnectionsPerIp) {
       socket.destroy();
-      return;
+      return false;
     }
-    sockets.add(socket);
-    socket.on('error', () => socket.destroy());
-    socket.setTimeout(settings.idleSeconds * MS_PER_SECOND, () => socket.destroy());
-    // The client's address: the peer's, or the one a trusted proxy's PROXY header names.
-    let ip = peer;
-    let isAwaitingProxyHeader = true;
-    const headerTimer = isTrusted
-      ? setTimeout(() => {
-          logRefusal(peer, 'its PROXY header took too long.');
-          socket.destroy();
-        }, settings.proxyHeaderTimeoutMs)
-      : null;
-    socket.on('close', () => {
-      sockets.delete(socket);
-      clearTimeout(headerTimer ?? undefined);
+    connectionsByIp.set(ip, connections);
+    socket.once('close', () => {
+      const left = (connectionsByIp.get(ip) ?? 1) - 1;
+      if (left > 0) {
+        connectionsByIp.set(ip, left);
+      } else {
+        connectionsByIp.delete(ip);
+      }
     });
-    let boundAs = ANONYMOUS;
-    let buffered = Buffer.alloc(0);
+    return true;
+  };
 
-    /**
-     * Reads the PROXY header a connection may start with. A trusted proxy's names the client; anyone else's, and a
-     * malformed or oversized one, closes the connection.
-     *
-     * @returns True once the LDAP messages start; false while more bytes are needed, or when the connection was closed.
-     */
-    const takeProxyHeader = (): boolean => {
-      let read: ProxyHeaderRead;
-      try {
-        read = readProxyHeader(buffered, settings.maxProxyHeaderBytes);
-      } catch (error) {
-        logRefusal(peer, errorMessage(error));
-        socket.destroy();
-        return false;
-      }
-      if (read.state === ProxyHeaderState.Incomplete) {
-        return false;
-      }
-      isAwaitingProxyHeader = false;
-      clearTimeout(headerTimer ?? undefined);
-      if (read.state === ProxyHeaderState.Absent) {
-        return true;
-      }
-      if (!isTrusted) {
-        logRefusal(peer, `it sent a PROXY header, and is not in ${LDAP_TRUSTED_PROXIES_VARIABLE}.`);
-        socket.destroy();
-        return false;
-      }
-      ip = read.source ?? peer;
-      buffered = buffered.subarray(read.length);
-      return true;
-    };
+  /**
+   * Serves LDAP on a connection whose client address is known and admitted.
+   *
+   * @param socket - The connection.
+   * @param ip - The client's address, which the per-address limits, the throttle and the audit log use.
+   * @param first - Bytes already read past any PROXY header, which the first request starts with.
+   */
+  const serve = (socket: Socket, ip: string, first: Buffer): void => {
+    let boundAs = ANONYMOUS;
+    /** What has arrived of the next request, as it came. */
+    const chunks: Buffer[] = [];
+    let bufferedBytes = 0;
+    /** The size of the next request once its header has arrived, else 0: reading waits until that much is here. */
+    let awaitedBytes = 0;
+    /** Closes a connection whose request has not arrived whole in time, unless it is not being read. */
+    let incompleteTimer: NodeJS.Timeout | null = null;
+    const incompleteMs = settings.incompleteMessageSeconds * MS_PER_SECOND;
     // Requests are answered one at a time, in the order they came, since a bind changes who later ones run as.
     let queue = Promise.resolve();
+    /** Requests read and not yet answered. */
+    let pending = 0;
+    socket.on('drain', () => socket.resume());
+    socket.on('close', () => {
+      if (incompleteTimer !== null) {
+        clearTimeout(incompleteTimer);
+      }
+    });
+
+    /** Closes the connection, unless it is not being read, in which case the request is given longer. */
+    const closeIncomplete = (): void => {
+      if (socket.isPaused()) {
+        incompleteTimer = setTimeout(closeIncomplete, incompleteMs);
+        return;
+      }
+      socket.destroy();
+    };
 
     /**
-     * Sends messages, unless the client has gone.
+     * Times the request that has begun to arrive: a new one gets `incompleteMessageSeconds`, and none, no time limit.
+     *
+     * @param isNewRequest - Whether a request was read whole since the last call, so what is buffered is another.
+     */
+    const timeIncomplete = (isNewRequest: boolean): void => {
+      const isTimedRequestGone = isNewRequest || bufferedBytes === 0;
+      if (isTimedRequestGone && incompleteTimer !== null) {
+        clearTimeout(incompleteTimer);
+        incompleteTimer = null;
+      }
+      const isUntimedPartial = incompleteTimer === null && bufferedBytes > 0;
+      if (isUntimedPartial) {
+        incompleteTimer = setTimeout(closeIncomplete, incompleteMs);
+      }
+    };
+
+    /**
+     * Sends messages, unless the client has gone. Reading stops while the answers waiting to be sent are past
+     * `maxWriteBufferBytes`, and starts again once they have drained.
      *
      * @param messages - The encoded messages.
      */
     const send = (messages: readonly Buffer[]): void => {
-      if (!socket.destroyed) {
-        socket.write(Buffer.concat(messages));
+      if (socket.destroyed) {
+        return;
       }
+      const isFlushed = socket.write(Buffer.concat(messages));
+      const isBacklogged = !isFlushed || socket.writableLength > settings.maxWriteBufferBytes;
+      if (isBacklogged) {
+        socket.pause();
+      }
+    };
+
+    /**
+     * Waits until the answers waiting to be sent are within `maxWriteBufferBytes`, or the connection has closed.
+     *
+     * @returns Once the next answer may be written.
+     */
+    const writable = async (): Promise<void> => {
+      const isBacklogged = !socket.destroyed && socket.writableLength > settings.maxWriteBufferBytes;
+      if (!isBacklogged) {
+        return;
+      }
+      await new Promise<void>((resolve) => {
+        const done = (): void => {
+          socket.off('drain', done);
+          socket.off('close', done);
+          resolve();
+        };
+        socket.on('drain', done);
+        socket.on('close', done);
+      });
+    };
+
+    /**
+     * Answers one request in its turn, once earlier answers have been sent. Other work runs between two requests.
+     *
+     * @param request - The request.
+     */
+    const answerInTurn = async (request: LdapRequest): Promise<void> => {
+      await nextTurn();
+      await writable();
+      if (!socket.destroyed) {
+        await answer(request);
+      }
+      pending -= 1;
     };
 
     /**
@@ -285,6 +407,14 @@ export function createLdapServer(
      */
     const answer = async (request: LdapRequest): Promise<void> => {
       const { messageId } = request;
+      const responseOp = request.kind === RequestKind.Write ? request.responseOp : RESPONSE_OPS[request.kind];
+      if (responseOp !== null) {
+        if (requestsByIp.isBlocked(ip)) {
+          send([encodeResult(messageId, responseOp, ResultCode.Busy, TOO_MANY)]);
+          return;
+        }
+        requestsByIp.add(ip);
+      }
       switch (request.kind) {
         case RequestKind.Bind: {
           boundAs = ANONYMOUS;
@@ -309,7 +439,9 @@ export function createLdapServer(
             ]);
             return;
           }
-          const bound = await bindAs(request.name, password, ip);
+          const binding = bindAs(request.name, password, ip);
+          binds.add(binding);
+          const bound = await binding.finally(() => binds.delete(binding));
           if (bound === null) {
             send([encodeResult(messageId, LdapOp.BindResponse, ResultCode.InvalidCredentials, BIND_REFUSED)]);
             return;
@@ -347,17 +479,19 @@ export function createLdapServer(
     };
 
     socket.on('data', (chunk: Buffer) => {
-      buffered = Buffer.concat([buffered, chunk]);
-      if (isAwaitingProxyHeader) {
-        const isHeaderTaken = takeProxyHeader();
-        if (!isHeaderTaken) {
-          return;
-        }
+      chunks.push(chunk);
+      bufferedBytes += chunk.length;
+      if (bufferedBytes < awaitedBytes) {
+        return;
       }
+      let buffered = chunks.length === 1 ? chunk : Buffer.concat(chunks, bufferedBytes);
+      chunks.length = 0;
+      let isNewRequest = false;
       try {
         for (;;) {
           const header = readHeader(buffered, 0);
           if (header === null) {
+            awaitedBytes = 0;
             break;
           }
           const size = header.valueStart + header.length;
@@ -367,11 +501,18 @@ export function createLdapServer(
           }
           const read = readElement(buffered, 0);
           if (read === null) {
+            awaitedBytes = size;
             break;
           }
           buffered = buffered.subarray(read.next);
-          const request = decodeRequest(read.element, settings.maxFilterDepth);
-          queue = queue.then(() => answer(request));
+          isNewRequest = true;
+          const request = decodeRequest(read.element, settings);
+          pending += 1;
+          if (pending > settings.maxPendingRequests) {
+            socket.destroy();
+            return;
+          }
+          queue = queue.then(() => answerInTurn(request));
         }
       } catch (error) {
         // A malformed message is not answered: the connection is closed.
@@ -382,27 +523,126 @@ export function createLdapServer(
         socket.destroy();
         return;
       }
+      if (buffered.length > 0) {
+        chunks.push(buffered);
+      }
+      bufferedBytes = buffered.length;
+      timeIncomplete(isNewRequest);
       queue = queue.catch((error: unknown) => {
         console.error(`${LOG_TAG} ${errorMessage(error)}`);
         socket.destroy();
       });
     });
+    if (first.length > 0) {
+      socket.unshift(first);
+    }
+    socket.resume();
+  };
+
+  /**
+   * Reads what a connection starts with before LDAP: a trusted proxy's PROXY header naming the client, if it sends
+   * one. A header from anyone else, a malformed or oversized one, or a trusted proxy's that takes longer than
+   * `proxyHeaderTimeoutMs`, closes the connection. Once the client's address is known, the connection is served.
+   *
+   * @param socket - The connection, not yet read.
+   * @param peer - The connection's own address.
+   * @param isTrusted - Whether the peer is a trusted proxy.
+   */
+  const readPreamble = (socket: Socket, peer: string, isTrusted: boolean): void => {
+    let buffered = Buffer.alloc(0);
+    const headerTimer = isTrusted
+      ? setTimeout(() => {
+          logRefusal(peer, 'its PROXY header took too long.');
+          socket.destroy();
+        }, settings.proxyHeaderTimeoutMs)
+      : undefined;
+    socket.once('close', () => clearTimeout(headerTimer));
+
+    /**
+     * Hands the connection on to LDAP.
+     *
+     * @param ip - The client's address.
+     * @param rest - What followed the header.
+     */
+    const proceed = (ip: string, rest: Buffer): void => {
+      clearTimeout(headerTimer);
+      socket.pause();
+      socket.off('data', onData);
+      const isAdmitted = !isTrusted || admit(socket, ip);
+      if (isAdmitted) {
+        serve(socket, ip, rest);
+      }
+    };
+
+    /**
+     * Reads the connection's first bytes.
+     *
+     * @param chunk - What arrived.
+     */
+    const onData = (chunk: Buffer): void => {
+      buffered = Buffer.concat([buffered, chunk]);
+      let read: ProxyHeaderRead;
+      try {
+        read = readProxyHeader(buffered, settings.maxProxyHeaderBytes);
+      } catch (error) {
+        logRefusal(peer, errorMessage(error));
+        socket.destroy();
+        return;
+      }
+      if (read.state === ProxyHeaderState.Incomplete) {
+        return;
+      }
+      if (read.state === ProxyHeaderState.Absent) {
+        proceed(peer, buffered);
+        return;
+      }
+      if (!isTrusted) {
+        logRefusal(peer, `it sent a PROXY header, and is not in ${LDAP_TRUSTED_PROXIES_VARIABLE}.`);
+        socket.destroy();
+        return;
+      }
+      proceed(read.source ?? peer, buffered.subarray(read.length));
+    };
+    socket.on('data', onData);
+  };
+
+  const server = createServer((socket) => {
+    const peer = socket.remoteAddress ?? '';
+    const isTrusted = isTrustedProxy?.(peer) ?? false;
+    const isAllowed = isTrustedProxy === null || isTrusted;
+    if (!isAllowed) {
+      logRefusal(peer, `it is not in ${LDAP_TRUSTED_PROXIES_VARIABLE}.`);
+      socket.destroy();
+      return;
+    }
+    sockets.add(socket);
+    socket.on('error', () => socket.destroy());
+    socket.on('close', () => sockets.delete(socket));
+    socket.setTimeout(settings.idleSeconds * MS_PER_SECOND, () => socket.destroy());
+    // Only a trusted proxy's client is known later, from its header; anyone else is counted as they connect.
+    const isAdmitted = isTrusted || admit(socket, peer);
+    if (isAdmitted) {
+      readPreamble(socket, peer, isTrusted);
+    }
   });
   server.maxConnections = settings.maxConnections;
-  openSockets.set(server, sockets);
+  runningOf.set(server, { sockets, binds });
   return server;
 }
 
 /**
- * Stops an LDAP server: it takes no more connections, and the open ones are cut off.
+ * Stops an LDAP server: it takes no more connections, the open ones are cut off, and binds whose password is being
+ * checked finish, so their audit entries are recorded before the database closes.
  *
  * @param server - A server `createLdapServer` built.
- * @returns Once it has closed.
+ * @returns Once it has closed and its binds have finished.
  */
-export function closeLdapServer(server: Server): Promise<void> {
+export async function closeLdapServer(server: Server): Promise<void> {
   const closed = new Promise<void>((resolve) => server.close(() => resolve()));
-  for (const socket of openSockets.get(server) ?? []) {
+  const running = runningOf.get(server);
+  for (const socket of running?.sockets ?? []) {
     socket.destroy();
   }
-  return closed;
+  await Promise.allSettled([...(running?.binds ?? [])]);
+  await closed;
 }

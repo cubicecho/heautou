@@ -33,7 +33,7 @@ export function SecretToggle({ isShown, onShownChange }: SecretToggleProps) {
       variant="outline"
       size="icon-sm"
       iconSlot={isShown ? <EyeOff /> : <Eye />}
-      onClick={() => onShownChange(isShown === false)}
+      onClick={() => onShownChange(!isShown)}
     />
   );
 }

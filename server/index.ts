@@ -144,23 +144,35 @@ if (domainProblem !== null) {
 }
 
 /**
- * Starts the LDAP directory.
+ * Starts the LDAP directory. Failing to listen stops the process, once the database is closed; an error after that,
+ * such as a connection it could not accept, is logged.
  *
  * @param directoryPort - `LDAP_PORT`.
- * @returns The listening server.
+ * @returns The server, listening once it has started.
  */
 function startDirectory(directoryPort: number): NetServer {
   const directory = createLdapServer(services);
-  directory.on('error', (error) => {
+  /**
+   * Stops the process when the directory cannot listen.
+   *
+   * @param error - Why it cannot.
+   */
+  const failToListen = (error: Error): void => {
     console.error(`[ldap] Could not listen on port ${directoryPort}: ${errorMessage(error)}`);
-    process.exit(1);
-  });
+    void services
+      .settled()
+      .then(() => database.close())
+      .finally(() => process.exit(1));
+  };
+  directory.once('error', failToListen);
   const trusted = services.ldapTrustedProxies;
   const reach =
     trusted === null
       ? 'Anyone on the network may search it; set LDAP_TRUSTED_PROXIES to take connections only from your TLS proxy.'
       : `Only ${trusted.join(', ')} (LDAP_TRUSTED_PROXIES) may connect, with a PROXY header or without.`;
   return directory.listen(directoryPort, LISTEN_HOST, () => {
+    directory.off('error', failToListen);
+    directory.on('error', (error) => console.error(`[ldap] ${errorMessage(error)}`));
     console.log(
       `[ldap] Read-only directory on ldap://localhost:${directoryPort}, base ${services.settings.ldapBaseDn().baseDn}. ${reach}`,
     );

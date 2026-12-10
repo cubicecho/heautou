@@ -116,11 +116,11 @@ export function createForgotPasswordRouter(deps: ForgotPasswordDeps): Router {
 
   router.post(path, sameOriginJson(deps.origin), express.json({ limit: HTTP_DEFAULTS.bodyLimit }), async (req, res) => {
     const parsed = requestSchema.safeParse(req.body);
-    if (parsed.success === false) {
+    if (!parsed.success) {
       sendRefusal(res, HttpStatus.BadRequest, 'Type your username or email address.');
       return;
     }
-    if (mailer.isOn('forgotPassword') === false) {
+    if (!mailer.isOn('forgotPassword')) {
       sendRefusal(res, HttpStatus.NotFound, 'Resetting a password by email is off. Ask an admin for a link.');
       return;
     }

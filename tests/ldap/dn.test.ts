@@ -1,5 +1,8 @@
 import { DnError, deriveBaseDn, dnKey, escapeDnValue, formatDn, isUnder, parseDn } from '../../server/ldap/dn.ts';
 
+/** How long a million-character value may take to read, in milliseconds. */
+const LONG_VALUE_MS = 250;
+
 describe('distinguished names', () => {
   it('parses components with spaces around the separators', () => {
     expect(parseDn(' uid = ada , ou=people,dc=home ')).toEqual([
@@ -20,6 +23,14 @@ describe('distinguished names', () => {
     ]);
     expect(parseDn('cn=caf\\C3\\A9')[0]?.[0]?.value).toBe('café');
     expect(parseDn('cn=\\ trailing\\ ')[0]?.[0]?.value).toBe(' trailing ');
+    expect(parseDn('cn=a  \\,  b  ,dc=x')[0]?.[0]?.value).toBe('a  ,  b');
+  });
+
+  it('reads a long value in time that grows with its length', () => {
+    const value = 'a'.repeat(1_000_000);
+    const started = performance.now();
+    expect(parseDn(`cn=${value},dc=x`)[0]?.[0]?.value).toBe(value);
+    expect(performance.now() - started).toBeLessThan(LONG_VALUE_MS);
   });
 
   it.each(['uid', 'uid=ada,', '1bad=x', 'cn=a"b', 'cn=a\\'])('refuses %j', (text) => {

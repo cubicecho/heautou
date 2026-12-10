@@ -405,7 +405,7 @@ function ClientsPage() {
   const { apps, others } = groupByApp(clients);
   const hasNoApps = apps.length === 0;
   // Beside the apps, the rest get a section of their own; with no apps they are the whole list.
-  const showsOtherClients = hasNoApps === false && others.length > 0;
+  const showsOtherClients = !hasNoApps && others.length > 0;
   /**
    * One client's row, opening onto its credentials.
    *
@@ -443,7 +443,7 @@ function ClientsPage() {
     />
   );
   const close = (next: boolean): void => {
-    if (next === false) {
+    if (!next) {
       setEditing({ kind: 'closed' });
     }
   };

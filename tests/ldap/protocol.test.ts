@@ -1,4 +1,4 @@
-import { FilterParser, ModifyRequest, SearchRequest } from 'ldapts';
+import { BindRequest, FilterParser, ModifyRequest, SearchRequest } from 'ldapts';
 import { LDAP_DEFAULTS } from '../../server/core/defaults.ts';
 import { BerError, readElement } from '../../server/ldap/ber.ts';
 import { FilterKind } from '../../server/ldap/filter.ts';
@@ -9,6 +9,7 @@ import {
   LdapOp,
   type LdapRequest,
   RequestKind,
+  type RequestLimits,
   ResultCode,
 } from '../../server/ldap/protocol.ts';
 
@@ -16,15 +17,15 @@ import {
  * Decodes one message from its bytes.
  *
  * @param bytes - The message.
- * @param [maxFilterDepth] - How deep filters may nest.
+ * @param [limits] - Request limits to replace.
  * @returns The request.
  */
-function decode(bytes: Buffer, maxFilterDepth = LDAP_DEFAULTS.maxFilterDepth): LdapRequest {
+function decode(bytes: Buffer, limits: Partial<RequestLimits> = {}): LdapRequest {
   const read = readElement(bytes, 0);
   if (read === null) {
     throw new Error('the message is incomplete');
   }
-  return decodeRequest(read.element, maxFilterDepth);
+  return decodeRequest(read.element, { ...LDAP_DEFAULTS, ...limits });
 }
 
 describe('LDAP messages', () => {
@@ -82,8 +83,32 @@ describe('LDAP messages', () => {
       baseDN: '',
       filter: FilterParser.parseString('(!(!(!(uid=a))))'),
     });
-    expect(decode(request.write(), 3)).toMatchObject({ kind: RequestKind.Search });
-    expect(() => decode(request.write(), 2)).toThrow(BerError);
+    expect(decode(request.write(), { maxFilterDepth: 3 })).toMatchObject({ kind: RequestKind.Search });
+    expect(() => decode(request.write(), { maxFilterDepth: 2 })).toThrow(BerError);
+  });
+
+  it('refuses a filter with more parts than the limit, however shallow', () => {
+    const request = new SearchRequest({
+      messageId: 2,
+      baseDN: '',
+      filter: FilterParser.parseString('(|(uid=a)(uid=b)(uid=c))'),
+    });
+    expect(decode(request.write(), { maxFilterNodes: 4 })).toMatchObject({ kind: RequestKind.Search });
+    expect(() => decode(request.write(), { maxFilterNodes: 3 })).toThrow(BerError);
+  });
+
+  it('refuses a bind name, search base or filter value longer than its limit', () => {
+    const longName = `cn=${'a'.repeat(LDAP_DEFAULTS.maxDnBytes)}`;
+    const bind = new BindRequest({ messageId: 4, dn: longName, password: 'pw' });
+    expect(() => decode(bind.write())).toThrow(/bind name/);
+    const search = new SearchRequest({ messageId: 5, baseDN: longName, filter: FilterParser.parseString('(uid=a)') });
+    expect(() => decode(search.write())).toThrow(/search base/);
+    const longValue = new SearchRequest({
+      messageId: 6,
+      baseDN: '',
+      filter: FilterParser.parseString(`(memberOf=${'a'.repeat(LDAP_DEFAULTS.maxValueBytes + 1)})`),
+    });
+    expect(() => decode(longValue.write())).toThrow(/filter value/);
   });
 
   it('reads a write as the response it gets', () => {
@@ -98,6 +123,16 @@ describe('LDAP messages', () => {
   it('refuses a message without an operation, or with one a client does not send', () => {
     expect(() => decode(Buffer.from([0x30, 0x03, 0x02, 0x01, 0x01]))).toThrow(BerError);
     expect(() => decode(Buffer.from([0x30, 0x05, 0x02, 0x01, 0x01, 0x61, 0x00]))).toThrow(BerError);
+  });
+
+  it.each([
+    ['-1', '0201ff'],
+    ['2^31', '0205' + '0080000000'],
+  ])('refuses the message ID %s', (_id, integer) => {
+    const unbind = '4200';
+    const body = integer + unbind;
+    const bytes = Buffer.from(`30${(body.length / 2).toString(16).padStart(2, '0')}${body}`, 'hex');
+    expect(() => decode(bytes)).toThrow(/message ID/);
   });
 
   it('encodes an LDAPResult', () => {

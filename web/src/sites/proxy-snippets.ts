@@ -129,7 +129,7 @@ export function parseUpstream(text: string): Upstream | null {
   }
   const scheme = url.protocol === 'https:' ? 'https' : url.protocol === 'http:' ? 'http' : null;
   const bare = url.pathname === '/' && url.search === '' && url.hash === '';
-  if (scheme === null || bare === false || url.username !== '' || url.password !== '' || url.hostname === '') {
+  if (scheme === null || !bare || url.username !== '' || url.password !== '' || url.hostname === '') {
     return null;
   }
   return {
@@ -241,7 +241,7 @@ function haproxyServer(upstream: Upstream): string {
  */
 export function haproxyConfig(input: SnippetInput): string {
   const hosts = groupByHost(input.sites);
-  const partial = hosts.filter((group) => group.wholeHost === false);
+  const partial = hosts.filter((group) => !group.wholeHost);
   const aclNames = ['host_heautou', 'protected', ...hosts.map((group) => `host_${group.slug}`)].concat(
     partial.map((group) => `prefix_${group.slug}`),
   );

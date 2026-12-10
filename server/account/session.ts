@@ -51,7 +51,7 @@ export function signedInUser(deps: SessionDeps, req: Request): PublicUser | null
   const cookie = sessionTokenOf(req);
   const userId = cookie === null ? null : deps.webSessions.find(cookie);
   const user = userId === null ? null : deps.users.find(userId);
-  return user !== null && user.disabled === false ? user : null;
+  return user !== null && !user.disabled ? user : null;
 }
 
 /**

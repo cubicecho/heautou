@@ -94,7 +94,9 @@ function viaOf(login: { amr?: string[] } | undefined): AppSignInVia {
   if (login.amr?.includes(AuthMethod.Federated)) {
     return AppSignInVia.Upstream;
   }
-  return login.amr?.includes(AuthMethod.Password) === false ? AppSignInVia.Passkey : AppSignInVia.Password;
+  // Only an amr that leaves the password out says passkey: with no amr at all, it was a password.
+  const isWithoutPassword = login.amr?.includes(AuthMethod.Password) === false;
+  return isWithoutPassword ? AppSignInVia.Passkey : AppSignInVia.Password;
 }
 
 /**

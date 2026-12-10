@@ -142,7 +142,7 @@ function GroupsPage() {
               name={renaming}
               open
               onOpenChange={(open) => {
-                if (open === false) {
+                if (!open) {
                   setRenaming(null);
                 }
               }}

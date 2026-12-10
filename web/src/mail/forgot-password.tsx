@@ -32,7 +32,7 @@ export function ForgotPassword({ uid, onBack }: ForgotPasswordProps) {
     },
   });
   const isSent = ask.isSuccess;
-  const isAsking = isSent === false;
+  const isAsking = !isSent;
 
   return (
     <CenteredCardLayout

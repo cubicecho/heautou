@@ -410,7 +410,7 @@ export const userResolvers = {
     ) => {
       const user = loadUser(ctx, args.id);
       const isEnded = await ctx.sessions.endSession(user.id, args.sessionId, ctx.ip);
-      if (isEnded === false) {
+      if (!isEnded) {
         throw notFound(`"${user.username}" has no session "${args.sessionId}".`);
       }
       recordAdminChange(ctx, AuditType.UserSessionEnded, userTarget(user), { sessionId: args.sessionId });

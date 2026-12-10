@@ -462,7 +462,7 @@ export function baseUrlFrom(text: string): string | null {
     return null;
   }
   const isWeb = url.protocol === 'http:' || url.protocol === 'https:';
-  if (isWeb === false || url.search !== '' || url.hash !== '' || url.username !== '' || url.password !== '') {
+  if (!isWeb || url.search !== '' || url.hash !== '' || url.username !== '' || url.password !== '') {
     return null;
   }
   return `${url.origin}${url.pathname}`.replace(/\/+$/, '');

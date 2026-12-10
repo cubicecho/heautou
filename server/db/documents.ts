@@ -750,7 +750,7 @@ export function oidcModelDocument(model: string): DocumentMapping<ModelDocument,
 export function modelOfFile(file: string): string | null {
   const prefix = `${OIDC_DIRECTORY}/`;
   const isModel = file.startsWith(prefix) && file.endsWith(JSON_EXTENSION);
-  if (isModel === false) {
+  if (!isModel) {
     return null;
   }
   const model = file.slice(prefix.length, file.length - JSON_EXTENSION.length);

@@ -97,4 +97,18 @@ describe('settings store', () => {
       expect(store.ldapBaseDn().isSet).toBe(false);
     },
   );
+
+  it('follows the issuer, and warns once, when the saved LDAP base DN is not usable', async () => {
+    const document = await openDocument(db, SETTINGS_DOCUMENT);
+    await document.update((current) => ({ ...current, ldapBaseDn: 'uid=ada,dc=home' }));
+    const store = createSettingsStore(document, 'https://auth.home.lan/oidc');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      expect(store.ldapBaseDn()).toEqual({ baseDn: 'dc=home,dc=lan', isSet: false, derived: 'dc=home,dc=lan' });
+      expect(store.ldapBaseDn().baseDn).toBe('dc=home,dc=lan');
+      expect(warn).toHaveBeenCalledTimes(1);
+    } finally {
+      warn.mockRestore();
+    }
+  });
 });

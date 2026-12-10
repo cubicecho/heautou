@@ -95,7 +95,7 @@ export function createProxySessionStore(
       const key = digest(token);
       const session = document.read()[key];
       const at = now();
-      if (session === undefined || isAlive(session, at) === false) {
+      if (session === undefined || !isAlive(session, at)) {
         return null;
       }
       const isStale = at - session.lastSeenAt >= touchSeconds * MS_PER_SECOND;

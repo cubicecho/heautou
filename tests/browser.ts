@@ -165,7 +165,7 @@ export async function signInToWebApp(
 export async function signInAsAdmin(app: TestApp, username = 'root'): Promise<Browser> {
   const { users } = app.services;
   const exists = users.list().some((user) => user.username === username);
-  if (exists === false) {
+  if (!exists) {
     await createTestUser(app, { username, groups: [ADMIN_DEFAULTS.group] });
   }
   return (await signInToWebApp(app, username)).browser;

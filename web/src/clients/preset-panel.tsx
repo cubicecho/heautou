@@ -65,7 +65,11 @@ function appOption(id: string): SelectEntry {
 const APP_IDS = [
   ...APP_ORDER,
   ...[...PRESETS, ...SITE_PRESETS]
-    .filter((preset) => preset.section === 'apps' && (APP_ORDER as readonly string[]).includes(preset.id) === false)
+    .filter((preset) => {
+      const isApp = preset.section === 'apps';
+      const isPlaced = (APP_ORDER as readonly string[]).includes(preset.id);
+      return isApp && !isPlaced;
+    })
     .map((preset) => preset.id),
 ];
 
@@ -132,7 +136,7 @@ function ConfigView({ config, secret }: { config: PresetConfig; secret?: SecretV
   const shown = (text: string): string =>
     secret === undefined ? text : maskSecret(text, secret.value, secret.isShown);
   const toggleFor = (text: string) =>
-    secret === undefined || secret.value === null || text.includes(secret.value) === false ? null : (
+    secret === undefined || secret.value === null || !text.includes(secret.value) ? null : (
       <SecretToggle isShown={secret.isShown} onShownChange={secret.onShownChange} />
     );
   if (config.format === 'file') {

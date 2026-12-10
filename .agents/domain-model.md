@@ -21,7 +21,7 @@ groups from a read-only LDAP directory and check passwords with a bind.
 app → /oidc/auth → interaction → sign-in page → (password | passkey | upstream) → second factor → grant → code → app
 admin UI → web sign-in (built-in client heautou-admin) → web session → /graphql → store → document → tables
 reverse proxy → /auth/verify → proxy session → grant still stands? user allowed? → 200 + Remote-* headers
-LDAP client → [TLS proxy → PROXY header] → LDAP_PORT → trusted? → bind (checkPassword, shared throttle) | search → tree built from the stores
+LDAP client → [TLS proxy → PROXY header] → LDAP_PORT → trusted? → bind (checkPassword, LDAP's own throttle) | search → tree built from the stores
 app (setup URL) → /oidc/reg with the pairing's token → registration policy → client store (source: paired)
 store change → document in memory → write queue → tables;  audit.record → write queue → audit_entries
 backup: data set → archive (files) → restore: check → data set replaces all → stores reload → provider rebuilt
@@ -43,7 +43,7 @@ Who can change things, and through what. Read from the guards, not the docs.
 | Anyone in a browser | Nobody signed in | The interaction routes, `/setup`, `/set-password`, forgot password | Sign in; make the first admin while `setup.ts` allows; set a password with a valid password link; ask for a reset link when it is on |
 | App (client) | A registered OIDC client | `/oidc/*` (oidc-provider) | Its own grants and tokens; with a setup URL's token its own registration (RFC 7591), then its registration through RFC 7592 |
 | Reverse proxy | An address `createProxyTrust` believes | `/auth/verify`, `/auth/sign-in`, `/auth/callback`, `/auth/sign-out` | Proxy sessions (by signing a user in or out) |
-| LDAP client | Anyone who reaches `LDAP_PORT`, or only `LDAP_TRUSTED_PROXIES` when set | `server/ldap/server.ts`: anonymous searches, password binds | Nothing: writes answer `unwillingToPerform`; failed binds count against the sign-in throttle, under the address a trusted proxy's PROXY header names |
+| LDAP client | Anyone who reaches `LDAP_PORT`, or only `LDAP_TRUSTED_PROXIES` when set | `server/ldap/server.ts`: anonymous searches, password binds | Nothing: writes answer `unwillingToPerform`; failed binds count against LDAP's sign-in throttle; the throttle and every per-address limit use the address a trusted proxy's PROXY header names |
 | Upstream provider | Another OIDC provider or GitHub | `/upstream/:id/callback` | Nothing itself; its answer may create a user or link an identity, as the upstream's settings allow |
 | The server | The running process | Boot and timers | Makes keys on first boot, rotates them at boot when due, imports an older data directory once, sets an admin's password from `RESET_ADMIN_PASSWORD` once, prunes the audit log |
 | Shell operator | Someone with the data, the server stopped | `npm run backup`, `npm run db:migrate` | Replaces all data from an archive; applies migrations |
@@ -155,7 +155,7 @@ Owner: `server/store/audit.ts`.
 | `/graphql`, admin POSTs and the login POST take only same-origin JSON | `sameOriginJson` / `sameOriginPost` in `server/http/guards.ts` |
 | A setup URL works once, for `PAIRING_DEFAULTS.linkSeconds` | `server/oidc/pairing.ts`, `server/store/pairings.ts` |
 | A user outside a client's `allowedGroups`, or disabled, gets no code | `findAccount` in `server/oidc/provider.ts`, the `account_refused` policy check |
-| Every password check, web or LDAP, counts against one sign-in throttle | `checkPassword` in `server/account/credentials.ts`, on `services.throttle` |
+| Every password check counts against a sign-in throttle, reserved before the password is checked: the web's, or LDAP's with failure counts of its own | `checkPassword` in `server/account/credentials.ts`, on `services.throttle` or `services.ldapThrottle` |
 | The LDAP directory never shows a disabled user, a hash or a secret, and changes nothing | `server/ldap/directory.ts`, `server/ldap/server.ts` |
 | A uidNumber or gidNumber is given out once, ever; uids and gids never overlap | `server/store/posix-ids.ts` (counters that only rise, `POSIX_DEFAULTS` ranges) |
 | With `LDAP_TRUSTED_PROXIES` set, no other address reaches the directory, and only those addresses may name a client's | `createLdapServer` in `server/ldap/server.ts` |

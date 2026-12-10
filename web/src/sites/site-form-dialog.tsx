@@ -55,7 +55,7 @@ export function SiteFormDialog({ site, open, onOpenChange, onSaved }: SiteFormDi
       onOpenChange={onOpenChange}
       title={isEdit ? `Edit ${site.name}` : 'New protected site'}
       description="A site behind your reverse proxy that only signed-in users may reach."
-      hasUnsavedChanges={() => form.state.isDefaultValue === false}
+      hasUnsavedChanges={() => !form.state.isDefaultValue}
       wrapperSlot={(parts, { className }) => (
         <form.AppForm>
           <FormElement onSubmit={() => form.handleSubmit()} className={className}>

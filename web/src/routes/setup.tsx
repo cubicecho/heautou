@@ -109,7 +109,7 @@ function SetupPage() {
   );
   // With the setup link or its token in hand, either path is open, so the page says both. Otherwise the other path
   // waits behind a disclosure, since a fresh install has no user to promote.
-  const isFresh = linkToken === null && asksForToken === false;
+  const isFresh = linkToken === null && !asksForToken;
   const existingUser = (
     <Collapsible
       title="Make an existing user the admin"

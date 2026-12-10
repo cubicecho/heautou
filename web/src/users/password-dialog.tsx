@@ -37,7 +37,7 @@ export function PasswordDialog({ user, open, onOpenChange }: PasswordDialogProps
       onOpenChange={onOpenChange}
       title={`Set ${user.username}'s password`}
       description="The old password stops working. Sessions already signed in stay signed in."
-      hasUnsavedChanges={() => form.state.isDefaultValue === false}
+      hasUnsavedChanges={() => !form.state.isDefaultValue}
       wrapperSlot={(parts, { className }) => (
         <form.AppForm>
           <FormElement onSubmit={() => form.handleSubmit()} className={className}>

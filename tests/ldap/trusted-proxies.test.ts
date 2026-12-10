@@ -194,17 +194,51 @@ describe('the LDAP directory behind a proxy', () => {
     for (let attempt = 0; attempt < RATE_LIMIT_DEFAULTS.failuresPerIp; attempt += 1) {
       await bindThrough(port, proxyV2(CLIENT_V4), `guess${attempt}`, 'wrong');
     }
-    expect(app.services.throttle.wait(CLIENT_V4, 'someone')).toBeGreaterThan(0);
-    expect(app.services.throttle.wait('127.0.0.1', 'someone')).toBe(0);
+    expect(app.services.ldapThrottle.wait(CLIENT_V4, 'someone')).toBeGreaterThan(0);
+    expect(app.services.ldapThrottle.wait('127.0.0.1', 'someone')).toBe(0);
     expect(await bindThrough(port, proxyV2('198.51.100.1'), 'ada', PASSWORD)).toBe(RESULT.success);
   });
 
   it('keeps a trusted peer’s own address when it sends no header or a v2 LOCAL one', async () => {
     const { port } = await start(['127.0.0.1']);
     expect(await bindThrough(port, Buffer.alloc(0), 'eve', 'wrong')).toBe(RESULT.invalidCredentials);
-    expect(await bindThrough(port, proxyV2(null), 'eve', 'wrong')).toBe(RESULT.invalidCredentials);
-    expect(await failedBindIps(app, 'eve')).toEqual(['127.0.0.1', '127.0.0.1']);
+    expect(await bindThrough(port, proxyV2(null), 'eve2', 'wrong')).toBe(RESULT.invalidCredentials);
+    expect(await failedBindIps(app, 'eve')).toEqual(['127.0.0.1']);
+    expect(await failedBindIps(app, 'eve2')).toEqual(['127.0.0.1']);
     expect(await bindThrough(port, proxyV2(null), 'ada', PASSWORD)).toBe(RESULT.success);
+  });
+
+  it('caps connections and requests per client the header names, never per proxy', async () => {
+    const { port } = await start(['127.0.0.1'], { maxConnectionsPerIp: 2, bindsPerIp: 2 });
+    const held: RawConnection[] = [];
+    for (const client of ['198.51.100.1', '198.51.100.2', '198.51.100.3']) {
+      const connection = await open(port);
+      connection.socket.write(proxyV1(client));
+      held.push(connection);
+    }
+    expect(await bindThrough(port, proxyV1('198.51.100.4'), 'ada', PASSWORD)).toBe(RESULT.success);
+
+    const sameClient = await open(port);
+    sameClient.socket.write(proxyV1('198.51.100.1'));
+    const another = await open(port);
+    another.socket.write(proxyV1('198.51.100.1'));
+    expect(await closesSoon(another)).toBe(true);
+    for (const connection of [...held, sameClient]) {
+      expect(connection.socket.destroyed).toBe(false);
+      connection.socket.destroy();
+    }
+
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      await bindThrough(port, proxyV1(CLIENT_V4), 'ada', 'wrong');
+    }
+    await app.services.audit.settled();
+    const { entries } = await app.services.audit.list({ types: [AuditType.SignInThrottled] });
+    expect(await bindThrough(port, proxyV1(CLIENT_V4), 'ada', PASSWORD)).toBe(RESULT.invalidCredentials);
+    expect(await bindThrough(port, proxyV1('198.51.100.9'), 'ada', PASSWORD)).toBe(RESULT.success);
+    await app.services.audit.settled();
+    const after = await app.services.audit.list({ types: [AuditType.SignInThrottled] });
+    expect(after.entries.length - entries.length).toBe(1);
+    expect(after.entries[0]?.ip).toBe(CLIENT_V4);
   });
 
   it('closes a connection whose header is slow, oversized, malformed or UNKNOWN', async () => {

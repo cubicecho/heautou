@@ -51,7 +51,7 @@ export function useDownloadBackup() {
   return useMutation({
     mutationFn: async (includeSessions: boolean) => {
       const response = await postJson(BACKUP_URL, { includeSessions });
-      if (response.ok === false) {
+      if (!response.ok) {
         await jsonReply(response, z.never());
       }
       const name = FILE_NAME.exec(response.headers.get('content-disposition') ?? '')?.[1] ?? FALLBACK_NAME;

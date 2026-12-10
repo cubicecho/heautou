@@ -310,12 +310,15 @@ export interface AuditSettings {
   pruneEveryEntries: number;
   /** How many of their own sign-ins a user sees on their account page. */
   accountEntries: number;
+  /** Longest username an entry keeps for a sign-in no user has, in characters. A longer one is cut short. */
+  maxUsernameLength: number;
 }
 
 export const AUDIT_DEFAULTS: Readonly<AuditSettings> = /* @__PURE__ */ Object.freeze({
   keptEntries: 20_000,
   pruneEveryEntries: 100,
   accountEntries: 20,
+  maxUsernameLength: 128,
 });
 
 /** How second factors (an authenticator app, recovery codes, passkeys) are made and checked. */
@@ -567,7 +570,7 @@ export interface LdapSettings {
   idleSeconds: number;
   /** Most connections open at once. */
   maxConnections: number;
-  /** How long one user's accepted binds are logged once, in seconds, since apps bind at every sign-in. */
+  /** How long one user's accepted binds from one address are logged once, in seconds: apps bind at every sign-in. */
   bindLogSeconds: number;
   /** How deeply a search filter's and, or and not may nest. A deeper one closes the connection. */
   maxFilterDepth: number;
@@ -575,20 +578,53 @@ export interface LdapSettings {
   proxyHeaderTimeoutMs: number;
   /** Largest PROXY protocol header taken, in bytes. A bigger one closes the connection. */
   maxProxyHeaderBytes: number;
-  /** How long refused connections from one address are logged once, in seconds. */
+  /** Most parts one search filter may have, every and, or, not and comparison counted. More close the connection. */
+  maxFilterNodes: number;
+  /** Longest DN a bind or a search base may name, in bytes. A longer one closes the connection. */
+  maxDnBytes: number;
+  /** Longest attribute name, value or substring a request may send, in bytes. A longer one closes the connection. */
+  maxValueBytes: number;
+  /** Most requests one connection may have waiting for their answers. More close the connection. */
+  maxPendingRequests: number;
+  /** Most answer bytes waiting to be sent on one connection before it stops reading requests until they are. */
+  maxWriteBufferBytes: number;
+  /** Requests one address may send per window. Past it, each is answered `busy`. */
+  requestsPerIp: number;
+  /** Binds with a password one address may send per window. Past it, each is refused without checking it. */
+  bindsPerIp: number;
+  /** The window `requestsPerIp` and `bindsPerIp` are counted in, in seconds. */
+  requestWindowSeconds: number;
+  /**
+   * How long a refusal is logged once, in seconds: a refused connection once per address, a refused bind once per
+   * address and username.
+   */
   refusalLogSeconds: number;
+  /** Most connections open at once from one client address. More are closed as they open. */
+  maxConnectionsPerIp: number;
+  /** How long the rest of a request may take to arrive once it has begun, in seconds. */
+  incompleteMessageSeconds: number;
 }
 
 export const LDAP_DEFAULTS: Readonly<LdapSettings> = /* @__PURE__ */ Object.freeze({
   sizeLimit: 1000,
   maxMessageBytes: 65_536,
-  idleSeconds: 600,
+  idleSeconds: 300,
   maxConnections: 256,
   bindLogSeconds: 300,
   maxFilterDepth: 32,
   proxyHeaderTimeoutMs: 5000,
   maxProxyHeaderBytes: 512,
+  maxFilterNodes: 256,
+  maxDnBytes: 1024,
+  maxValueBytes: 1024,
+  maxPendingRequests: 128,
+  maxWriteBufferBytes: 1_048_576,
+  requestsPerIp: 600,
+  bindsPerIp: 60,
+  requestWindowSeconds: 60,
   refusalLogSeconds: 300,
+  maxConnectionsPerIp: 32,
+  incompleteMessageSeconds: 15,
 });
 
 /**

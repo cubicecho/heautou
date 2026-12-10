@@ -58,7 +58,7 @@ const WEB_DIST = fileURLToPath(new URL('../../dist', import.meta.url));
  * @returns The app.
  */
 export function createApp(services: Services): Express {
-  const isDev = isProduction() === false;
+  const isDev = !isProduction();
   const yoga = createYoga<{ req: Request; res: Response }, Context>({
     schema: createSchema(services.db),
     graphqlEndpoint: GRAPHQL_ENDPOINT,

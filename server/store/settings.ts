@@ -188,7 +188,7 @@ function parseBaseDn(baseDn: string): string {
   }
   const components = parsed.flat().map(({ type, value }) => ({ type: type.toLowerCase(), value }));
   const isContainer = components.every(({ type, value }) => BASE_DN_TYPES.has(type) && value.trim() !== '');
-  if (isContainer === false) {
+  if (!isContainer) {
     throw badInput('baseDn: use dc, o and ou components only, such as dc=home,dc=lan');
   }
   return formatDn(
@@ -217,8 +217,34 @@ export function createSettingsStore(document: DataDocument<SettingsDocument>, is
     };
   };
   const derivedBaseDn = deriveBaseDn(issuer);
+  /** The last saved base DN read, and whether it is usable, so each is checked and warned about once. */
+  let lastChosen: { text: string; isUsable: boolean } | null = null;
+  /**
+   * Says whether a saved base DN is usable: a restored backup may hold one `setLdapBaseDn` never checked. One that
+   * isn't is warned about once.
+   *
+   * @param chosen - The saved base DN.
+   * @returns Whether the directory can use it.
+   */
+  const isUsableBaseDn = (chosen: string): boolean => {
+    if (lastChosen?.text === chosen) {
+      return lastChosen.isUsable;
+    }
+    let isUsable = true;
+    try {
+      parseBaseDn(chosen);
+    } catch (error) {
+      isUsable = false;
+      console.warn(
+        `[ldap] The saved LDAP base DN is not usable (${errorMessage(error)}), so the directory uses ${derivedBaseDn}. Set it again under Settings, LDAP.`,
+      );
+    }
+    lastChosen = { text: chosen, isUsable };
+    return isUsable;
+  };
   const ldapBaseDn = (): LdapBaseDnSetting => {
-    const chosen = document.read().ldapBaseDn;
+    const saved = document.read().ldapBaseDn;
+    const chosen = saved !== undefined && isUsableBaseDn(saved) ? saved : undefined;
     return { baseDn: chosen ?? derivedBaseDn, isSet: chosen !== undefined, derived: derivedBaseDn };
   };
   const posixAccounts = (): PosixAccountSettings => {

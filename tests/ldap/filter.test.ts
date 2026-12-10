@@ -30,6 +30,14 @@ describe('filters', () => {
     expect(matchesFilter(equals('memberOf', 'cn=admins'), ADA)).toBe(false);
   });
 
+  it('matches one memberOf filter against many entries, each by its own groups', () => {
+    const filter = equals('memberOf', 'CN=Admins,OU=Groups,DC=home,DC=lan');
+    const grace: Attributes = { uid: ['grace'], memberOf: ['cn=users,ou=groups,dc=home,dc=lan'] };
+    const hedy: Attributes = { uid: ['hedy'], memberOf: ['cn=users,ou=groups,dc=home,dc=lan', ...ADA.memberOf] };
+    expect([ADA, grace, hedy, grace].map((entry) => matchesFilter(filter, entry))).toEqual([true, false, true, false]);
+    expect(matchesFilter(equals('member', 'not a name'), { member: ['not a name'] })).toBe(false);
+  });
+
   it('matches substrings in order', () => {
     const substrings = (initial: string | null, any: string[], final: string | null): Filter => ({
       kind: FilterKind.Substrings,
@@ -42,6 +50,8 @@ describe('filters', () => {
     expect(matchesFilter(substrings(null, ['love'], 'lace'), ADA)).toBe(true);
     expect(matchesFilter(substrings(null, ['lace', 'love'], null), ADA)).toBe(false);
     expect(matchesFilter(substrings('ada lovel', [], 'velace'), ADA)).toBe(false);
+    // U+0130 lower-cases to two characters, both taken by the any part, so the final part has nothing left.
+    expect(matchesFilter(substrings(null, ['\u0130'], '\u0307'), { cn: ['\u0130'] })).toBe(false);
   });
 
   it('combines with and, or and not, and matches nothing on an attribute the entry lacks', () => {

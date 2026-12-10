@@ -122,7 +122,7 @@ export function createPictureRouter(deps: PictureDeps): Router {
    */
   const setFrom = async (req: Request, res: Response, userId: string, actor: AuditActor): Promise<void> => {
     const body: unknown = req.body;
-    if (Buffer.isBuffer(body) === false) {
+    if (!Buffer.isBuffer(body)) {
       sendRefusal(res, HttpStatus.BadRequest, 'Send the image as the body.');
       return;
     }
@@ -190,7 +190,7 @@ export function createPictureRouter(deps: PictureDeps): Router {
   router.get(PICTURE_PATH.picture, async (req, res) => {
     const user = users.find(String(req.params.id));
     const version = user?.pictureVersion ?? null;
-    if (user === null || version === null || pictures.isEnabled === false) {
+    if (user === null || version === null || !pictures.isEnabled) {
       sendRefusal(res, HttpStatus.NotFound, 'This user has no picture.');
       return;
     }

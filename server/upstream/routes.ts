@@ -101,7 +101,7 @@ export function createUpstreamRouter(deps: UpstreamRouteDeps): Router {
     const parsed = ticketSchema.safeParse(req.body);
     const outcome = parsed.success ? upstreamFlows.takeForAccount(parsed.data.ticket) : null;
     const isTheirs = outcome !== null && outcome.start.purpose === FlowPurpose.Link && outcome.start.userId === user.id;
-    if (outcome === null || isTheirs === false) {
+    if (outcome === null || !isTheirs) {
       sendRefusal(res, HttpStatus.BadRequest, 'That link took too long or was already used. Try again.');
       return;
     }
@@ -144,7 +144,7 @@ export function createUpstreamRouter(deps: UpstreamRouteDeps): Router {
 
   router.post(ACCOUNT_UPSTREAM_PATH.unlink, ...json, signedIn, async (req, res) => {
     const user = viewerOf(res);
-    const isLastWayIn = user.hasPassword === false && upstreams.linksOf(user.id).length <= 1;
+    const isLastWayIn = !user.hasPassword && upstreams.linksOf(user.id).length <= 1;
     if (isLastWayIn) {
       sendRefusal(
         res,

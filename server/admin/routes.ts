@@ -94,7 +94,7 @@ export function requireAdmin(deps: SessionDeps): RequestHandler {
       sendRefusal(res, HttpStatus.Unauthorized, 'Sign in to the admin UI first.');
       return;
     }
-    if (isAdmin(viewer) === false) {
+    if (!isAdmin(viewer)) {
       sendRefusal(res, HttpStatus.Forbidden, `"${viewer.username}" is not in the "${ADMIN_DEFAULTS.group}" group.`);
       return;
     }
@@ -194,7 +194,7 @@ export function createAdminRouter(deps: AdminDeps): Router {
     const query = callbackQuerySchema.safeParse(req.query);
     const isOurs =
       login.success && query.success && login.data.expiresAt > Date.now() && login.data.state === query.data.state;
-    if (isOurs === false) {
+    if (!isOurs) {
       showError(res, AdminError.signInFailed, 'The sign-in expired or began in another browser. Try again.');
       return;
     }
@@ -243,12 +243,12 @@ export function createAdminRouter(deps: AdminDeps): Router {
   });
 
   router.get(ADMIN_PATH.setup, (_req, res) => {
-    res.json({ needed: setup.isNeeded(), tokenRequired: setup.isOpen() === false });
+    res.json({ needed: setup.isNeeded(), tokenRequired: !setup.isOpen() });
   });
 
   router.post(ADMIN_PATH.setup, guard, express.json({ limit: HTTP_DEFAULTS.bodyLimit }), async (req, res) => {
     const parsed = setupSchema.safeParse(req.body);
-    if (parsed.success === false) {
+    if (!parsed.success) {
       sendRefusal(res, HttpStatus.BadRequest, 'Send a username and a password.');
       return;
     }
@@ -259,18 +259,18 @@ export function createAdminRouter(deps: AdminDeps): Router {
       sendTooMany(res, wait);
       return;
     }
-    if (setup.isNeeded() === false) {
+    if (!setup.isNeeded()) {
       sendRefusal(res, HttpStatus.Conflict, 'There is an admin already. Sign in instead.');
       return;
     }
     const hasToken = token !== undefined && token !== '';
-    if (hasToken && setup.matches(token) === false) {
+    if (hasToken && !setup.matches(token)) {
       throttle.fail(ip, username);
       sendRefusal(res, HttpStatus.Forbidden, 'That setup token is not this boot’s. Copy the one in the server log.');
       return;
     }
     const existing = users.list().find((user) => user.username === username) ?? null;
-    if (hasToken === false && existing !== null) {
+    if (!hasToken && existing !== null) {
       sendRefusal(
         res,
         HttpStatus.Forbidden,
@@ -278,7 +278,7 @@ export function createAdminRouter(deps: AdminDeps): Router {
       );
       return;
     }
-    if (hasToken === false && setup.isOpen() === false) {
+    if (!hasToken && !setup.isOpen()) {
       sendRefusal(
         res,
         HttpStatus.Forbidden,

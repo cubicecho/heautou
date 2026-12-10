@@ -226,7 +226,7 @@ export const mailResolvers = {
      */
     sendTestEmail: async (_parent: unknown, args: { to?: string | null }, ctx: Context): Promise<string> => {
       const to = (args.to ?? '').trim() || ctx.viewer.email;
-      if (ADDRESS_PATTERN.test(to) === false) {
+      if (!ADDRESS_PATTERN.test(to)) {
         throw badInput('Give an address to send the test to: your account has none.');
       }
       try {
@@ -255,7 +255,7 @@ export const mailResolvers = {
       ctx: Context,
     ): Promise<{ link: { url: string; expiresAt: string }; sentTo: string; error: string | null }> => {
       const user = loadUser(ctx, args.id);
-      if (ctx.mail.isConfigured() === false) {
+      if (!ctx.mail.isConfigured()) {
         throw badInput('Email is not set up. Set up an SMTP server under Settings first.');
       }
       if (user.email === '') {

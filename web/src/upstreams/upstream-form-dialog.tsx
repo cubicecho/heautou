@@ -92,13 +92,14 @@ interface UpstreamFormDialogProps {
  */
 export function UpstreamFormDialog({ upstream, open, onOpenChange }: UpstreamFormDialogProps) {
   const isEdit = upstream !== null;
-  const isNew = isEdit === false;
+  const isNew = !isEdit;
   const create = useCreateUpstream();
   const update = useUpdateUpstream();
   const failure = isEdit ? update.error : create.error;
   const groupOptions = useGroupOptions();
-  // Whether SECRET_KEY seals the client secret, so the field says what happens to it.
-  const isSealed = useBackupInfo().data?.isSealed;
+  // Whether SECRET_KEY seals the client secret, so the field says what happens to it. Only an explicit false
+  // means plain text: while the answer loads, the field says sealed.
+  const isKeptPlain = useBackupInfo().data?.isSealed === false;
   // The ID the name last made, so a typed-over ID stops following the name.
   const autoId = useRef('');
   const [isAdvancedOpen, setAdvancedOpen] = useState(() => hasAdvanced(upstream));
@@ -171,7 +172,7 @@ export function UpstreamFormDialog({ upstream, open, onOpenChange }: UpstreamFor
       title={isEdit ? `Edit ${upstream.name}` : 'New sign-in provider'}
       description="Lets users sign in with an account they have elsewhere, such as Google, GitHub or a company identity provider."
       size="lg"
-      hasUnsavedChanges={() => form.state.isDefaultValue === false}
+      hasUnsavedChanges={() => !form.state.isDefaultValue}
       wrapperSlot={(parts, { className }) => (
         <form.AppForm>
           <FormElement onSubmit={() => form.handleSubmit()} className={className}>
@@ -250,11 +251,11 @@ export function UpstreamFormDialog({ upstream, open, onOpenChange }: UpstreamFor
                         placeholder={issuerExample}
                         description="Its discovery document is read from here, under /.well-known/openid-configuration."
                         validators={{
-                          onChange: ({ value, fieldApi }) =>
-                            UPSTREAM_KINDS[upstreamKindOf(fieldApi.form.getFieldValue('kind'))].hasIssuer === false ||
-                            URL.canParse(value.trim())
-                              ? undefined
-                              : 'Give the issuer’s https URL.',
+                          onChange: ({ value, fieldApi }) => {
+                            const kind = UPSTREAM_KINDS[upstreamKindOf(fieldApi.form.getFieldValue('kind'))];
+                            const isValid = !kind.hasIssuer || URL.canParse(value.trim());
+                            return isValid ? undefined : 'Give the issuer’s https URL.';
+                          },
                         }}
                       />
                     )
@@ -274,7 +275,7 @@ export function UpstreamFormDialog({ upstream, open, onOpenChange }: UpstreamFor
                   label="Client secret"
                   autoComplete="off"
                   placeholder={upstream?.hasClientSecret ? 'Saved. Leave blank to keep it.' : undefined}
-                  description={`${isSealed === false ? 'Kept in plain text until SECRET_KEY is set' : 'Kept sealed under SECRET_KEY'}, and never shown again. Leave it blank for a public client.`}
+                  description={`${isKeptPlain ? 'Kept in plain text until SECRET_KEY is set' : 'Kept sealed under SECRET_KEY'}, and never shown again. Leave it blank for a public client.`}
                 />
                 <InputField
                   form={form}

@@ -18,12 +18,12 @@ export function requiresSsl(url: string): boolean {
     return false;
   }
   const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
-  const isDotless = host.includes('.') === false && host.includes(':') === false;
+  const isDotless = !host.includes('.') && !host.includes(':');
   const isLocal =
     host === 'localhost' ||
     isDotless ||
     PRIVATE_IPV4.test(host) ||
     PRIVATE_IPV6.test(host) ||
     PRIVATE_SUFFIXES.some((suffix) => host.endsWith(suffix));
-  return isLocal === false;
+  return !isLocal;
 }

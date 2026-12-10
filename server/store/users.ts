@@ -55,7 +55,7 @@ export function isAdmin(user: Pick<User, 'groups'>): boolean {
  * @returns True for an admin who is not disabled.
  */
 function isActiveAdmin(user: Pick<User, 'groups' | 'disabled'>): boolean {
-  return isAdmin(user) && user.disabled === false;
+  return isAdmin(user) && !user.disabled;
 }
 
 const USERNAME_PATTERN = /^[A-Za-z0-9._@-]+$/;
@@ -190,7 +190,7 @@ export function createUserStore(
    * with no admin yet may change freely: the setup link makes the first one.
    */
   const assertAdminRemains = (next: User[]): void => {
-    const isLosingLastAdmin = stored().some(isActiveAdmin) && next.some(isActiveAdmin) === false;
+    const isLosingLastAdmin = stored().some(isActiveAdmin) && !next.some(isActiveAdmin);
     if (isLosingLastAdmin) {
       throw badInput(
         `groups: keep at least one enabled user in "${ADMIN_DEFAULTS.group}", or no one can sign in here.`,

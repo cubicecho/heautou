@@ -106,12 +106,12 @@ export function createDataSet(store: DocumentStore): DataSet {
     exportFiles: (options) =>
       queue.run(async () => {
         const files: Record<string, string> = {};
-        const isTaken = (file: string): boolean => options.skipped.includes(file) === false;
+        const isTaken = (file: string): boolean => !options.skipped.includes(file);
         for (const mapping of DOCUMENT_MAPPINGS) {
           const file = archivePathOf(mapping.name);
           const document: unknown = await readDocument(db, mapping);
           const isUntouched = JSON.stringify(document) === JSON.stringify(mapping.fallback);
-          if (isTaken(file) && isUntouched === false) {
+          if (isTaken(file) && !isUntouched) {
             files[file] = `${JSON.stringify(document, null, JSON_INDENT)}\n`;
           }
         }

@@ -17,7 +17,7 @@ export function ProfilePictureSection({ isAdmin }: { isAdmin: boolean }) {
   const set = useSetAccountPicture();
   const remove = useRemoveAccountPicture();
   const data = picture.data;
-  const isHidden = data?.isEnabled === false && isAdmin === false;
+  const isHidden = data?.isEnabled === false && !isAdmin;
   if (isHidden) {
     return null;
   }

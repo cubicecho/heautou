@@ -145,9 +145,16 @@ tree. Filters may use `&`, `|`, `!`, `=`, `~=` (the same as `=`), substrings (`u
   an app that took it for a success would let anyone in.
 - SASL binds answer `authMethodNotSupported` (7).
 
-Binds count against the same sign-in throttle as the web sign-in page, per address and per username, so guessing
-over LDAP locks the username on the web too. Failed, throttled and refused binds are in the Activity log with the
-method `ldap`; an accepted bind is logged once per user every five minutes, since apps bind at every sign-in.
+Binds have a sign-in throttle of their own, with the web sign-in's limits per address and per username but separate
+counts: guessing over LDAP slows binds for that username, never the web sign-in, and failures on the web never slow
+binds. One address may hold at most 32 connections and send at most 60 binds with a password and 600 requests a
+minute; past that a bind is
+refused without its password being checked and any other request answers `busy` (51).
+
+Failed, throttled and refused binds are in the Activity log with the method `ldap`, each once per address and
+username every five minutes; a name that is neither a person's DN nor a username is logged as `not_a_user`, without
+the name, and an unknown username is cut to 128 characters. An accepted bind is logged once per user and address every
+five minutes, since apps bind at every sign-in.
 
 ## Examples
 
@@ -206,7 +213,7 @@ enumerate = false
 
 `ldap_group_search_base` covers both `ou=groups` and `ou=user-groups`, so each user's private group resolves. The
 directory is anonymous to read, so sssd needs no bind DN. `auth_provider = ldap` checks passwords with a bind, which
-counts against the sign-in throttle like the web sign-in. A host that should only take SSH keys can set
+counts against LDAP's sign-in throttle. A host that should only take SSH keys can set
 `auth_provider = none`. To let only one group log in, add
 `access_provider = simple` and `simple_allow_groups = servers`.
 
@@ -247,7 +254,8 @@ Heautou serves plain LDAP. To give apps `ldaps://`, put a proxy that terminates 
 - A connection from any other address is closed before a byte is read, and logged once per address every five
   minutes. Only the proxy reaches the plain port.
 - The proxy may send a PROXY protocol header (v1, or v2 as HAProxy's `send-proxy-v2`) first. Its client address
-  is then the one binds are throttled and logged under, rather than the proxy's. Only TCP over IPv4 or IPv6 is
+  is then the one binds are throttled and logged under, rather than the proxy's, and the per-address limits
+  (connections, requests and binds) count it too: clients behind the proxy never share the proxy's allowance. Only TCP over IPv4 or IPv6 is
   taken; a v2 LOCAL header (a health check) and no header at all keep the proxy's address. An `UNKNOWN`,
   malformed or oversized header, or one not finished within five seconds, closes the connection.
 

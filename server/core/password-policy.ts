@@ -107,7 +107,7 @@ export function createPasswordPolicy(
         headers: { 'Add-Padding': 'true' },
         signal: AbortSignal.timeout(breachTimeoutMs),
       });
-      const isRefused = response.ok === false;
+      const isRefused = !response.ok;
       if (isRefused) {
         console.warn(`[passwords] Have I Been Pwned answered ${response.status}; the password was accepted unchecked.`);
         return false;

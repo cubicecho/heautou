@@ -58,14 +58,14 @@ export const claimNameSchema = z
   .string()
   .trim()
   .regex(CLAIM_NAME_PATTERN, CLAIM_NAME_MESSAGE)
-  .refine((name) => RESERVED_CLAIMS.has(name) === false, { error: 'that claim is set by the provider' });
+  .refine((name) => !RESERVED_CLAIMS.has(name), { error: 'that claim is set by the provider' });
 
 /** The claim a client reads groups from: `groups`, or a name of the operator's own such as `roles`. */
 export const groupsClaimSchema = z
   .string()
   .trim()
   .regex(CLAIM_NAME_PATTERN, CLAIM_NAME_MESSAGE)
-  .refine((name) => name === DEFAULT_GROUPS_CLAIM || RESERVED_CLAIMS.has(name) === false, {
+  .refine((name) => name === DEFAULT_GROUPS_CLAIM || !RESERVED_CLAIMS.has(name), {
     error: 'that claim is set by the provider',
   });
 

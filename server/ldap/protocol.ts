@@ -1,4 +1,6 @@
 // LDAPv3 messages (RFC 4511): the requests a read-only directory reads, and the responses it writes.
+
+import type { LdapSettings } from '../core/defaults.ts';
 import {
   type BerElement,
   BerError,
@@ -47,6 +49,7 @@ export const ResultCode = {
   NoSuchObject: 32,
   InvalidDnSyntax: 34,
   InvalidCredentials: 49,
+  Busy: 51,
   UnwillingToPerform: 53,
 } as const;
 export type ResultCode = (typeof ResultCode)[keyof typeof ResultCode];
@@ -90,6 +93,9 @@ export const BindAuth = {
   Other: 'other',
 } as const;
 export type BindAuth = (typeof BindAuth)[keyof typeof BindAuth];
+
+/** How large a request may be, past the size of its message. One past a limit is refused as malformed. */
+export type RequestLimits = Pick<LdapSettings, 'maxFilterDepth' | 'maxFilterNodes' | 'maxDnBytes' | 'maxValueBytes'>;
 
 /** A search, as the client asked for it. */
 export interface SearchRequest {
@@ -143,6 +149,9 @@ const ContextTag = {
   /** An extended response's value. */
   ExtendedResponseValue: 0x8b,
 } as const;
+
+/** The largest message ID a client may send (RFC 4511, section 4.1.1). */
+const MAX_MESSAGE_ID = 2_147_483_647;
 
 /** Tags are written in hex in errors. */
 const HEX_RADIX = 16;
@@ -203,25 +212,53 @@ function childAt(children: readonly BerElement[], index: number, tag: number | n
 }
 
 /**
+ * Reads an OCTET STRING value as UTF-8, refusing one longer than a limit.
+ *
+ * @param element - The element, whatever its tag.
+ * @param maxBytes - The most bytes it may take.
+ * @param what - What it is, for the error.
+ * @returns The text.
+ * @throws BerError when it is longer.
+ */
+function readLimited(element: BerElement, maxBytes: number, what: string): string {
+  if (element.value.length > maxBytes) {
+    throw new BerError(`${what} is longer than ${maxBytes} bytes`);
+  }
+  return readString(element);
+}
+
+/** How many more parts the filter being read may have. */
+export interface FilterBudget {
+  nodesLeft: number;
+}
+
+/**
  * Reads a filter.
  *
  * @param element - The filter's element.
  * @param depth - How many `and`, `or` and `not` it is inside.
- * @param maxDepth - How deep they may nest.
+ * @param limits - How deep it may nest and how long its values may be.
+ * @param budget - How many more parts it may have; each part read takes one.
  * @returns The filter.
- * @throws BerError when it is malformed, nests too deeply or is not a filter choice.
+ * @throws BerError when it is malformed, nests too deeply, has too many parts, a value that is too long, or is not a
+ * filter choice.
  */
-export function decodeFilter(element: BerElement, depth: number, maxDepth: number): Filter {
-  if (depth > maxDepth) {
-    throw new BerError(`a filter nests deeper than ${maxDepth}`);
+export function decodeFilter(element: BerElement, depth: number, limits: RequestLimits, budget: FilterBudget): Filter {
+  if (depth > limits.maxFilterDepth) {
+    throw new BerError(`a filter nests deeper than ${limits.maxFilterDepth}`);
   }
+  budget.nodesLeft -= 1;
+  if (budget.nodesLeft < 0) {
+    throw new BerError(`a filter has more than ${limits.maxFilterNodes} parts`);
+  }
+  const text = (child: BerElement): string => readLimited(child, limits.maxValueBytes, 'a filter value');
   const comparison = COMPARISON_KINDS.get(element.tag);
   if (comparison !== undefined) {
     const children = childrenOf(element);
     return {
       kind: comparison,
-      attribute: readString(childAt(children, 0, BerTag.OctetString)),
-      value: readString(childAt(children, 1, BerTag.OctetString)),
+      attribute: text(childAt(children, 0, BerTag.OctetString)),
+      value: text(childAt(children, 1, BerTag.OctetString)),
     };
   }
   switch (element.tag) {
@@ -229,16 +266,16 @@ export function decodeFilter(element: BerElement, depth: number, maxDepth: numbe
     case FilterTag.Or:
       return {
         kind: element.tag === FilterTag.And ? FilterKind.And : FilterKind.Or,
-        filters: childrenOf(element).map((child) => decodeFilter(child, depth + 1, maxDepth)),
+        filters: childrenOf(element).map((child) => decodeFilter(child, depth + 1, limits, budget)),
       };
     case FilterTag.Not:
-      return { kind: FilterKind.Not, filter: decodeFilter(childAt(childrenOf(element), 0), depth + 1, maxDepth) };
+      return { kind: FilterKind.Not, filter: decodeFilter(childAt(childrenOf(element), 0), depth + 1, limits, budget) };
     case FilterTag.Present:
-      return { kind: FilterKind.Present, attribute: readString(element) };
+      return { kind: FilterKind.Present, attribute: text(element) };
     case FilterTag.Extensible:
       return { kind: FilterKind.Extensible };
     case FilterTag.Substrings:
-      return decodeSubstrings(element);
+      return decodeSubstrings(element, text);
     default:
       throw new BerError(`0x${element.tag.toString(HEX_RADIX)} is not a filter`);
   }
@@ -248,28 +285,29 @@ export function decodeFilter(element: BerElement, depth: number, maxDepth: numbe
  * Reads a substrings filter.
  *
  * @param element - The filter's element.
+ * @param text - Reads one of its strings, within the value limit.
  * @returns The filter.
  * @throws BerError when its parts are malformed.
  */
-function decodeSubstrings(element: BerElement): Filter {
+function decodeSubstrings(element: BerElement, text: (child: BerElement) => string): Filter {
   const children = childrenOf(element);
   let initial: string | null = null;
   let final: string | null = null;
   const any: string[] = [];
   for (const part of childrenOf(childAt(children, 1, BerTag.Sequence))) {
     if (part.tag === ContextTag.SubstringInitial) {
-      initial = readString(part);
+      initial = text(part);
     } else if (part.tag === ContextTag.SubstringAny) {
-      any.push(readString(part));
+      any.push(text(part));
     } else if (part.tag === ContextTag.SubstringFinal) {
-      final = readString(part);
+      final = text(part);
     } else {
       throw new BerError('a substrings filter has a part that is not initial, any or final');
     }
   }
   return {
     kind: FilterKind.Substrings,
-    attribute: readString(childAt(children, 0, BerTag.OctetString)),
+    attribute: text(childAt(children, 0, BerTag.OctetString)),
     initial,
     any,
     final,
@@ -280,16 +318,20 @@ function decodeSubstrings(element: BerElement): Filter {
  * Reads one LDAPMessage.
  *
  * @param message - The message's element: a SEQUENCE of the message ID, the operation and, unread, its controls.
- * @param maxFilterDepth - How deep a search filter may nest.
+ * @param limits - How long its names and values may be, and how large a search filter.
  * @returns The request.
- * @throws BerError when it is malformed or not an operation a client sends.
+ * @throws BerError when it is malformed, past a limit or not an operation a client sends.
  */
-export function decodeRequest(message: BerElement, maxFilterDepth: number): LdapRequest {
+export function decodeRequest(message: BerElement, limits: RequestLimits): LdapRequest {
   if (message.tag !== BerTag.Sequence) {
     throw new BerError('a message is not a SEQUENCE');
   }
   const parts = childrenOf(message);
   const messageId = readInteger(childAt(parts, 0, BerTag.Integer));
+  const isOutOfRange = messageId < 0 || messageId > MAX_MESSAGE_ID;
+  if (isOutOfRange) {
+    throw new BerError(`the message ID ${messageId} is not 0 to ${MAX_MESSAGE_ID}`);
+  }
   const op = childAt(parts, 1);
   const responseOp = WRITE_RESPONSES.get(op.tag);
   if (responseOp !== undefined) {
@@ -303,7 +345,7 @@ export function decodeRequest(message: BerElement, maxFilterDepth: number): Ldap
         kind: RequestKind.Bind,
         messageId,
         version: readInteger(childAt(children, 0, BerTag.Integer)),
-        name: readString(childAt(children, 1, BerTag.OctetString)),
+        name: readLimited(childAt(children, 1, BerTag.OctetString), limits.maxDnBytes, 'a bind name'),
         auth:
           auth.tag === ContextTag.SimplePassword
             ? { kind: BindAuth.Simple, password: readString(auth) }
@@ -321,7 +363,7 @@ export function decodeRequest(message: BerElement, maxFilterDepth: number): Ldap
         name: readString(childAt(childrenOf(op), 0, ContextTag.ExtendedName)),
       };
     case LdapOp.SearchRequest:
-      return decodeSearch(messageId, op, maxFilterDepth);
+      return decodeSearch(messageId, op, limits);
     default:
       throw new BerError(`0x${op.tag.toString(HEX_RADIX)} is not a request`);
   }
@@ -332,21 +374,24 @@ export function decodeRequest(message: BerElement, maxFilterDepth: number): Ldap
  *
  * @param messageId - The message's ID.
  * @param op - The operation's element.
- * @param maxFilterDepth - How deep its filter may nest.
+ * @param limits - How long its base and values may be, and how large its filter.
  * @returns The search.
- * @throws BerError when it is malformed.
+ * @throws BerError when it is malformed or past a limit.
  */
-function decodeSearch(messageId: number, op: BerElement, maxFilterDepth: number): SearchRequest {
+function decodeSearch(messageId: number, op: BerElement, limits: RequestLimits): SearchRequest {
   const children = childrenOf(op);
+  const budget: FilterBudget = { nodesLeft: limits.maxFilterNodes };
   return {
     kind: RequestKind.Search,
     messageId,
-    base: readString(childAt(children, SearchField.Base, BerTag.OctetString)),
+    base: readLimited(childAt(children, SearchField.Base, BerTag.OctetString), limits.maxDnBytes, 'a search base'),
     scope: readInteger(childAt(children, SearchField.Scope, BerTag.Enumerated)),
     sizeLimit: readInteger(childAt(children, SearchField.SizeLimit, BerTag.Integer)),
     typesOnly: readBoolean(childAt(children, SearchField.TypesOnly, BerTag.Boolean)),
-    filter: decodeFilter(childAt(children, SearchField.Filter), 0, maxFilterDepth),
-    attributes: childrenOf(childAt(children, SearchField.Attributes, BerTag.Sequence)).map(readString),
+    filter: decodeFilter(childAt(children, SearchField.Filter), 0, limits, budget),
+    attributes: childrenOf(childAt(children, SearchField.Attributes, BerTag.Sequence)).map((attribute) =>
+      readLimited(attribute, limits.maxValueBytes, 'an attribute name'),
+    ),
   };
 }
 

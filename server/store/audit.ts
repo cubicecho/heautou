@@ -32,6 +32,16 @@ export function actorOf(user: { id: string; username: string }): AuditActor {
 }
 
 /**
+ * Writes a username someone typed, which no user may have, as an entry's detail keeps it.
+ *
+ * @param username - The username as it was sent.
+ * @returns It, cut to `AUDIT_DEFAULTS.maxUsernameLength` characters.
+ */
+export function typedUsername(username: string): string {
+  return username.slice(0, AUDIT_DEFAULTS.maxUsernameLength);
+}
+
+/**
  * Names a user as an entry's target.
  *
  * @param user - The user.
@@ -356,7 +366,7 @@ function concerns(entry: AuditEntry, userId: string): boolean {
  * @returns True when it passes.
  */
 export function matchesQuery(entry: AuditEntry, { types = null, userId = null }: AuditQuery): boolean {
-  if (types !== null && types.includes(entry.type) === false) {
+  if (types !== null && !types.includes(entry.type)) {
     return false;
   }
   return userId === null || concerns(entry, userId);

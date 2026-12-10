@@ -114,7 +114,7 @@ const UID_PATTERN = /^[A-Za-z0-9_-]+$/;
  */
 export async function signInAfterReset(fallback: string): Promise<string> {
   const uid = fragmentParam(UID_PARAM) ?? '';
-  if (UID_PATTERN.test(uid) === false) {
+  if (!UID_PATTERN.test(uid)) {
     return fallback;
   }
   return (await isSignInOpen(uid)) ? `/login/${uid}` : fallback;

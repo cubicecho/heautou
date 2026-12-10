@@ -189,7 +189,7 @@ function checkFlows(client: z.infer<typeof clientFields>, ctx: z.RefinementCtx):
  */
 function checkClientFlows(client: z.infer<typeof clientFields>, ctx: z.RefinementCtx, mayWait: boolean): void {
   const hasOtherFlow = client.allowClientCredentials || client.allowDeviceFlow;
-  if (client.redirectUris.length === 0 && hasOtherFlow === false && mayWait === false) {
+  if (client.redirectUris.length === 0 && !hasOtherFlow && !mayWait) {
     ctx.addIssue({ code: 'custom', path: ['redirectUris'], message: 'add at least one redirect URI' });
   }
   if (client.allowClientCredentials && client.authMethod === ClientAuthMethod.None) {

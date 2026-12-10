@@ -84,34 +84,74 @@ function matchesSubstrings(value: string, filter: Extract<Filter, { kind: typeof
   const initial = filter.initial?.toLowerCase() ?? '';
   const final = filter.final?.toLowerCase() ?? '';
   const hasInitial = value.startsWith(initial);
-  if (hasInitial === false) {
+  if (!hasInitial) {
     return false;
   }
   let position = initial.length;
   for (const part of filter.any) {
-    const found = value.indexOf(part.toLowerCase(), position);
+    const lowered = part.toLowerCase();
+    const found = value.indexOf(lowered, position);
     if (found === -1) {
       return false;
     }
-    position = found + part.length;
+    position = found + lowered.length;
   }
   return value.length - final.length >= position && value.endsWith(final);
 }
 
+/** Each name comparison's value as a key, read once per filter. Null when it is not a name. */
+const askedKeys = new WeakMap<Comparison, string | null>();
+/** Each entry's name values as keys, read once per entry. */
+const valueKeys = new WeakMap<readonly string[], ReadonlySet<string>>();
+
 /**
- * Says whether one value equals the one a filter asks for: names compared as names, anything else in any case.
+ * Reads the key a name comparison asks for, once per comparison.
  *
- * @param attribute - The attribute, lower-cased.
- * @param value - The entry's value.
- * @param asked - The filter's value.
- * @returns True when they are equal.
+ * @param filter - The comparison, on `member` or `memberOf`.
+ * @returns The value's key, or null when it is not a name.
  */
-function isEqual(attribute: string, value: string, asked: string): boolean {
-  if (DN_ATTRIBUTES.has(attribute)) {
-    const askedKey = dnKey(asked);
-    return askedKey !== null && dnKey(value) === askedKey;
+function askedKeyOf(filter: Comparison): string | null {
+  const known = askedKeys.get(filter);
+  if (known !== undefined) {
+    return known;
   }
-  return value.toLowerCase() === asked.toLowerCase();
+  const key = dnKey(filter.value);
+  askedKeys.set(filter, key);
+  return key;
+}
+
+/**
+ * Reads the keys of an entry's name values, once per entry.
+ *
+ * @param values - The entry's `member` or `memberOf` values.
+ * @returns Their keys, leaving out values that are not names.
+ */
+function keysOf(values: readonly string[]): ReadonlySet<string> {
+  const known = valueKeys.get(values);
+  if (known !== undefined) {
+    return known;
+  }
+  const keys = new Set(values.map(dnKey).filter((key): key is string => key !== null));
+  valueKeys.set(values, keys);
+  return keys;
+}
+
+/**
+ * Says whether an entry has the value a comparison asks for: names compared as names, anything else in any case.
+ *
+ * @param filter - The equality or approximate comparison.
+ * @param attributes - The entry's attributes.
+ * @returns True when one of its values is equal.
+ */
+function hasEqual(filter: Comparison, attributes: Attributes): boolean {
+  const attribute = filter.attribute.toLowerCase();
+  const values = valuesOf(attributes, attribute) ?? [];
+  if (DN_ATTRIBUTES.has(attribute)) {
+    const asked = askedKeyOf(filter);
+    return asked !== null && keysOf(values).has(asked);
+  }
+  const asked = filter.value.toLowerCase();
+  return values.some((value) => value.toLowerCase() === asked);
 }
 
 /**
@@ -159,10 +199,8 @@ export function matchesFilter(filter: Filter, attributes: Attributes): boolean {
         matchesSubstrings(value.toLowerCase(), filter),
       );
     case FilterKind.Equality:
-    case FilterKind.Approx: {
-      const attribute = filter.attribute.toLowerCase();
-      return (valuesOf(attributes, attribute) ?? []).some((value) => isEqual(attribute, value, filter.value));
-    }
+    case FilterKind.Approx:
+      return hasEqual(filter, attributes);
     case FilterKind.GreaterOrEqual:
       return (valuesOf(attributes, filter.attribute) ?? []).some(
         (value) => compareValues(filter.attribute, value, filter.value) >= 0,
