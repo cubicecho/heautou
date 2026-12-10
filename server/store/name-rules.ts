@@ -2,26 +2,9 @@
 // private group with a privileged group's name, and usernames and group names that would be taken for each other.
 import { badInput } from '../core/errors.ts';
 import { type GroupStores, listGroups } from './groups.ts';
+import { PRIVILEGED_GROUP_NAMES } from './privileged-groups.ts';
 import type { SettingsStore } from './settings.ts';
 import type { PublicUser } from './users.ts';
-
-/**
- * Groups that grant powers on a host whatever the directory means by them: a host that names one in sudoers, or
- * whose own group of that name has a gid the directory's group shares, gives its members root or near it (sudo,
- * wheel, admin), the Docker or LXD socket (docker, lxd), raw disks (disk), password hashes (shadow) or every log
- * (adm, systemd-journal).
- */
-export const PRIVILEGED_GROUP_NAMES: readonly string[] = Object.freeze([
-  'sudo',
-  'wheel',
-  'admin',
-  'adm',
-  'docker',
-  'lxd',
-  'disk',
-  'shadow',
-  'systemd-journal',
-]);
 
 /** The accounts and groups Linux distributions make themselves, which a directory user must not shadow. */
 const SYSTEM_NAMES: readonly string[] = Object.freeze([
@@ -79,16 +62,6 @@ export const BUILT_IN_RESERVED_USERNAMES: readonly string[] = Object.freeze([
   ...SYSTEM_NAMES,
   ...PRIVILEGED_GROUP_NAMES,
 ]);
-
-/**
- * Says whether a group's name grants powers on a host.
- *
- * @param name - The group.
- * @returns True for one of `PRIVILEGED_GROUP_NAMES`, ignoring case.
- */
-export function isPrivilegedGroupName(name: string): boolean {
-  return PRIVILEGED_GROUP_NAMES.includes(name.toLowerCase());
-}
 
 /** What the name rules read: the users, what groups are derived from, and the operator's reserved usernames. */
 export interface NameRuleStores extends GroupStores {

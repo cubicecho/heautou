@@ -3,8 +3,8 @@ import type { Context } from '../core/context.ts';
 import { notFound } from '../core/errors.ts';
 import { AuditType, groupTarget, recordAdminChange } from '../store/audit.ts';
 import { deleteGroup, type Group, listGroups, renameGroup } from '../store/groups.ts';
-import { isPrivilegedGroupName } from '../store/name-rules.ts';
 import { isPosixName } from '../store/posix-ids.ts';
+import { isPrivilegedGroupName } from '../store/privileged-groups.ts';
 import { type GeneratedRow, GeneratedTable, rowsWhere } from './rows.ts';
 
 /** The groups part of the admin API: the groups users and clients name, renamed or removed everywhere at once. */
