@@ -86,7 +86,7 @@ export function BackupSection() {
   return (
     <CardLayout
       title="Backup"
-      description="An archive of the database: clients, APIs, users and their groups, second factors, invite and reset links, sign-in providers, protected sites, keys, branding, settings, email settings, pairings and the audit log. Profile pictures stay in their bucket, and sign-ins to this site and to protected sites are never in it."
+      description="An archive of the database: clients, APIs, users and their groups, uids, gids and SSH keys, second factors, invite and reset links, sign-in providers, protected sites, signing keys, branding, settings, email settings, pairings and the audit log. Profile pictures stay in their bucket, and sign-ins to this site and to protected sites are never in it."
       level={2}
       contentSlot={
         <div className="grid gap-4">
