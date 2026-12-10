@@ -570,7 +570,7 @@ export interface LdapSettings {
   idleSeconds: number;
   /** Most connections open at once. */
   maxConnections: number;
-  /** How long one user's accepted binds are logged once, in seconds, since apps bind at every sign-in. */
+  /** How long one user's accepted binds from one address are logged once, in seconds: apps bind at every sign-in. */
   bindLogSeconds: number;
   /** How deeply a search filter's and, or and not may nest. A deeper one closes the connection. */
   maxFilterDepth: number;
@@ -592,12 +592,16 @@ export interface LdapSettings {
   requestWindowSeconds: number;
   /** How long a refused bind is logged once per address and username, in seconds. */
   refusalLogSeconds: number;
+  /** Most connections open at once from one address. More are closed as they open. */
+  maxConnectionsPerIp: number;
+  /** How long the rest of a request may take to arrive once it has begun, in seconds. */
+  incompleteMessageSeconds: number;
 }
 
 export const LDAP_DEFAULTS: Readonly<LdapSettings> = /* @__PURE__ */ Object.freeze({
   sizeLimit: 1000,
   maxMessageBytes: 65_536,
-  idleSeconds: 600,
+  idleSeconds: 300,
   maxConnections: 256,
   bindLogSeconds: 300,
   maxFilterDepth: 32,
@@ -610,4 +614,6 @@ export const LDAP_DEFAULTS: Readonly<LdapSettings> = /* @__PURE__ */ Object.free
   bindsPerIp: 60,
   requestWindowSeconds: 60,
   refusalLogSeconds: 300,
+  maxConnectionsPerIp: 32,
+  incompleteMessageSeconds: 15,
 });

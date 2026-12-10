@@ -59,8 +59,16 @@ const RESPONSE_OPS: Readonly<Record<Exclude<RequestKind, typeof RequestKind.Writ
   [RequestKind.Abandon]: null,
 });
 
-/** Each server's open connections, so it can be stopped at once. */
-const openSockets = new WeakMap<Server, Set<Socket>>();
+/** What a server has under way, so it can be stopped at once. */
+interface Running {
+  /** Its open connections. */
+  sockets: Set<Socket>;
+  /** The binds whose password is being checked, which are let finish. */
+  binds: Set<Promise<unknown>>;
+}
+
+/** Each server's connections and binds under way. */
+const runningOf = new WeakMap<Server, Running>();
 
 /**
  * Reads the username a bind names: `uid=<username>,ou=people,<base>`, or a bare username.
@@ -111,6 +119,8 @@ export function createLdapServer(
   const requestsByIp = createRateLimiter({ limit: settings.requestsPerIp, windowSeconds, now });
   const bindsByIp = createRateLimiter({ limit: settings.bindsPerIp, windowSeconds, now });
   const sockets = new Set<Socket>();
+  const binds = new Set<Promise<unknown>>();
+  const connectionsByIp = new Map<string, number>();
 
   /**
    * Records a bind against the user it named. A username no user has is kept cut short.
@@ -200,9 +210,10 @@ export function createLdapServer(
       recordRefusal(AuditType.SignInRefused, ip, username, user, { reason: 'disabled' });
       return null;
     }
-    const isLogged = bindsLogged.get(user.id) !== null;
+    const logKey = `${user.id} ${ip}`;
+    const isLogged = bindsLogged.get(logKey) !== null;
     if (!isLogged) {
-      bindsLogged.set(user.id, true);
+      bindsLogged.set(logKey, true);
       recordBind(AuditType.SignInSucceeded, ip, username, user);
     }
     return personDn(user.username, baseDn);
@@ -223,18 +234,68 @@ export function createLdapServer(
   };
 
   const server = createServer((socket) => {
+    const ip = socket.remoteAddress ?? '';
+    const connections = (connectionsByIp.get(ip) ?? 0) + 1;
+    if (connections > settings.maxConnectionsPerIp) {
+      socket.destroy();
+      return;
+    }
+    connectionsByIp.set(ip, connections);
     sockets.add(socket);
-    socket.on('close', () => sockets.delete(socket));
     socket.on('error', () => socket.destroy());
     socket.setTimeout(settings.idleSeconds * MS_PER_SECOND, () => socket.destroy());
-    const ip = socket.remoteAddress ?? '';
     let boundAs = ANONYMOUS;
-    let buffered = Buffer.alloc(0);
+    /** What has arrived of the next request, as it came. */
+    const chunks: Buffer[] = [];
+    let bufferedBytes = 0;
+    /** The size of the next request once its header has arrived, else 0: reading waits until that much is here. */
+    let awaitedBytes = 0;
+    /** Closes a connection whose request has not arrived whole in time, unless it is not being read. */
+    let incompleteTimer: NodeJS.Timeout | null = null;
+    const incompleteMs = settings.incompleteMessageSeconds * MS_PER_SECOND;
     // Requests are answered one at a time, in the order they came, since a bind changes who later ones run as.
     let queue = Promise.resolve();
     /** Requests read and not yet answered. */
     let pending = 0;
     socket.on('drain', () => socket.resume());
+    socket.on('close', () => {
+      sockets.delete(socket);
+      const left = (connectionsByIp.get(ip) ?? 1) - 1;
+      if (left > 0) {
+        connectionsByIp.set(ip, left);
+      } else {
+        connectionsByIp.delete(ip);
+      }
+      if (incompleteTimer !== null) {
+        clearTimeout(incompleteTimer);
+      }
+    });
+
+    /** Closes the connection, unless it is not being read, in which case the request is given longer. */
+    const closeIncomplete = (): void => {
+      if (socket.isPaused()) {
+        incompleteTimer = setTimeout(closeIncomplete, incompleteMs);
+        return;
+      }
+      socket.destroy();
+    };
+
+    /**
+     * Times the request that has begun to arrive: a new one gets `incompleteMessageSeconds`, and none, no time limit.
+     *
+     * @param isNewRequest - Whether a request was read whole since the last call, so what is buffered is another.
+     */
+    const timeIncomplete = (isNewRequest: boolean): void => {
+      const isTimedRequestGone = isNewRequest || bufferedBytes === 0;
+      if (isTimedRequestGone && incompleteTimer !== null) {
+        clearTimeout(incompleteTimer);
+        incompleteTimer = null;
+      }
+      const isUntimedPartial = incompleteTimer === null && bufferedBytes > 0;
+      if (isUntimedPartial) {
+        incompleteTimer = setTimeout(closeIncomplete, incompleteMs);
+      }
+    };
 
     /**
      * Sends messages, unless the client has gone. Reading stops while the answers waiting to be sent are past
@@ -327,7 +388,9 @@ export function createLdapServer(
             ]);
             return;
           }
-          const bound = await bindAs(request.name, password, ip);
+          const binding = bindAs(request.name, password, ip);
+          binds.add(binding);
+          const bound = await binding.finally(() => binds.delete(binding));
           if (bound === null) {
             send([encodeResult(messageId, LdapOp.BindResponse, ResultCode.InvalidCredentials, BIND_REFUSED)]);
             return;
@@ -363,11 +426,19 @@ export function createLdapServer(
     };
 
     socket.on('data', (chunk: Buffer) => {
-      buffered = Buffer.concat([buffered, chunk]);
+      chunks.push(chunk);
+      bufferedBytes += chunk.length;
+      if (bufferedBytes < awaitedBytes) {
+        return;
+      }
+      let buffered = chunks.length === 1 ? chunk : Buffer.concat(chunks, bufferedBytes);
+      chunks.length = 0;
+      let isNewRequest = false;
       try {
         for (;;) {
           const header = readHeader(buffered, 0);
           if (header === null) {
+            awaitedBytes = 0;
             break;
           }
           const size = header.valueStart + header.length;
@@ -377,9 +448,11 @@ export function createLdapServer(
           }
           const read = readElement(buffered, 0);
           if (read === null) {
+            awaitedBytes = size;
             break;
           }
           buffered = buffered.subarray(read.next);
+          isNewRequest = true;
           const request = decodeRequest(read.element, settings);
           pending += 1;
           if (pending > settings.maxPendingRequests) {
@@ -397,6 +470,11 @@ export function createLdapServer(
         socket.destroy();
         return;
       }
+      if (buffered.length > 0) {
+        chunks.push(buffered);
+      }
+      bufferedBytes = buffered.length;
+      timeIncomplete(isNewRequest);
       queue = queue.catch((error: unknown) => {
         console.error(`${LOG_TAG} ${errorMessage(error)}`);
         socket.destroy();
@@ -404,20 +482,23 @@ export function createLdapServer(
     });
   });
   server.maxConnections = settings.maxConnections;
-  openSockets.set(server, sockets);
+  runningOf.set(server, { sockets, binds });
   return server;
 }
 
 /**
- * Stops an LDAP server: it takes no more connections, and the open ones are cut off.
+ * Stops an LDAP server: it takes no more connections, the open ones are cut off, and binds whose password is being
+ * checked finish, so their audit entries are recorded before the database closes.
  *
  * @param server - A server `createLdapServer` built.
- * @returns Once it has closed.
+ * @returns Once it has closed and its binds have finished.
  */
-export function closeLdapServer(server: Server): Promise<void> {
+export async function closeLdapServer(server: Server): Promise<void> {
   const closed = new Promise<void>((resolve) => server.close(() => resolve()));
-  for (const socket of openSockets.get(server) ?? []) {
+  const running = runningOf.get(server);
+  for (const socket of running?.sockets ?? []) {
     socket.destroy();
   }
-  return closed;
+  await Promise.allSettled([...(running?.binds ?? [])]);
+  await closed;
 }

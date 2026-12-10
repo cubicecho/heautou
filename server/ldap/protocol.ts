@@ -150,6 +150,9 @@ const ContextTag = {
   ExtendedResponseValue: 0x8b,
 } as const;
 
+/** The largest message ID a client may send (RFC 4511, section 4.1.1). */
+const MAX_MESSAGE_ID = 2_147_483_647;
+
 /** Tags are written in hex in errors. */
 const HEX_RADIX = 16;
 
@@ -325,6 +328,10 @@ export function decodeRequest(message: BerElement, limits: RequestLimits): LdapR
   }
   const parts = childrenOf(message);
   const messageId = readInteger(childAt(parts, 0, BerTag.Integer));
+  const isOutOfRange = messageId < 0 || messageId > MAX_MESSAGE_ID;
+  if (isOutOfRange) {
+    throw new BerError(`the message ID ${messageId} is not 0 to ${MAX_MESSAGE_ID}`);
+  }
   const op = childAt(parts, 1);
   const responseOp = WRITE_RESPONSES.get(op.tag);
   if (responseOp !== undefined) {

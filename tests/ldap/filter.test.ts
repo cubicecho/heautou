@@ -50,6 +50,8 @@ describe('filters', () => {
     expect(matchesFilter(substrings(null, ['love'], 'lace'), ADA)).toBe(true);
     expect(matchesFilter(substrings(null, ['lace', 'love'], null), ADA)).toBe(false);
     expect(matchesFilter(substrings('ada lovel', [], 'velace'), ADA)).toBe(false);
+    // U+0130 lower-cases to two characters, both taken by the any part, so the final part has nothing left.
+    expect(matchesFilter(substrings(null, ['\u0130'], '\u0307'), { cn: ['\u0130'] })).toBe(false);
   });
 
   it('combines with and, or and not, and matches nothing on an attribute the entry lacks', () => {

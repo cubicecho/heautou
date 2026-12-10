@@ -85,11 +85,12 @@ function matchesSubstrings(value: string, filter: Extract<Filter, { kind: typeof
   }
   let position = initial.length;
   for (const part of filter.any) {
-    const found = value.indexOf(part.toLowerCase(), position);
+    const lowered = part.toLowerCase();
+    const found = value.indexOf(lowered, position);
     if (found === -1) {
       return false;
     }
-    position = found + part.length;
+    position = found + lowered.length;
   }
   return value.length - final.length >= position && value.endsWith(final);
 }

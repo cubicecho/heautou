@@ -125,6 +125,16 @@ describe('LDAP messages', () => {
     expect(() => decode(Buffer.from([0x30, 0x05, 0x02, 0x01, 0x01, 0x61, 0x00]))).toThrow(BerError);
   });
 
+  it.each([
+    ['-1', '0201ff'],
+    ['2^31', '0205' + '0080000000'],
+  ])('refuses the message ID %s', (_id, integer) => {
+    const unbind = '4200';
+    const body = integer + unbind;
+    const bytes = Buffer.from(`30${(body.length / 2).toString(16).padStart(2, '0')}${body}`, 'hex');
+    expect(() => decode(bytes)).toThrow(/message ID/);
+  });
+
   it('encodes an LDAPResult', () => {
     expect(encodeResult(1, LdapOp.BindResponse, ResultCode.InvalidCredentials, 'no')).toEqual(
       Buffer.from('300e0201016109' + '0a0131' + '0400' + '04026e6f', 'hex'),
