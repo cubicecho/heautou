@@ -26,6 +26,7 @@ import {
 import { messageOf } from '@/core/errors';
 import { useGroups } from '@/core/groups';
 import { useProfilePictures } from '@/core/pictures';
+import { badgedRow } from '@/core/row-badges';
 import { useDeleteUser, useResetSecondFactors, useSetUserDisabled, useUsers } from '@/core/users';
 import { UpstreamsSection } from '@/upstreams/upstreams-section';
 import { LinkedAccountsDialog } from '@/users/linked-accounts-dialog';
@@ -214,8 +215,7 @@ function UsersPage() {
                     <img src={user.pictureUrl} alt="" className="size-8 rounded-full object-cover" />
                   ) : undefined
                 }
-                description={summaryOf(user)}
-                meta={badgesOf(user, adminGroup)}
+                {...badgedRow(summaryOf(user), badgesOf(user, adminGroup))}
                 actionSlot={
                   <>
                     <Button

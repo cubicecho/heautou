@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import type { GroupsQuery } from '@/__generated__/graphql';
 import { ConfirmButton } from '@/components/confirm-button';
 import { EmptyState } from '@/components/empty-state';
@@ -15,6 +15,7 @@ import { Switch } from '@/components/ui/switch';
 import { Tags } from '@/core/app-icons';
 import { messageOf } from '@/core/errors';
 import { useDeleteGroup, useGroups, useSetGroupLdapExposed } from '@/core/groups';
+import { badgedRow } from '@/core/row-badges';
 import { RenameGroupDialog } from '@/groups/rename-group-dialog';
 import { formatCount, joinStats } from '@/lib/format';
 
@@ -38,13 +39,13 @@ function summaryOf(group: Group): string {
 }
 
 /**
- * The badges beside a group's name: the admin group, one the LDAP directory shows, a name hosts give powers to or
- * a user has, and a name hosts can't use.
+ * The badges on a group's row: the admin group, one the LDAP directory shows, a name hosts give powers to or a user
+ * has, and a name hosts can't use.
  *
- * @param props - The group.
- * @param props.group - The group.
+ * @param group - The group.
+ * @returns The badges, or null when it has none.
  */
-function GroupBadges({ group }: { group: Group }) {
+function badgesOf(group: Group): ReactNode {
   const hasBadges =
     group.isProtected || !group.isPosixName || group.isLdapExposed || group.isPrivilegedName || group.isUsername;
   if (!hasBadges) {
@@ -132,8 +133,7 @@ function GroupsPage() {
                 <ListItem
                   key={group.name}
                   title={group.name}
-                  description={summaryOf(group)}
-                  meta={<GroupBadges group={group} />}
+                  {...badgedRow(summaryOf(group), badgesOf(group))}
                   actionSlot={
                     <>
                       <Switch
