@@ -25,21 +25,20 @@ export function RecentSignIns() {
           <LoadError error={activity.error} onRetry={activity.refetch} what="your sign-ins" />
         ) : activity.isPending ? (
           <Spinner />
+        ) : hasNoEntries ? (
+          <EmptyState compact title="No sign-ins recorded yet." />
         ) : (
-          <div className="grid gap-2">
-            {hasNoEntries && <EmptyState compact title="No sign-ins recorded yet." />}
-            <List
-              label="Recent sign-ins"
-              contentSlot={entries.map((entry) => (
-                <ListItem
-                  key={entry.id}
-                  title={joinStats(auditTypeLabel(entry.type), entry.clientName)}
-                  description={joinStats(formatDateTime(entry.at), entry.ip !== null && `from ${entry.ip}`)}
-                  meta={formatAgo(entry.at)}
-                />
-              ))}
-            />
-          </div>
+          <List
+            label="Recent sign-ins"
+            contentSlot={entries.map((entry) => (
+              <ListItem
+                key={entry.id}
+                title={joinStats(auditTypeLabel(entry.type), entry.clientName)}
+                description={joinStats(formatDateTime(entry.at), entry.ip !== null && `from ${entry.ip}`)}
+                meta={formatAgo(entry.at)}
+              />
+            ))}
+          />
         )
       }
     />

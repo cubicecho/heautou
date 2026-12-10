@@ -12,7 +12,7 @@ import { useSshKeys } from '@/core/ssh-keys';
 import { formatAgo, formatDateTime, joinStats } from '@/lib/format';
 
 /**
- * Where the user is signed in, and signing out of all of it.
+ * Where the user is signed in, and signing out of all of it, removing their SSH keys too when they choose.
  *
  * @param props - The account's sessions.
  * @param props.sessions - Each browser signed in as the user.
@@ -40,37 +40,39 @@ export function SessionsSection({ sessions }: { sessions: AccountSession[] }) {
     <Section
       title="Where you are signed in"
       description="Each browser signed in as you. Signing out everywhere ends them all, this one too."
-      actionSlot={
-        <ConfirmButton
-          variant="destructive-outline"
-          size="sm"
-          content={action}
-          title={`${action}?`}
-          description={consequence}
-          confirmLabel={isRemovingKeys ? 'Sign out and remove keys' : 'Sign out'}
-          onConfirm={() => signOutEverywhere.mutate(isRemovingKeys)}
-        />
-      }
       contentSlot={
-        <div className="grid gap-2">
-          {hasNoSessions && <EmptyState compact title="Not signed in anywhere else." />}
-          {hasSshKeys && <RemoveSshKeysCheckbox checked={removeSshKeys} onCheckedChange={setRemoveSshKeys} />}
-          <List
-            label="Sessions"
-            contentSlot={sessions.map((session) => (
-              <ListItem
-                key={session.id}
-                title={session.clientNames.join(', ') || 'No applications yet'}
-                description={joinStats(
-                  session.signedInAt && `Signed in ${formatAgo(session.signedInAt)}`,
-                  session.expiresAt && `ends ${formatDateTime(session.expiresAt)}`,
-                )}
-              />
-            ))}
-          />
+        <div className="grid gap-4">
+          {hasNoSessions ? (
+            <EmptyState compact title="Not signed in anywhere else." />
+          ) : (
+            <List
+              label="Sessions"
+              contentSlot={sessions.map((session) => (
+                <ListItem
+                  key={session.id}
+                  title={session.clientNames.join(', ') || 'No applications yet'}
+                  description={joinStats(
+                    session.signedInAt && `Signed in ${formatAgo(session.signedInAt)}`,
+                    session.expiresAt && `ends ${formatDateTime(session.expiresAt)}`,
+                  )}
+                />
+              ))}
+            />
+          )}
           {signOutEverywhere.error !== null && (
             <Alert variant="destructive" title="Not signed out" description={messageOf(signOutEverywhere.error)} />
           )}
+          <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
+            {hasSshKeys && <RemoveSshKeysCheckbox checked={removeSshKeys} onCheckedChange={setRemoveSshKeys} />}
+            <ConfirmButton
+              variant="destructive-outline"
+              content={action}
+              title={`${action}?`}
+              description={consequence}
+              confirmLabel={isRemovingKeys ? 'Sign out and remove keys' : 'Sign out'}
+              onConfirm={() => signOutEverywhere.mutate(isRemovingKeys)}
+            />
+          </div>
         </div>
       }
     />
