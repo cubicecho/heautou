@@ -144,7 +144,7 @@ export const groupResolvers = {
       args: { name: string; ldapExposed?: boolean | null },
       ctx: Context,
     ): Promise<Group> => {
-      ctx.nameRules.assertNewGroups([args.name.trim()]);
+      ctx.nameRules.assertNewGroups([args.name.trim()], 'name');
       const group = await createGroup(ctx, args.name);
       const isExposed = args.ldapExposed ?? false;
       if (isExposed) {
@@ -162,7 +162,7 @@ export const groupResolvers = {
      * @returns The renamed group.
      */
     renameGroup: async (_parent: unknown, args: { name: string; newName: string }, ctx: Context): Promise<Group> => {
-      ctx.nameRules.assertNewGroups([args.newName.trim()]);
+      ctx.nameRules.assertNewGroups([args.newName.trim()], 'newName');
       const group = await renameGroup(ctx, args.name, args.newName);
       recordAdminChange(ctx, AuditType.GroupRenamed, groupTarget(group.name), { from: args.name });
       return group;

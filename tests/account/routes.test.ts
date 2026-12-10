@@ -397,7 +397,7 @@ describe('groups', () => {
     const taken = await adminGql(admin, create, { name: 'Family' });
     expect(taken.errors[0].message).toContain('there is a group "family" already');
     const username = await adminGql(admin, create, { name: 'bob' });
-    expect(username.errors[0].message).toContain("is a user's username");
+    expect(username.errors[0].message).toContain('name: "bob" is a user\'s username');
     const blank = await adminGql(admin, create, { name: '  ' });
     expect(blank.errors[0].extensions.code).toBe('BAD_USER_INPUT');
 

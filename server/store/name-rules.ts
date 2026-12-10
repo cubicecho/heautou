@@ -63,6 +63,9 @@ export const BUILT_IN_RESERVED_USERNAMES: readonly string[] = Object.freeze([
   ...PRIVILEGED_GROUP_NAMES,
 ]);
 
+/** The input field a group name clash is reported against when the caller names none. */
+const GROUPS_FIELD = 'groups';
+
 /** What the name rules read: the users, what groups are derived from, and the operator's reserved usernames. */
 export interface NameRuleStores extends GroupStores {
   settings: Pick<SettingsStore, 'reservedUsernames' | 'replaceGroup'>;
@@ -105,9 +108,10 @@ export interface NameRules {
    * before this rule keeps working.
    *
    * @param groups - The groups being saved.
+   * @param [field] - The input field the message names; unset, `groups`.
    * @throws BAD_USER_INPUT naming the first clash.
    */
-  assertNewGroups: (groups: readonly string[]) => void;
+  assertNewGroups: (groups: readonly string[], field?: string) => void;
   /**
    * Says why a saved user gets no POSIX account in the directory.
    *
@@ -148,13 +152,13 @@ export function createNameRules(stores: NameRuleStores): NameRules {
         throw badInput(problem);
       }
     },
-    assertNewGroups: (groups) => {
+    assertNewGroups: (groups, field = GROUPS_FIELD) => {
       const existing = groupNames();
       const taken = usernames();
       const clash = groups.find((group) => !existing.has(group.toLowerCase()) && taken.has(group.toLowerCase()));
       if (clash !== undefined) {
         throw badInput(
-          `groups: "${clash}" is a user's username, and hosts would take the group for that user's own. Choose another name.`,
+          `${field}: "${clash}" is a user's username, and hosts would take the group for that user's own. Choose another name.`,
         );
       }
     },
