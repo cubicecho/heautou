@@ -1,3 +1,4 @@
+import { useNavigate } from '@tanstack/react-router';
 import { useEffect, useRef } from 'react';
 import { ConfirmButton } from '@/components/confirm-button';
 import { List } from '@/components/list';
@@ -16,25 +17,25 @@ import { formatAgo, joinStats } from '@/lib/format';
 const TICKET_PARAM = 'upstreamLink';
 
 /**
- * Links the account a provider just sent the browser back with, once, and takes the ticket out of the address bar.
+ * Links the account a provider just sent the browser back with, once, and swaps the ticket in the address bar for
+ * this tab, so a reload stays here.
  *
  * @returns The mutation, to show how it went.
  */
 function useLinkOnReturn() {
   const finish = useFinishLink();
+  const navigate = useNavigate();
   const isSent = useRef(false);
   const { mutate } = finish;
   useEffect(() => {
-    const url = new URL(window.location.href);
-    const ticket = url.searchParams.get(TICKET_PARAM);
+    const ticket = new URL(window.location.href).searchParams.get(TICKET_PARAM);
     if (ticket === null || isSent.current) {
       return;
     }
     isSent.current = true;
-    url.searchParams.delete(TICKET_PARAM);
-    window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+    void navigate({ to: '/account', search: { section: 'security' }, replace: true });
     mutate(ticket);
-  }, [mutate]);
+  }, [mutate, navigate]);
   return finish;
 }
 

@@ -40,6 +40,9 @@ const activitySchema = z.object({
   ),
 });
 
+/** The signed-in user's own account, as the account page reads it. */
+export type Account = z.infer<typeof accountSchema>;
+
 /** One browser signed in as the signed-in user. */
 export type AccountSession = z.infer<typeof accountSchema>['sessions'][number];
 
