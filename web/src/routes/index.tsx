@@ -81,12 +81,7 @@ function OverviewPage() {
                         url={info.discoveryUrl}
                         hint="Applications that support OpenID Connect discovery need only this."
                       />,
-                      <PropertyRow
-                        key="scopes"
-                        label="Scopes"
-                        value={info.scopes.join(' ')}
-                        valueClassName="font-mono"
-                      />,
+                      <PropertyRow key="scopes" label="Scopes" value={info.scopes.join(' ')} code />,
                     ]}
                   />
                 }

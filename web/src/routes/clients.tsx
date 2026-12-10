@@ -23,7 +23,7 @@ import { AppWindow } from '@/core/app-icons';
 import { useClients, useDeleteClient, useRotateClientSecret } from '@/core/clients';
 import { messageOf } from '@/core/errors';
 import { useProviderInfo } from '@/core/provider';
-import type { SlotNode } from '@/lib/utils';
+import { CODE_TEXT, cn, type SlotNode } from '@/lib/utils';
 import { durationText } from '@/token-lifetimes/durations';
 
 export const Route = createFileRoute('/clients')({ component: ClientsPage });
@@ -120,7 +120,7 @@ function lifetimesText(client: ClientFieldsFragment): string | null {
  * @param props.uris - One or more URIs.
  */
 function UriListValue({ uris }: { uris: readonly string[] }) {
-  return <span className="whitespace-pre-line break-all font-mono">{uris.join('\n')}</span>;
+  return <span className={cn(CODE_TEXT, 'wrap-anywhere whitespace-pre-line')}>{uris.join('\n')}</span>;
 }
 
 /**
@@ -232,7 +232,7 @@ function GenericSetup({ client, credentialRows }: { client: ClientFieldsFragment
             key="claim"
             label="Groups claim"
             value={client.groupsClaim}
-            valueClassName="font-mono"
+            code
             hint="The user's groups arrive in this claim, for the app's role or policy mapping."
           />,
         ];

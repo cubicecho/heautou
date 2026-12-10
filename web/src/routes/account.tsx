@@ -207,7 +207,7 @@ function AccountPage() {
           <>
             <PropertyList
               contentSlot={[
-                <PropertyRow key="username" label="Username" value={me.username} valueClassName="font-mono" />,
+                <PropertyRow key="username" label="Username" value={me.username} code />,
                 <PropertyRow key="email" label="Email" value={me.email || '—'} />,
                 <PropertyRow key="groups" label="Groups" value={me.groups.join(', ') || '—'} />,
               ]}

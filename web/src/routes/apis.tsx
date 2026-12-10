@@ -53,7 +53,7 @@ function ApiDetails({ api }: { api: ApiFieldsFragment }) {
           key="scopes"
           label="Scopes"
           value={api.scopes.length === 0 ? 'None' : api.scopes.join(' ')}
-          valueClassName={api.scopes.length === 0 ? undefined : 'font-mono'}
+          code={api.scopes.length > 0}
         />,
         <PropertyRow key="format" label="Token format" value={TOKEN_FORMATS[api.tokenFormat].description} />,
         <PropertyRow

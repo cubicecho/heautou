@@ -76,7 +76,7 @@ function CookieDomainForm({ settings }: { settings: ForwardAuthFieldsFragment })
         label="Cookie domain"
         value={settings.cookieDomain ?? ''}
         hint="Set by FORWARD_AUTH_COOKIE_DOMAIN. Change it there."
-        valueClassName="font-mono"
+        code
       />
     );
   }
@@ -301,12 +301,12 @@ function SitesPage() {
                 contentSlot={
                   <PropertyList
                     contentSlot={[
-                      <PropertyRow key="host" label="Host" value={site.host} valueClassName="font-mono" />,
+                      <PropertyRow key="host" label="Host" value={site.host} code />,
                       <PropertyRow
                         key="path"
                         label="Path prefix"
                         value={site.pathPrefix === '' ? 'The whole host' : site.pathPrefix}
-                        valueClassName={site.pathPrefix === '' ? undefined : 'font-mono'}
+                        code={site.pathPrefix !== ''}
                       />,
                       <PropertyRow
                         key="groups"
