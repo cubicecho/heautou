@@ -20,7 +20,7 @@ export type PasswordCheckResult =
 
 /** What a password check reads. */
 export interface CredentialDeps {
-  users: UserStore;
+  users: Pick<UserStore, 'authenticate'>;
   /** The sign-in throttle every password check shares, on the web and over LDAP. */
   throttle: LoginThrottle;
 }
@@ -35,7 +35,8 @@ export interface Credentials {
 
 /**
  * Checks a username and password through the sign-in throttle: a failure counts against the address and the
- * username, and a success clears the username's count.
+ * username, and a success clears the username's count. The attempt is counted before the password is checked, so
+ * attempts made at the same time cannot all pass the throttle; a success takes it back.
  *
  * @param deps - The users and the throttle.
  * @param credentials - What was typed, and the caller's address.
@@ -48,11 +49,11 @@ export async function checkPassword(deps: CredentialDeps, credentials: Credentia
   if (waitSeconds > 0) {
     return { outcome: PasswordCheck.Throttled, waitSeconds };
   }
+  throttle.reserve(ip, username);
   const user = await users.authenticate(username, password);
   if (user === null) {
-    throttle.fail(ip, username);
     return { outcome: PasswordCheck.Wrong };
   }
-  throttle.succeed(username);
+  throttle.release(ip, username);
   return { outcome: PasswordCheck.Accepted, user };
 }
