@@ -103,7 +103,9 @@ and the restore says so; take one backup after upgrading.
 
 A user's `homeDirectory` is `/home/{username}` and `loginShell` `/bin/bash` until changed under **Settings → LDAP**
 (**Home directory** and **Login shell**), for every user at once, which the Activity log records; `{username}` is
-replaced by the username. Both must be absolute paths.
+replaced by the username. Both must be absolute paths with no `:` (which separates passwd fields), no line break
+and no control character; the home directory must hold `{username}`, so no two users share one, and no `..`
+segment. A saved value that breaks these (a restore can bring one) is not served: the default is, in its place.
 `gecos` is the user's name.
 
 Only a POSIX name gets a POSIX account or group: lower case letters, digits, `_` and `-`, starting with a letter or

@@ -65,26 +65,75 @@ export interface PosixAccountSettings {
 
 /** What `{username}` in the home directory template stands for. */
 export const USERNAME_PLACEHOLDER = '{username}';
-/** A character no path in a directory entry may hold: a control character. */
-const CONTROL_CHARACTER = /\p{Cc}/u;
+/**
+ * A character no path in a directory entry may hold: a control character (a newline among them) or a format
+ * character, which hides or reorders text.
+ */
+const HIDDEN_CHARACTER = /[\p{Cc}\p{Cf}]/u;
+/** What separates the fields of a passwd line, which a path that held it would shift. */
+const PASSWD_SEPARATOR = ':';
+/** A path segment that climbs out of its directory. */
+const PARENT_SEGMENT = '..';
+
+/** The two paths every POSIX account is given. */
+export const PosixPath = { HomeDirectory: 'homeDirectory', LoginShell: 'loginShell' } as const;
+export type PosixPath = (typeof PosixPath)[keyof typeof PosixPath];
 
 /**
- * Checks an absolute path a host is told, such as a login shell.
+ * Says what is wrong with a home directory template or a login shell, as hosts will be told it.
  *
- * @param field - What it is, for the message.
+ * @param field - Which path it is.
+ * @param path - The path, trimmed.
+ * @returns A sentence naming the field, or null when it is fine.
+ *
+ * @remarks
+ * Both must be absolute, at most `POSIX_DEFAULTS.maxPathLength` characters, and hold no `:` (which would shift the
+ * fields of a passwd line), no control or format characters. The home directory must hold `{username}`, so no two
+ * users share one, and no `..` segment.
+ */
+export function posixPathProblem(field: PosixPath, path: string): string | null {
+  if (path.length > POSIX_DEFAULTS.maxPathLength) {
+    return `${field}: use at most ${POSIX_DEFAULTS.maxPathLength} characters`;
+  }
+  if (!path.startsWith('/')) {
+    return `${field}: give an absolute path, starting with /`;
+  }
+  if (HIDDEN_CHARACTER.test(path)) {
+    return `${field}: leave out control characters and line breaks`;
+  }
+  if (path.includes(PASSWD_SEPARATOR)) {
+    return `${field}: leave out ":", which separates the fields hosts read`;
+  }
+  if (field === PosixPath.LoginShell) {
+    return null;
+  }
+  if (!path.includes(USERNAME_PLACEHOLDER)) {
+    return `${field}: include ${USERNAME_PLACEHOLDER}, so each user gets a home of their own`;
+  }
+  const climbs = path.split('/').includes(PARENT_SEGMENT);
+  return climbs ? `${field}: leave out ".." segments` : null;
+}
+
+/**
+ * Checks a POSIX path the operator typed.
+ *
+ * @param field - Which path it is.
  * @returns The schema.
  */
-const absolutePath = (field: string) =>
+const posixPath = (field: PosixPath) =>
   z
     .string()
     .trim()
-    .max(POSIX_DEFAULTS.maxPathLength, `${field}: use at most ${POSIX_DEFAULTS.maxPathLength} characters`)
-    .refine((path) => path.startsWith('/'), `${field}: give an absolute path, starting with /`)
-    .refine((path) => !CONTROL_CHARACTER.test(path), `${field}: leave out control characters`);
+    .superRefine((path, ctx) => {
+      const problem = posixPathProblem(field, path);
+      if (problem !== null) {
+        ctx.addIssue({ code: 'custom', message: problem });
+      }
+    });
 
 const posixAccountSettingsSchema = z.object({
-  homeDirectory: absolutePath('homeDirectory').nullable().optional(),
-  loginShell: absolutePath('loginShell').nullable().optional(),
+  homeDirectory: posixPath(PosixPath.HomeDirectory).nullable().optional(),
+  loginShell: posixPath(PosixPath.LoginShell).nullable().optional(),
 });
 
 /**
@@ -161,7 +210,7 @@ export interface SettingsStore {
    *
    * @param changes - The settings to change: one left out keeps its value, and null goes back to the default.
    * @returns The settings.
-   * @throws BAD_USER_INPUT for a path that is not absolute, too long, or holds a control character.
+   * @throws BAD_USER_INPUT for a path `posixPathProblem` refuses.
    */
   setPosixAccounts: (changes: {
     homeDirectory?: string | null;
@@ -247,11 +296,16 @@ export function createSettingsStore(document: DataDocument<SettingsDocument>, is
     const chosen = saved !== undefined && isUsableBaseDn(saved) ? saved : undefined;
     return { baseDn: chosen ?? derivedBaseDn, isSet: chosen !== undefined, derived: derivedBaseDn };
   };
+  // A saved path a restore brought back without the checks above is not served: the default is, in its place.
   const posixAccounts = (): PosixAccountSettings => {
     const { posixHomeDirectory, posixLoginShell } = document.read();
+    const isHomeUsable =
+      posixHomeDirectory !== undefined && posixPathProblem(PosixPath.HomeDirectory, posixHomeDirectory) === null;
+    const isShellUsable =
+      posixLoginShell !== undefined && posixPathProblem(PosixPath.LoginShell, posixLoginShell) === null;
     return {
-      homeDirectory: posixHomeDirectory ?? POSIX_DEFAULTS.homeDirectory,
-      loginShell: posixLoginShell ?? POSIX_DEFAULTS.loginShell,
+      homeDirectory: isHomeUsable ? posixHomeDirectory : POSIX_DEFAULTS.homeDirectory,
+      loginShell: isShellUsable ? posixLoginShell : POSIX_DEFAULTS.loginShell,
     };
   };
   return {

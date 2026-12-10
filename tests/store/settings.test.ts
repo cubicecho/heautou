@@ -1,4 +1,4 @@
-import { PASSWORD_RULE_DEFAULTS } from '../../server/core/defaults.ts';
+import { PASSWORD_RULE_DEFAULTS, POSIX_DEFAULTS } from '../../server/core/defaults.ts';
 import { ErrorCode } from '../../server/core/errors.ts';
 import { openDocument } from '../../server/db/document.ts';
 import { SETTINGS_DOCUMENT } from '../../server/db/documents.ts';
@@ -110,5 +110,46 @@ describe('settings store', () => {
     } finally {
       warn.mockRestore();
     }
+  });
+
+  it('takes a home directory only with {username}, without .., : or control characters', async () => {
+    const store = await open(HTTPS_ISSUER);
+    const refused = [
+      '/home',
+      '/home/../etc/{username}',
+      '/home/{username}/..',
+      '/home/{username}:/bin/sh',
+      '/home/{username}\nroot',
+      '/home/\u202E{username}',
+      'home/{username}',
+    ];
+    for (const homeDirectory of refused) {
+      await expect(store.setPosixAccounts({ homeDirectory }), JSON.stringify(homeDirectory)).rejects.toMatchObject({
+        extensions: { code: ErrorCode.BadUserInput },
+      });
+    }
+    expect((await store.setPosixAccounts({ homeDirectory: '/srv/homes/{username}..old' })).homeDirectory).toBe(
+      '/srv/homes/{username}..old',
+    );
+  });
+
+  it('takes a login shell only as an absolute path without : or line breaks', async () => {
+    const store = await open(HTTPS_ISSUER);
+    for (const loginShell of ['bash', '/bin/sh:x', '/bin/sh\nroot', '/bin/\u0000sh']) {
+      await expect(store.setPosixAccounts({ loginShell }), JSON.stringify(loginShell)).rejects.toMatchObject({
+        extensions: { code: ErrorCode.BadUserInput },
+      });
+    }
+    expect((await store.setPosixAccounts({ loginShell: '/usr/bin/fish' })).loginShell).toBe('/usr/bin/fish');
+  });
+
+  it('serves the defaults in place of saved paths that fail the checks, as a restore could bring', async () => {
+    const document = await openDocument(db, SETTINGS_DOCUMENT);
+    await document.update((current) => ({ ...current, posixHomeDirectory: '/home', posixLoginShell: '/bin/sh:0' }));
+    const store = createSettingsStore(document, HTTPS_ISSUER);
+    expect(store.posixAccounts()).toEqual({
+      homeDirectory: POSIX_DEFAULTS.homeDirectory,
+      loginShell: POSIX_DEFAULTS.loginShell,
+    });
   });
 });
