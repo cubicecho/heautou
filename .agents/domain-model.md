@@ -24,7 +24,8 @@ reverse proxy → /auth/verify → proxy session → grant still stands? user al
 LDAP client → [TLS proxy → PROXY header] → LDAP_PORT → trusted? → [TLS] → bind (checkPassword, LDAP's own throttle, exposed?) | search (anonymous allowed?) → tree of the exposed groups built from the stores
 app (setup URL) → /oidc/reg with the pairing's token → registration policy → client store (source: paired)
 store change → document in memory → write queue → tables;  audit.record → write queue → audit_entries
-backup: data set → archive (files) → restore: check → data set replaces all → stores reload → provider rebuilt
+user or client saved → provisioner wakes → per app: users who may sign in vs app accounts → SCIM requests → app accounts
+backup: data set → archive (files) → restore: provisioning paused → check → data set replaces all → stores reload → provider rebuilt → provisioning starts over
 ```
 
 Dependencies point from the HTTP doors (`http/`, `admin/`, `account/`, `oidc/`,
@@ -45,7 +46,7 @@ Who can change things, and through what. Read from the guards, not the docs.
 | Reverse proxy | An address `createProxyTrust` believes | `/auth/verify`, `/auth/sign-in`, `/auth/callback`, `/auth/sign-out` | Proxy sessions (by signing a user in or out) |
 | LDAP client | Anyone who reaches `LDAP_PORT`, or only `LDAP_TRUSTED_PROXIES` when set | `server/ldap/server.ts`: anonymous searches while the operator allows them, password binds by members of exposed groups | Nothing: writes answer `unwillingToPerform`; failed binds count against LDAP's sign-in throttle; the throttle and every per-address limit use the address a trusted proxy's PROXY header names |
 | Upstream provider | Another OIDC provider or GitHub | `/upstream/:id/callback` | Nothing itself; its answer may create a user or link an identity, as the upstream's settings allow |
-| The server | The running process | Boot and timers | Makes keys on first boot, rotates them at boot when due, imports an older data directory once, sets an admin's password from `RESET_ADMIN_PASSWORD` once, prunes the audit log |
+| The server | The running process | Boot and timers | Makes keys on first boot, rotates them at boot when due, imports an older data directory once, sets an admin's password from `RESET_ADMIN_PASSWORD` once, prunes the audit log, sends users to apps and keeps their app accounts |
 | Shell operator | Someone with the data, the server stopped | `npm run backup`, `npm run db:migrate` | Replaces all data from an archive; applies migrations |
 
 ## Lifecycles
@@ -72,6 +73,19 @@ created by an admin (source admin) | registered through a setup URL (source pair
 
 A removed client is taken off every API (`onRemove`). Clients saved before a stricter
 redirect URI rule keep working and are flagged (`refusedRedirectUris`).
+
+### App account
+
+```
+none --user may sign in: about to be sent--> unconfirmed (no id of the app's) --app answers--> connected
+connected --user changed--> sent again --account gone in the app--> unconfirmed
+any --user deleted or loses access: removed in the app--> none
+any --SCIM turned off | client deleted--> none (the app keeps its users)
+```
+
+A disabled user keeps their account, inactive; one who never had an account is not given one. A
+step that fails is tried again, later each time, from the saved data. Owner:
+`server/scim/provisioner.ts`, `server/store/app-accounts.ts`.
 
 ### Pairing (setup URL)
 
@@ -164,6 +178,9 @@ Owner: `server/store/audit.ts`.
 | A uidNumber or gidNumber is given out once, ever, even across restores; uids and gids never overlap | `server/store/posix-ids.ts` (counters that only rise, the `posix-high-water` document that backups leave out, `POSIX_DEFAULTS` ranges) |
 | With `LDAP_TRUSTED_PROXIES` set, no other address reaches the directory, and only those addresses may name a client's | `createLdapServer` in `server/ldap/server.ts` |
 | Heautou holds only public SSH keys, and the audit log only their fingerprints | `server/account/ssh-keys.ts`, `removeUserSshKey` in `server/graphql/users.ts` |
+| An app is told to change or remove only accounts heautou made there or matched to a user by username | `server/scim/provisioner.ts`: an unconfirmed app account is removed only when the app's account carries the user's id |
+| An app account is saved before the app is sent the user, so a lost answer or a crash never leaves one behind unknown | `connect` in `server/scim/provisioner.ts` |
+| An app's SCIM token goes only to the server it was given for, and never into a log or the audit log | `setScim` in `server/store/clients.ts`; redirects refused and errors cleaned in `server/scim/client.ts` |
 | A protected site that requires a second factor sees only `acr` `mfa` sessions | `server/forward-auth/routes.ts` |
 | A rule or limit the web checks too (a site host, an upstream id, the archive and logo sizes, a password's guessable words) is the server's own, imported | `@server/` imports of `server/core/defaults.ts`, `server/core/password-words.ts`, `server/store/site-host.ts`, `server/store/upstream-id.ts`; `tests/web/server-imports.test.ts` keeps what the web imports free of Node-only code |
 | A restore writes nothing unless every file parses and every sealed value opens | `readBackup` in `server/store/backup.ts`, then one transaction in `server/db/data-set.ts` |
@@ -184,6 +201,9 @@ Owner: `server/store/audit.ts`.
   `server/store/clients.ts`.
 - **App account:** which account in an app is which user's, with what the app last accepted for
   it. Owner: `server/store/app-accounts.ts` (the `app_accounts` table).
+- **Provisioning:** keeping an app's users in step with the users who may sign in to it, over SCIM,
+  in the background. A **pass** sends one app its differences, one user at a time. Owner:
+  `server/scim/provisioner.ts` (`services.provisioner`), `server/scim/client.ts` (the requests).
 - **Built-in client:** a client heautou registers for itself and that never shows in the
   client list: `heautou-admin` for the web app and `heautou-proxy` for forward auth. Owner:
   `server/admin/admin-client.ts`, `server/forward-auth/client.ts`.

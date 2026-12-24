@@ -10,6 +10,7 @@ import { createWriteQueue, type DataDocument, type DocumentStore, openDocument }
 import {
   ADMIN_PASSWORD_RESET_DOCUMENT,
   APIS_DOCUMENT,
+  APP_ACCOUNTS_DOCUMENT,
   BRANDING_DOCUMENT,
   CLIENTS_DOCUMENT,
   FACTORS_DOCUMENT,
@@ -41,7 +42,9 @@ import { createProviderHost, type ProviderHost } from '../oidc/host.ts';
 import { createPairingOffers, type PairingOffers } from '../oidc/pairing-offers.ts';
 import { claimNamesIn, createProvider, SCOPES } from '../oidc/provider.ts';
 import { createSessionTools, type SessionTools } from '../oidc/sessions.ts';
+import { createProvisioner, type Provisioner } from '../scim/provisioner.ts';
 import { type ApiStore, createApiStore } from '../store/apis.ts';
+import { createAppAccountStore } from '../store/app-accounts.ts';
 import { type AuditLog, AuditType, KEYS_TARGET, openAuditLog } from '../store/audit.ts';
 import {
   type BackupOptions,
@@ -71,6 +74,7 @@ import { createUserStore, type UserStore } from '../store/users.ts';
 import { createWebSessionStore, type WebSessionStore } from '../store/web-sessions.ts';
 import { createUpstreamClient } from '../upstream/client.ts';
 import { createUpstreamFlows, type UpstreamFlows } from '../upstream/flows.ts';
+import type { ScimSettings } from './defaults.ts';
 import type { ObjectStorage } from './object-storage.ts';
 import { createPasswordPolicy, type FetchRange, type PasswordPolicy } from './password-policy.ts';
 import { createProfilePictures, type ProfilePictures } from './pictures.ts';
@@ -124,6 +128,10 @@ export interface ServiceSettings {
   fetchUpstream?: typeof globalThis.fetch;
   /** Fetches paired apps' protected resource metadata. Unset, the global `fetch`. */
   fetchPairing?: typeof globalThis.fetch;
+  /** Makes the requests to apps' SCIM endpoints. Unset, the global `fetch`. */
+  fetchScim?: typeof globalThis.fetch;
+  /** How users are sent to apps, where it differs from `SCIM_DEFAULTS`. */
+  provisioning?: Partial<ScimSettings>;
   /** The SMTP server `SMTP_URL` or `SMTP_HOST` sets, which wins over Settings. Unset or null, Settings decides. */
   mailServer?: MailServer | null;
   /** Sends email. Unset, nodemailer over SMTP. */
@@ -185,6 +193,8 @@ export interface Services {
   keys: KeyStore;
   /** The provider, built again when its keys or claim names change. */
   host: ProviderHost;
+  /** Keeps the users of apps with SCIM on in step. It sends nothing until it is started. */
+  provisioner: Provisioner;
   /** The provider's sessions and tokens per user. */
   sessions: SessionTools;
   /** Backups of the data. */
@@ -251,6 +261,25 @@ export async function openServices(settings: ServiceSettings): Promise<Services>
     reloads.push(document.reload);
     return document;
   };
+  /** Told once a change to the users or clients is saved, or has failed and been undone. */
+  let onAccessChange = (): void => {};
+  /**
+   * Has a document's changes looked at for users to send to apps.
+   *
+   * @param document - The users' or the clients' document.
+   * @returns The same document, telling `onAccessChange` of each change that settles.
+   */
+  const watched = <T>(document: DataDocument<T>): DataDocument<T> => ({
+    ...document,
+    update: (change) => {
+      const saved = document.update(change);
+      saved.then(
+        () => onAccessChange(),
+        () => onAccessChange(),
+      );
+      return saved;
+    },
+  });
   // Every sealed document is checked against the key before any is re-sealed.
   const clientDocument = await openDocument(store, CLIENTS_DOCUMENT);
   const keyDocument = await openDocument(store, KEYS_DOCUMENT);
@@ -263,7 +292,7 @@ export async function openServices(settings: ServiceSettings): Promise<Services>
   checkSecrets(upstreamDocument.read(), box, upstreamSecretsIn);
   checkSecrets(mailDocument.read(), box, mailSecretsIn);
   const providerSettings = createSettingsStore(tracked(await openDocument(store, SETTINGS_DOCUMENT)), settings.issuer);
-  const clients = createClientStore(tracked(await openSealedDocument(clientDocument, box, clientSecretsIn)), {
+  const clients = createClientStore(watched(tracked(await openSealedDocument(clientDocument, box, clientSecretsIn))), {
     allowsHttpRedirects: () => providerSettings.httpRedirects().isAllowed,
     // A removed client, by an admin or by an app's own RFC 7592 delete, is taken off every API.
     onRemove: (clientId) => apis.removeClient(clientId),
@@ -278,7 +307,7 @@ export async function openServices(settings: ServiceSettings): Promise<Services>
     tracked(await openDocument(store, POSIX_IDS_DOCUMENT)),
     await openDocument(store, POSIX_HIGH_WATER_DOCUMENT),
   );
-  const users = createUserStore(tracked(await openDocument(store, USERS_DOCUMENT)), now, {
+  const users = createUserStore(watched(tracked(await openDocument(store, USERS_DOCUMENT))), now, {
     // A new or changed user gets a uid at once, and new group names on them their gids.
     onSave: (user) => posixIds.assign([user.id], user.groups),
   });
@@ -416,22 +445,35 @@ export async function openServices(settings: ServiceSettings): Promise<Services>
   const host: ProviderHost = createProviderHost(build, () =>
     JSON.stringify({ kids: keys.current().jwks.map((jwk) => jwk.kid), claims: claimNamesIn(users, clients) }),
   );
+  const provisioner = createProvisioner(
+    {
+      users,
+      clients,
+      accounts: createAppAccountStore(tracked(await openDocument(store, APP_ACCOUNTS_DOCUMENT))),
+      audit,
+      fetch: settings.fetchScim ?? globalThis.fetch,
+      now,
+    },
+    settings.provisioning,
+  );
+  onAccessChange = provisioner.wake;
   const setup = createSetupGate(users, now);
   const dataSet = createDataSet(store);
   const backup: DataBackup = {
     isSealed: box !== null,
     create: (options) => exportArchive(dataSet, options, now),
     check: (archive) => checkArchive(dataSet, archive, box),
-    restore: async (archive) => {
-      const summary = await restoreArchive(dataSet, archive, box);
-      for (const reload of reloads) {
-        await reload();
-      }
-      await models.reload();
-      await assignPosixIds(posixStores);
-      host.rebuild();
-      return summary;
-    },
+    restore: (archive) =>
+      provisioner.pauseFor(async () => {
+        const summary = await restoreArchive(dataSet, archive, box);
+        for (const reload of reloads) {
+          await reload();
+        }
+        await models.reload();
+        await assignPosixIds(posixStores);
+        host.rebuild();
+        return summary;
+      }),
   };
   return {
     db,
@@ -459,6 +501,7 @@ export async function openServices(settings: ServiceSettings): Promise<Services>
     setup,
     keys,
     host,
+    provisioner,
     sessions: createSessionTools(models, createLogoutNotifier(host, { audit, users, clients })),
     backup,
     pictures,
