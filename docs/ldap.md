@@ -296,12 +296,10 @@ auth_provider = ldap
 access_provider = simple
 simple_allow_groups = servers
 ldap_uri = ldaps://ldap.vantreeseba.net
-ldap_schema = rfc2307bis
+ldap_schema = rfc2307
 ldap_search_base = dc=vantreeseba,dc=net
 ldap_user_search_base = ou=people,dc=vantreeseba,dc=net
 ldap_group_search_base = ou=groups,dc=vantreeseba,dc=net?subtree?(objectClass=posixGroup)?ou=user-groups,dc=vantreeseba,dc=net?subtree?(objectClass=posixGroup)
-ldap_group_object_class = posixGroup
-ldap_group_member = memberUid
 ldap_user_ssh_public_key = sshPublicKey
 # A service account, needed once anonymous search is off.
 ldap_default_bind_dn = uid=sssd-reader,ou=people,dc=vantreeseba,dc=net
@@ -316,6 +314,8 @@ enumerate = false
 
 - `access_provider = simple` with `simple_allow_groups = servers` lets only members of `servers` log in to this host,
   whatever else the directory holds. Expose `servers` on the Groups page.
+- `ldap_schema = rfc2307` has sssd find a user's groups by username, in `memberUid`. With `rfc2307bis` it looks for
+  their DN there, finds no groups, and refuses everyone.
 - `entry_cache_timeout = 300` keeps lookups for five minutes, so a user disabled or taken out of a group loses access
   within five minutes. `cache_credentials = false` makes every password login a bind, so a disabled user or a changed
   password counts at once rather than after the cache.
@@ -326,6 +326,9 @@ enumerate = false
   password: once anonymous search is off, sssd binds as it to search. Make the user first, then add its name to
   **Reserved usernames**, so it gets no POSIX account and can't log in to a host. With anonymous search on, leave the
   three `ldap_default_*` lines out.
+
+On Fedora and RHEL, SELinux lets sssd connect only to the usual LDAP ports (389, 636, 3268, 3269 and 7389). For
+another, such as 3890, run `semanage port -a -t ldap_port_t -p tcp 3890`.
 
 Then in `/etc/ssh/sshd_config`:
 
