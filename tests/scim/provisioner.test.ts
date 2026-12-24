@@ -4,7 +4,7 @@ import { AuditType } from '../../server/store/audit.ts';
 import { ClientAuthMethod } from '../../server/store/clients.ts';
 import { renameGroup } from '../../server/store/groups.ts';
 import { UnknownIdentity, UpstreamKind } from '../../server/store/upstreams.ts';
-import { createBrowser, PASSWORD, REDIRECT_URI } from '../browser.ts';
+import { adminGql, type Browser, createBrowser, PASSWORD, REDIRECT_URI, signInAsAdmin } from '../browser.ts';
 import { createTestUser, newSecretKeys, startTestApp, type TestApp } from '../helpers.ts';
 import { SCIM_TOKEN, type StandInApp, startStandInApp } from './stand-in-app.ts';
 
@@ -304,6 +304,50 @@ describe('provisioning users over SCIM', () => {
   });
 
   describe('when the app fails', () => {
+    const STATUS = 'baseUrl provisionedUsers waitingUsers problem retryAt refusedUsers { userId username problem }';
+
+    /** Reads the wiki's status the way the Clients page does. */
+    const statusFor = async (admin: Browser) =>
+      (await adminGql(admin, `{ clients { scim { ${STATUS} } } }`)).data.clients[0].scim;
+
+    it('shows an admin what waits and why, and tries again when asked', async () => {
+      const admin = await signInAsAdmin(app);
+      await addWiki();
+      await settled();
+      wiki.behaviour.status = HttpStatus.ServiceUnavailable;
+      await createTestUser(app, { username: 'ada' });
+      await settled();
+      const down = await statusFor(admin);
+      expect(down).toMatchObject({ baseUrl: wiki.baseUrl, provisionedUsers: 1, waitingUsers: 1, refusedUsers: [] });
+      expect(down.problem).toContain('503');
+      expect(Date.parse(down.retryAt)).toBeGreaterThan(Date.now());
+
+      wiki.behaviour.status = null;
+      wiki.behaviour.refuses = ['ada'];
+      await adminGql(admin, `mutation { retryClientScim(clientId: "${WIKI}") { scim { problem } } }`);
+      await settled();
+      expect(await statusFor(admin)).toMatchObject({
+        provisionedUsers: 1,
+        waitingUsers: 0,
+        problem: null,
+        retryAt: null,
+        refusedUsers: [{ username: 'ada', problem: 'The app answered 400: familyName is required' }],
+      });
+
+      wiki.behaviour.refuses = [];
+      await adminGql(admin, `mutation { retryClientScim(clientId: "${WIKI}") { clientId } }`);
+      await settled();
+      expect(await statusFor(admin)).toMatchObject({ provisionedUsers: 2, waitingUsers: 0, refusedUsers: [] });
+    });
+
+    it('answers for a client without SCIM, and refuses to retry one that does not exist', async () => {
+      const admin = await signInAsAdmin(app);
+      await addWiki({ isOn: false });
+      expect(await statusFor(admin)).toBeNull();
+      const { errors } = await adminGql(admin, 'mutation { retryClientScim(clientId: "nope") { clientId } }');
+      expect(errors).toHaveLength(1);
+    });
+
     /** Starts the app again on the same database, as after a restart. */
     async function restart(provisioning: Partial<ScimSettings>): Promise<void> {
       const { database } = app;

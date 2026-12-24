@@ -3,6 +3,7 @@ import type { Context } from '../core/context.ts';
 import { CLIENT_TOKEN_LIFETIME_DEFAULTS, TOKEN_LIFETIME_DEFAULTS } from '../core/defaults.ts';
 import { notFound } from '../core/errors.ts';
 import { SCOPES } from '../oidc/provider.ts';
+import type { ProvisioningStatus } from '../scim/provisioner.ts';
 import { AuditType, clientTarget, recordAdminChange } from '../store/audit.ts';
 import {
   CLIENT_SOURCE_PAIRED,
@@ -32,6 +33,24 @@ export const CLIENT_TYPE_DEFS = /* GraphQL */ `
   type ClientScim {
     "The app's SCIM base URL."
     baseUrl: String!
+    "How many users have an account in the app that Heautou keeps in step."
+    provisionedUsers: Int!
+    "How many users are still to be sent, changed or removed. The refused ones are not counted."
+    waitingUsers: Int!
+    "Why no users can be sent to the app now. Null while they can."
+    problem: String
+    "When the app is tried again. Null while it has no problem."
+    retryAt: String
+    "The users the app refused, by username. The others are sent all the same, and these are tried again."
+    refusedUsers: [ClientScimRefusal!]!
+  }
+
+  "A user an app refused over SCIM."
+  type ClientScimRefusal {
+    userId: ID!
+    username: String!
+    "Why, as the app said."
+    problem: String!
   }
 
   "Where an app takes its users over SCIM."
@@ -140,6 +159,8 @@ export const CLIENT_TYPE_DEFS = /* GraphQL */ `
     setClientScim(clientId: ID!, input: ClientScimInput!): Client!
     "Turns SCIM off for a client. The app keeps the users it has."
     removeClientScim(clientId: ID!): Client!
+    "Tries the users waiting for an app again now, rather than when they are next due."
+    retryClientScim(clientId: ID!): Client!
   }
 `;
 
@@ -161,6 +182,9 @@ interface ClientApp {
   id: string;
   uri: string | null;
 }
+
+/** What `ClientScim` resolves from. */
+type ClientScimView = Omit<ProvisioningStatus, 'retryAt'> & { baseUrl: string; retryAt: string | null };
 
 /** The part of a generated `Client` row the hand-written fields read. */
 interface ClientRow {
@@ -246,11 +270,16 @@ export const clientResolvers = {
      * @param row - The client's row.
      * @param _args - Unused.
      * @param ctx - Request context.
-     * @returns The app's SCIM base URL, or null while SCIM is off. Never the token.
+     * @returns The app's SCIM base URL and how provisioning stands, or null while SCIM is off. Never the token.
      */
-    scim: (row: ClientRow, _args: unknown, ctx: Context): { baseUrl: string } | null => {
-      const { scim } = clientOfRow(ctx, row);
-      return scim === null ? null : { baseUrl: scim.baseUrl };
+    scim: (row: ClientRow, _args: unknown, ctx: Context): ClientScimView | null => {
+      const client = clientOfRow(ctx, row);
+      const status = ctx.provisioner.statusOf(client);
+      if (client.scim === null || status === null) {
+        return null;
+      }
+      const retryAt = status.retryAt === null ? null : new Date(status.retryAt).toISOString();
+      return { ...status, baseUrl: client.scim.baseUrl, retryAt };
     },
     /**
      * Resolves `Client.refusedRedirectUris`.
@@ -410,6 +439,19 @@ export const clientResolvers = {
         recordAdminChange(ctx, AuditType.ClientScimRemoved, clientTarget(client), { baseUrl: before.baseUrl });
       }
       return requiredRow(ctx, info, GeneratedTable.Clients, clientById(client.clientId));
+    },
+    /**
+     * Resolves `Mutation.retryClientScim`.
+     *
+     * @param _parent - Unused.
+     * @param args - The client's ID.
+     * @param ctx - Request context.
+     * @param info - The field, for the row's selection.
+     * @returns The client, as it is before the try is over.
+     */
+    retryClientScim: (_parent: unknown, args: { clientId: string }, ctx: Context, info: GraphQLResolveInfo) => {
+      ctx.provisioner.retry(args.clientId);
+      return requiredRow(ctx, info, GeneratedTable.Clients, clientById(args.clientId));
     },
   },
 };
