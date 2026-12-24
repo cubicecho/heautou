@@ -5,8 +5,16 @@ Heautou: a minimal OpenID Connect provider for self-hosted environments. A Node 
 (Postgres inside the process) under `DATA_DIR/pg` by default, or a Postgres server when `DATABASE_URL` is set; a React app built from the cubeui registry is the admin UI (clients, users, groups, settings), each
 user's `/account` page, and the sign-in page the provider sends browsers to.
 
-This is the project guide; `CLAUDE.md` only points here. `_agents/domain-model.md` names the concepts the code is
-built around and what each part is responsible for.
+This is the project guide; `CLAUDE.md` only points here.
+
+## Project notes
+
+- [Vision](_agents/vision.md): what this is for, and what it won't do.
+- [Domain model](_agents/domain-model.md): concepts, actors, invariants, glossary.
+- [Map](_agents/map.md): where things are, folder by folder and module by module, and where it runs.
+- [Decisions](_agents/decisions/): why things are the way they are.
+- [Conventions](_agents/conventions.md): how this project does things. These override the shared coding standards.
+- [Traps](_agents/traps.md): read before changing a GraphQL query, a page or API path, or a form in a dialog.
 
 ## Run
 
@@ -35,10 +43,6 @@ document, which backups and restores leave alone, so the same value is never app
 a real Postgres and that the server boots on it; then builds the image and boots it with compose. When CI passes on
 `main`, `release.yml` runs semantic-release (conventional commits decide the version; `.releaserc.json`) and pushes
 `ghcr.io/cubicecho/heautou:<version>` and `:latest`, the tag `docker-compose.yml` pulls. Docker Hub is not published to yet.
-
-## Layout
-
-Where things are, folder by folder and module by module, is in [the map](_agents/map.md).
 
 ## How a sign-in goes
 
