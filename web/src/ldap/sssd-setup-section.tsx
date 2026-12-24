@@ -107,29 +107,31 @@ function SssdSetupBuilder({ ldap, host }: SssdSetupSectionProps) {
   const groupOptions = ldap.exposedGroups.filter(isPosixName).map((name) => ({ value: name, label: name }));
   // A group hidden or renamed since it was chosen is no longer an option.
   const groups = chosenGroups.filter((name) => groupOptions.some((option) => option.value === name));
-  const server = parseServerUrl(urlText);
+  const { value: server, problem: serverProblem } = parseServerUrl(urlText);
   const certificate = parseCaCertificate(certificateText);
   const account = parseServiceAccount(accountText);
 
+  const isUrlMissing = urlText.trim() === '';
+  const isGroupMissing = groups.length === 0;
   const isAccountRequired = !ldap.anonymousSearch;
   const isAccountMissing = isAccountRequired && accountText.trim() === '';
   const missing = [
-    ...(urlText.trim() === '' ? ['the server URL'] : []),
-    ...(groups.length === 0 ? ['at least one group'] : []),
+    ...(isUrlMissing ? ['the server URL'] : []),
+    ...(isGroupMissing ? ['at least one group'] : []),
     ...(isAccountMissing ? ['the service account'] : []),
   ];
-  const hasProblem = server.problem !== null || certificate.problem !== null || account.problem !== null;
-  const isComplete = missing.length === 0 && !hasProblem;
-  const setup: SssdSetup | null =
-    isComplete && server.value !== null
-      ? {
-          server: server.value,
-          baseDn: ldap.baseDn,
-          groups,
-          caCertificate: certificate.value,
-          serviceAccount: account.value,
-        }
-      : null;
+  const isAnythingMissing = missing.length > 0;
+  const hasProblem = serverProblem !== null || certificate.problem !== null || account.problem !== null;
+  const isComplete = server !== null && !isAnythingMissing && !hasProblem;
+  const setup: SssdSetup | null = isComplete
+    ? {
+        server,
+        baseDn: ldap.baseDn,
+        groups,
+        caCertificate: certificate.value,
+        serviceAccount: account.value,
+      }
+    : null;
   const command = setup === null ? null : sssdSetupCommand(setup);
 
   return (
@@ -138,7 +140,7 @@ function SssdSetupBuilder({ ldap, host }: SssdSetupSectionProps) {
         label="Server URL"
         required
         description={serverUrlHint(ldap)}
-        error={urlText.trim() === '' ? undefined : server.problem}
+        error={isUrlMissing ? undefined : serverProblem}
         controlSlot={
           <Input
             value={urlText}
@@ -200,7 +202,7 @@ function SssdSetupBuilder({ ldap, host }: SssdSetupSectionProps) {
         <EmptyState
           compact
           title={
-            missing.length > 0
+            isAnythingMissing
               ? `To get the command, give ${missing.join(' and ')}.`
               : 'Correct the fields above to get the command.'
           }
