@@ -59,15 +59,14 @@ export function originalRequestOf(header: (name: string) => string | undefined):
   const method = (header(FORWARDED_HEADER.method) ?? header(FORWARDED_HEADER.originalMethod) ?? DEFAULT_METHOD)
     .trim()
     .toUpperCase();
-  const isChained = [host, proto, method].some((value) => value?.includes(LIST_SEPARATOR) === true);
+  const isChained = [host, proto, method].some((value) => value?.includes(LIST_SEPARATOR));
   if (isChained) {
     return refused('a forwarded header holds several values; have the proxy set it rather than append to it');
   }
   if (!SCHEMES.has(proto)) {
     return refused(`X-Forwarded-Proto is "${proto}"; expected http or https`);
   }
-  const fromForwarded =
-    host !== undefined && host !== '' && uri?.startsWith('/') === true ? `${proto}://${host}${uri}` : null;
+  const fromForwarded = host !== undefined && host !== '' && uri?.startsWith('/') ? `${proto}://${host}${uri}` : null;
   const candidate = fromForwarded ?? originalUrl ?? null;
   if (candidate === null || !URL.canParse(candidate)) {
     return refused(

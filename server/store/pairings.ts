@@ -193,7 +193,7 @@ export function createPairingStore(
     waitingForDevice: (token) =>
       findBy(
         token,
-        (record) => record.clientId !== null && (record.deviceClientId ?? null) === null && record.isFinished !== true,
+        (record) => record.clientId !== null && (record.deviceClientId ?? null) === null && !record.isFinished,
       ),
     complete: async (id, clientId, clientUri) => {
       const reviewUntil = now() + PAIRING_DEFAULTS.reviewSeconds * MS_PER_SECOND;

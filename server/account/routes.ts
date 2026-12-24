@@ -237,7 +237,7 @@ export function createAccountRouter(deps: AccountDeps): Router {
       await sessions.revokeAccount(user.id, req.ip ?? null);
       audit.record({ type: AuditType.AccountSignedOutEverywhere, actor: actorOf(user), ip: req.ip ?? null });
       // Asked for with the sign-out, so a key someone else added with the session stops working too.
-      const isRemovingKeys = signOutSchema.safeParse(req.body).data?.removeSshKeys === true;
+      const isRemovingKeys = signOutSchema.safeParse(req.body).data?.removeSshKeys;
       if (isRemovingKeys) {
         const keys = sshKeys.listFor(user.id);
         await sshKeys.removeUser(user.id);

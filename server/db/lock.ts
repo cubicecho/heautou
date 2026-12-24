@@ -201,7 +201,7 @@ export async function holdPostgresLock(
       label,
       async () => {
         const { rows } = await session.query(TRY_LOCK, [DATABASE_LOCK_KEY]);
-        if (rows[0]?.isTaken === true) {
+        if (rows[0]?.isTaken) {
           return { isTaken: true, release };
         }
         return { isTaken: false, holder: await describeHolder(session) };

@@ -36,7 +36,7 @@ export function pkceChallenge(verifier: string): string {
 export async function redeemCode(provider: Provider, check: CodeCheck): Promise<IssuedCode | null> {
   const code = await provider.AuthorizationCode.find(check.code);
   const isValid =
-    code?.isValid === true &&
+    code?.isValid &&
     code.clientId === check.clientId &&
     code.redirectUri === check.redirectUri &&
     code.codeChallengeMethod === 'S256' &&
