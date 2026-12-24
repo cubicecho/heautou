@@ -1,5 +1,6 @@
 import type { Context } from '../core/context.ts';
 import { badInput, errorMessage, notFound } from '../core/errors.ts';
+import { nonEmpty } from '../core/text.ts';
 import { type MailServerView, MailSource, passwordLinkUrl } from '../mail/mailer.ts';
 import { MailKind, passwordLinkContent, testContent } from '../mail/messages.ts';
 import { type AuditEvent, AuditType, actorOf, MAIL_TARGET, recordAdminChange, userTarget } from '../store/audit.ts';
@@ -229,7 +230,7 @@ export const mailResolvers = {
      * @throws BAD_USER_INPUT with no address, and the SMTP server's error when it was not sent.
      */
     sendTestEmail: async (_parent: unknown, args: { to?: string | null }, ctx: Context): Promise<string> => {
-      const to = (args.to ?? '').trim() || ctx.viewer.email;
+      const to = nonEmpty(args.to?.trim()) ?? ctx.viewer.email;
       if (!ADDRESS_PATTERN.test(to)) {
         throw badInput('Give an address to send the test to: your account has none.');
       }

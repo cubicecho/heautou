@@ -1,3 +1,4 @@
+import { nonEmpty } from '@server/core/text.ts';
 import type { ClientFieldsFragment, PairingFieldsFragment } from '@/__generated__/graphql';
 import { ComboboxField, InputField, SwitchField, useAppForm } from '@/components/app-form';
 import { DialogLayout } from '@/components/dialog-layout';
@@ -232,7 +233,7 @@ export function PairDialog({ open, onOpenChange, onPaired }: PairDialogProps) {
     onSubmit: async ({ value }) => {
       await start.mutateAsync({
         allowedGroups: value.allowedGroups,
-        groupsClaim: value.groupsClaim.trim() || DEFAULT_GROUPS_CLAIM,
+        groupsClaim: nonEmpty(value.groupsClaim.trim()) ?? DEFAULT_GROUPS_CLAIM,
       });
     },
   });

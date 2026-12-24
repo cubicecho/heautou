@@ -1,3 +1,4 @@
+import { nonEmpty } from '@server/core/text.ts';
 import { createFileRoute, Link } from '@tanstack/react-router';
 import { z } from 'zod';
 import { AccountDetailsSection } from '@/account/details';
@@ -80,7 +81,7 @@ function AccountPage() {
   return (
     <Tabs value={section} className="h-full">
       <PageLayout
-        title={me === undefined ? 'Your account' : me.name || me.username}
+        title={me === undefined ? 'Your account' : (nonEmpty(me.name) ?? me.username)}
         description={`Your ${brandName} account, which signs you in to its applications.`}
         loading={account.isPending}
         // An admin signs out from the sidebar; anyone else has only this page, so the button is here.

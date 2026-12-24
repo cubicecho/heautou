@@ -6,6 +6,7 @@ import type { AdminPasswordReset } from '../admin/password-reset.ts';
 import { addressEntriesOf } from './address-list.ts';
 import { DATABASE_DEFAULTS, HTTP_DEFAULTS, OBJECT_STORAGE_DEFAULTS } from './defaults.ts';
 import { parseSecretKey, SecretKeyError, SecretKeyErrorCode, type SecretKeys } from './secret-box.ts';
+import { nonEmpty } from './text.ts';
 
 const NODE_ENV_PRODUCTION = 'production';
 /** The TRUST_PROXY value that trusts no hop. */
@@ -103,7 +104,7 @@ export const isProduction = (): boolean => process.env.NODE_ENV === NODE_ENV_PRO
  *
  * @returns `DATA_DIR`, or `data/` in the working directory, as an absolute path.
  */
-export const dataDir = (): string => path.resolve(process.env.DATA_DIR || DEFAULT_DATA_DIR);
+export const dataDir = (): string => path.resolve(nonEmpty(process.env.DATA_DIR) ?? DEFAULT_DATA_DIR);
 
 /**
  * The issuer: the URL clients discover the provider at, without the `/.well-known` part.
@@ -324,7 +325,7 @@ export const s3Config = (): S3Config | null => {
   if (!isHttpUrl) {
     throw new Error(`S3_ENDPOINT is "${endpoint}". Expected the store's http(s) URL, such as http://rustfs:9000.`);
   }
-  return { ...read, endpoint, region: read.region || OBJECT_STORAGE_DEFAULTS.region };
+  return { ...read, endpoint, region: nonEmpty(read.region) ?? OBJECT_STORAGE_DEFAULTS.region };
 };
 
 /**

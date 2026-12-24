@@ -1,3 +1,4 @@
+import { nonEmpty } from '../core/text.ts';
 import { type AuditLog, AuditType, actorOf, upstreamTarget, userTarget } from '../store/audit.ts';
 import type { NameRules } from '../store/name-rules.ts';
 import { UnknownIdentity, type UpstreamProvider, type UpstreamStore } from '../store/upstreams.ts';
@@ -53,7 +54,7 @@ function freeUsername(
     usernames.has(candidate) || nameRules.usernameProblem(candidate) !== null;
   const fallback = `${provider.id}-${identity.subject}`.replace(USERNAME_UNSAFE, '-');
   const wanted = (identity.username ?? identity.verifiedEmail?.split('@')[0] ?? '').replace(USERNAME_UNSAFE, '-');
-  const base = wanted.replace(/^-+|-+$/g, '') || fallback;
+  const base = nonEmpty(wanted.replace(/^-+|-+$/g, '')) ?? fallback;
   for (let n = 1; n <= MAX_USERNAME_TRIES; n += 1) {
     const candidate = n === 1 ? base : `${base}-${n}`;
     if (!isTaken(candidate)) {

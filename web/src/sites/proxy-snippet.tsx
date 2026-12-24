@@ -1,3 +1,4 @@
+import { nonEmpty } from '@server/core/text.ts';
 import { useState } from 'react';
 import type { ForwardAuthFieldsFragment, ProtectedSiteFieldsFragment } from '@/__generated__/graphql';
 import { Combobox } from '@/components/combobox';
@@ -93,7 +94,7 @@ export function ProxySnippet({
   const snippetSites: SnippetSite[] = covered.map((site) => ({
     host: site.host,
     pathPrefix: site.pathPrefix,
-    backend: chosen === undefined ? placeholderBackend(site.host) : backend.trim() || BACKEND_PLACEHOLDER,
+    backend: chosen === undefined ? placeholderBackend(site.host) : (nonEmpty(backend.trim()) ?? BACKEND_PLACEHOLDER),
   }));
   const upstream = parseUpstream(upstreamText);
   const files =
