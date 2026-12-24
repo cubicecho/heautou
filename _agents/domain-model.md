@@ -1,8 +1,8 @@
 # Domain model
 
 What heautou is made of: its concepts, who may change them, and what always holds. This
-file lives at `.agents/domain-model.md` and describes the code **as it is on this branch**.
-Proposed changes are `M` items in `.agents/coding-standards-todos.md` and in the pull
+file lives at `_agents/domain-model.md` and describes the code **as it is on this branch**.
+Proposed changes are `M` items in `_agents/coding-standards-todos.md` and in the pull
 request that makes them; they are written in here by the commit that makes them true. The
 one exception is an approved rename: the glossary uses the new word at once and says, after
 `Owner:`, what the code still calls it and which item renames it. Use these terms, and
@@ -10,10 +10,7 @@ only these, in code, tests, docs and reviews.
 
 ## Purpose
 
-Heautou gives the apps on a self-hosted network one shared sign-in: an OpenID Connect
-provider with an admin UI for its operator, an account page for each user, and forward auth
-for sites that can't speak OpenID Connect themselves. Apps that only speak LDAP read the users and
-groups from a read-only LDAP directory and check passwords with a bind.
+Heautou is the shared sign-in for the apps on a self-hosted network: see [vision.md](vision.md).
 
 ## Flow
 
@@ -30,7 +27,9 @@ backup: data set → archive (files) → restore: provisioning paused → check 
 
 Dependencies point from the HTTP doors (`http/`, `admin/`, `account/`, `oidc/`,
 `forward-auth/`, `upstream/`, `mail/`, `graphql/`) to the stores (`store/`), and from the stores to the
-document layer (`db/`). `core/services.ts` builds everything and is the only module that
+document layer (`db/`). The exceptions are small: `server/store/settings.ts` uses the name rules in
+`server/ldap/dn.ts`, and `server/db/documents.ts` takes the types of two documents from `server/admin/` and
+`server/oidc/`. `core/services.ts` builds everything and is the only module that
 knows every store. The provider reads stores from memory on every request.
 
 ## Actors
@@ -54,7 +53,7 @@ Who can change things, and through what. Read from the guards, not the docs.
 ### User
 
 ```
-invited (no password) --password link used, by the user--> active
+invited (no password) --password link used, or first password set, by the user--> active
 active --disabled, by an admin--> disabled --enabled--> active
 any --deleted, by an admin--> gone (picture deleted, sessions ended, logout tokens sent, SSH keys deleted)
 ```
@@ -173,7 +172,7 @@ Owner: `server/store/audit.ts`.
 | The LDAP directory never shows a disabled user, a hash or a secret, and changes nothing | `server/ldap/directory.ts`, `server/ldap/server.ts` |
 | The LDAP directory shows, and lets bind, only members of the groups the operator exposed; none by default | `exposureOf` in `server/ldap/directory.ts`, `ldapExposedGroups` in `server/store/settings.ts`, `bindAs` in `server/ldap/server.ts` |
 | No new user takes a reserved username or a group's name, and no new group a username; a user who has one gets no POSIX account (reserved) or no private group (shared) | `server/store/name-rules.ts`, at the entry points in `server/graphql/`, `server/admin/routes.ts`, `server/upstream/accounts.ts` |
-| Adding an SSH key is confirmed with the password, else a second factor; a user with neither adds none | `confirm` in `server/account/ssh-keys.ts` |
+| Adding an SSH key is confirmed with the password, else a second factor; a user with neither adds none | `createConfirmer` in `server/account/confirmation.ts`, used by `server/account/ssh-keys.ts` |
 | A restore refuses POSIX ids, home and shell settings and SSH keys that fail their checks, and the directory leaves out any that reach it | `server/store/posix-checks.ts`, `readBackup` in `server/store/backup.ts`, `server/ldap/directory.ts` |
 | A uidNumber or gidNumber is given out once, ever, even across restores; uids and gids never overlap | `server/store/posix-ids.ts` (counters that only rise, the `posix-high-water` document that backups leave out, `POSIX_DEFAULTS` ranges) |
 | With `LDAP_TRUSTED_PROXIES` set, no other address reaches the directory, and only those addresses may name a client's | `createLdapServer` in `server/ldap/server.ts` |
@@ -182,7 +181,7 @@ Owner: `server/store/audit.ts`.
 | An app account is saved before the app is sent the user, so a lost answer or a crash never leaves one behind unknown | `connect` in `server/scim/provisioner.ts` |
 | An app's SCIM token goes only to the server it was given for, and never into a log or the audit log | `setScim` in `server/store/clients.ts`; redirects refused and errors cleaned in `server/scim/client.ts` |
 | A protected site that requires a second factor sees only `acr` `mfa` sessions | `server/forward-auth/routes.ts` |
-| A rule or limit the web checks too (a site host, an upstream id, the archive and logo sizes, a password's guessable words) is the server's own, imported | `@server/` imports of `server/core/defaults.ts`, `server/core/password-words.ts`, `server/store/site-host.ts`, `server/store/upstream-id.ts`; `tests/web/server-imports.test.ts` keeps what the web imports free of Node-only code |
+| A rule or limit the web checks too (a site host, an upstream id, the privileged group names, the archive and logo sizes, a password's guessable words) is the server's own, imported | `@server/` imports of `server/core/defaults.ts`, `server/core/wire.ts`, `server/core/password-words.ts`, `server/store/site-host.ts`, `server/store/upstream-id.ts`, `server/store/privileged-groups.ts`; `tests/web/server-imports.test.ts` keeps what the web imports free of Node-only code |
 | A restore writes nothing unless every file parses and every sealed value opens | `readBackup` in `server/store/backup.ts`, then one transaction in `server/db/data-set.ts` |
 
 ## Glossary
@@ -289,7 +288,7 @@ Owner: `server/store/audit.ts`.
 - **Account page:** where any user changes their own profile, password, second factors,
   picture, sessions and linked accounts. Owner: `server/account/` (`routes.ts`,
   `factors.ts`; the picture routes are in `server/admin/pictures.ts`),
-  `web/src/routes/account.tsx`.
+  `web/src/routes/account.tsx`, `web/src/account/`.
 - **Profile picture:** a user's square picture, kept in the S3 bucket and served publicly by
   user id. Owner: `server/core/pictures.ts`, `server/admin/pictures.ts`.
 
@@ -330,7 +329,7 @@ Owner: `server/store/audit.ts`.
   group names) or the operator lists; no new user may have one. Owner:
   `server/store/name-rules.ts`.
 - **Privileged group name:** a group name hosts give powers to (sudo, wheel, docker…), allowed
-  with a warning. Owner: `PRIVILEGED_GROUP_NAMES` in `server/store/name-rules.ts`.
+  with a warning. Owner: `PRIVILEGED_GROUP_NAMES` in `server/store/privileged-groups.ts`.
 - **LDAPS:** the directory speaking TLS from the first byte, with `LDAP_TLS_CERT_FILE` and
   `LDAP_TLS_KEY_FILE`. Owner: `server/ldap/tls.ts`.
 - **Trusted LDAP proxy:** an address `LDAP_TRUSTED_PROXIES` lists: when set, the only peers
