@@ -66,11 +66,11 @@ flowchart LR
 | `web/src/token-lifetimes/` | token lifetimes as they are typed |
 | `web/src/upstreams/` | the sign-in providers' section, dialog and presets |
 | `web/src/users/` | the user dialogs |
-| `web/src/components/` | vendored cubeui and shadcn components |
+| `web/src/components/` | vendored cubeui components, with shadcn's in `web/src/components/ui/` |
 | `web/src/lib/` | the helpers vendored with them |
 | `tests/` | the tests, in the same folders as `server/`; the web app's are in `tests/web/` |
 | `drizzle/` | the generated migrations |
-| `docs/` | guides for operators and app authors: forward auth, LDAP, pairing |
+| `docs/` | guides for operators (`docs/forward-auth.md`, `docs/ldap.md`), and the app side of pairing (`docs/pairing.md`) |
 | `site/` | the GitHub Pages site |
 
 ## Architecture invariants
@@ -132,162 +132,290 @@ What each module holds, where its name doesn't say it all.
 
 ### `server/db/`
 
-drizzle-orm and drizzle-kit are pinned to the same `1.0.0-rc.x`. Why the stores keep documents in memory: [decision 0004](decisions/0004-stores-hold-documents-in-memory.md).
+drizzle-orm and drizzle-kit are pinned to the same `1.0.0-rc.x`. Why the stores keep documents in memory: [decision
+0004](decisions/0004-stores-hold-documents-in-memory.md).
 
-- `server/db/client.ts`: `openDatabase`: PGlite in `DATA_DIR/pg`, or node-postgres for `DATABASE_URL`, waiting for Postgres and taking the database lock before anything is written; `migrate` applies `drizzle/`.
+- `server/db/client.ts`: `openDatabase`: PGlite in `DATA_DIR/pg`, or node-postgres for `DATABASE_URL`, waiting for
+  Postgres and taking the database lock before anything is written; `migrate` applies `drizzle/`.
 - `server/db/data-set.ts`: everything as the files a backup holds: export, and replace-all in one transaction.
-- `server/db/document.ts`: a store's document in memory, changed synchronously and written through as row differences, in order, on one write queue; a write that fails puts the document back as the tables hold it and drops the changes made on top of it.
+- `server/db/document.ts`: a store's document in memory, changed synchronously and written through as row differences,
+  in order, on one write queue; a write that fails puts the document back as the tables hold it and drops the changes
+  made on top of it.
 - `server/db/documents.ts`: each store's document ↔ rows, which also reads an older version's JSON file.
-- `server/db/import.ts`: the first boot on an older JSON data directory imports it and moves the files to `DATA_DIR/imported-json/`.
-- `server/db/lock.ts`: the database lock: PGlite's `pg.lock` file, refreshed every `lockHeartbeatMs` and stale after `lockStaleMs`, or Postgres's session advisory lock on `DATABASE_LOCK_KEY`, held on a connection of its own; another holder is waited for up to `DATABASE_DEFAULTS.lockWaitMs`, then refused as `DATABASE_IN_USE`; a lost lock exits the process as `DATABASE_LOCK_LOST`.
+- `server/db/import.ts`: the first boot on an older JSON data directory imports it and moves the files to
+  `DATA_DIR/imported-json/`.
+- `server/db/lock.ts`: the database lock: PGlite's `pg.lock` file, refreshed every `lockHeartbeatMs` and stale after
+  `lockStaleMs`, or Postgres's session advisory lock on `DATABASE_LOCK_KEY`, held on a connection of its own; another
+  holder is waited for up to `DATABASE_DEFAULTS.lockWaitMs`, then refused as `DATABASE_IN_USE`; a lost lock exits the
+  process as `DATABASE_LOCK_LOST`.
 - `server/db/migrate.ts`: `npm run db:migrate`.
 - `server/db/relations.ts`: what drizzle-graphql nests.
-- `server/db/schema.ts`: every table; the settings that are one document each are rows of `documents`; a row naming another store's row has no foreign key, each store keeps its own references.
+- `server/db/schema.ts`: every table; the settings that are one document each are rows of `documents`; a row naming
+  another store's row has no foreign key, each store keeps its own references.
 - `server/db/ssl.ts`: TLS only off the local network.
 - `server/db/wait.ts`: boot waits for Postgres.
 
 ### `server/core/`
 
-- `server/core/address-list.ts`: the addresses and CIDR ranges `FORWARD_AUTH_TRUSTED_PROXIES` and `LDAP_TRUSTED_PROXIES` list, IPv4 matching its IPv6-mapped form.
+- `server/core/address-list.ts`: the addresses and CIDR ranges `FORWARD_AUTH_TRUSTED_PROXIES` and
+  `LDAP_TRUSTED_PROXIES` list, IPv4 matching its IPv6-mapped form.
 - `server/core/config.ts`: getters for the environment, so a test sees the current one.
-- `server/core/defaults.ts`: the `<CONCEPT>_DEFAULTS` groups: token lifetimes, key sizes and rotation, link lifetimes, branding limits.
+- `server/core/context.ts`: what every GraphQL resolver is given.
+- `server/core/defaults.ts`: the `<CONCEPT>_DEFAULTS` groups: token lifetimes, key sizes and rotation, link lifetimes,
+  branding limits.
 - `server/core/errors.ts`: the coded errors.
+- `server/core/expiring-map.ts`: a map in memory whose entries expire.
 - `server/core/object-storage.ts`: the S3 client: one bucket, path-style, SigV4 by aws4fetch, fetch injectable.
-- `server/core/pictures.ts`: profile pictures: the type by its bytes, sharp crops to a square PNG, one object per version under `PROFILE_DEFAULTS.keyPrefix`.
+- `server/core/password-policy.ts`: the check on a new password: length, zxcvbn score, breach lookup.
+- `server/core/password-words.ts`: the words a password must not lean on.
+- `server/core/pictures.ts`: profile pictures: the type by its bytes, sharp crops to a square PNG, one object per
+  version under `PROFILE_DEFAULTS.keyPrefix`.
 - `server/core/preflight.ts`: the checks before anything listens, and the S3 bucket check, which only warns.
 - `server/core/secret-box.ts`: AES-256-GCM `enc:v1:` envelopes under `SECRET_KEY`.
 - `server/core/services.ts`: opens the stores, sealing their secrets, and builds the provider.
-- `server/core/ssh-public-key.ts`: `parseSshPublicKey`: the types allowed, the blob checked against its own type, RSA of `SSH_KEY_DEFAULTS.minRsaBits`, the SHA256 fingerprint as `ssh-keygen -lf` prints it.
+- `server/core/ssh-public-key.ts`: `parseSshPublicKey`: the types allowed, the blob checked against its own type, RSA
+  of `SSH_KEY_DEFAULTS.minRsaBits`, the SHA256 fingerprint as `ssh-keygen -lf` prints it.
 - `server/core/totp.ts`: RFC 6238 codes and base32.
+- `server/core/validation.ts`: `parseInput`.
 - `server/core/webauthn.ts`: the passkey relying party: the issuer's host, available on https or loopback only.
+- `server/core/wire.ts`: HTTP statuses and unit conversions, with `formatDuration` and `formatUtcMoment`, which word a
+  length of time and a moment for people.
 
 ### `server/store/`
 
-- `server/store/apis.ts`: the APIs apps ask for access tokens to, in the `apis` document: an absolute URI with no fragment as the identifier, scopes, JWT or opaque, a lifetime within `API_DEFAULTS`, the allowed clients; a removed client is taken off them through the client store's `onRemove`.
+- `server/store/apis.ts`: the APIs apps ask for access tokens to, in the `apis` document: an absolute URI with no
+  fragment as the identifier, scopes, JWT or opaque, a lifetime within `API_DEFAULTS`, the allowed clients; a removed
+  client is taken off them through the client store's `onRemove`.
 - `server/store/audit-vocabulary.ts`: the event types and target kinds, which the tables' enums use.
-- `server/store/audit.ts`: the append-only `audit_entries` table, ordered by its `seq`, pruned past `AUDIT_DEFAULTS.keptEntries`; `record` is fire-and-forget on the write queue, a failed write is logged, never thrown; `onRecord` tells subscriptions at once; `list` and `settled` wait for queued entries.
-- `server/store/backup.ts`: the backup archive: each store's document as the JSON file older versions kept, the audit log as `audit.jsonl`, gzipped JSON, `web-sessions.json` and `proxy-sessions.json` never and `oidc/` on request; a restore checks every file, the POSIX ids, home and shell settings and SSH keys (`posix-checks.ts`, which the directory applies again when it serves them, leaving out what fails), and that sealed values open before writing any, then replaces everything in one transaction; `checkArchive` and `/admin/restore/check` say first what a restore would bring back, warning when the archive has no POSIX ids or brings back SSH keys no account has now.
+- `server/store/audit.ts`: the append-only `audit_entries` table, ordered by its `seq`, pruned past
+  `AUDIT_DEFAULTS.keptEntries`; `record` is fire-and-forget on the write queue, a failed write is logged, never
+  thrown; `onRecord` tells subscriptions at once; `list` and `settled` wait for queued entries.
+- `server/store/backup.ts`: the backup archive: each store's document as the JSON file older versions kept, the audit
+  log as `audit.jsonl`, gzipped JSON, `web-sessions.json` and `proxy-sessions.json` never and `oidc/` on request; a
+  restore checks every file, the POSIX ids, home and shell settings and SSH keys (`posix-checks.ts`, which the
+  directory applies again when it serves them, leaving out what fails), and that sealed values open before writing
+  any, then replaces everything in one transaction; `checkArchive` and `/admin/restore/check` say first what a restore
+  would bring back, warning when the archive has no POSIX ids or brings back SSH keys no account has now.
+- `server/store/branding.ts`: the name and logo.
 - `server/store/claims.ts`: claim name rules.
-- `server/store/clients.ts`: a client's own token lifetimes within `CLIENT_TOKEN_LIFETIME_DEFAULTS`, null for the server's; its back-channel logout URI.
-- `server/store/factors.ts`: second factors in the `factors` document: authenticator app secrets sealed, recovery codes hashed, passkeys.
-- `server/store/groups.ts`: groups: the stored groups an admin created plus those users, clients and protected sites name; list, `createGroup` (a name no group has, ignoring case, and no username; given a gid at once; `group_created`), rename and delete, which carry or drop the stored entry, gid and exposure.
-- `server/store/keys.ts`: signing and cookie keys, made on first boot, rotated every `KEY_DEFAULTS.rotationDays` keeping `keptKeys`.
-- `server/store/mail.ts`: the SMTP server saved under Settings, password sealed, and the email options, in the `mail` document.
-- `server/store/name-rules.ts`: `services.nameRules`: the built-in reserved usernames, system accounts plus `PRIVILEGED_GROUP_NAMES` such as sudo, wheel and docker, and the operator's `reservedUsernames` in the `settings` document; a new or renamed user may have neither nor a group's name, checked at admin create and rename, `/admin/setup` and upstream auto-create, which skips it as taken; a group first saved (on a user, client, site, upstream or by rename) may not be a username; a user saved before with a reserved name keeps OIDC and gets no POSIX account, private group or SSH keys, and one whose name a group has gets no private group, both flagged in `PosixAccount.refusal`; privileged group names are allowed with a warning on the Groups page, in its New group dialog and on the LDAP tab.
+- `server/store/clients.ts`: a client's own token lifetimes within `CLIENT_TOKEN_LIFETIME_DEFAULTS`, null for the
+  server's; its back-channel logout URI.
+- `server/store/factors.ts`: second factors in the `factors` document: authenticator app secrets sealed, recovery
+  codes hashed, passkeys.
+- `server/store/groups.ts`: groups: the stored groups an admin created plus those users, clients and protected sites
+  name; list, `createGroup` (a name no group has, ignoring case, and no username; given a gid at once;
+  `group_created`), rename and delete, which carry or drop the stored entry, gid and exposure.
+- `server/store/keys.ts`: signing and cookie keys, made on first boot, rotated every `KEY_DEFAULTS.rotationDays`
+  keeping `keptKeys`.
+- `server/store/mail.ts`: the SMTP server saved under Settings, password sealed, and the email options, in the `mail`
+  document.
+- `server/store/name-rules.ts`: `services.nameRules`: the reserved usernames, built in and the operator's, and names a
+  user and a group may not share; checked at admin create and rename, `/admin/setup` and upstream sign-up, which skips
+  a refused name as taken; a user saved before with such a name keeps OpenID Connect, and `PosixAccount.refusal` says
+  what the directory leaves out.
 - `server/store/pairings.ts`: setup URLs waiting for an app, the token stored hashed.
 - `server/store/password-links.ts`: invite and reset tokens, stored hashed.
-- `server/store/posix-ids.ts`: the `posix-ids` document: each user's uidNumber and each group name's gidNumber, from `POSIX_DEFAULTS`' ranges, given out in order by counters that only rise, so never reused, and never below the `posix-high-water` document, which backups leave out so a restore can't lower it; a used-up range is known from its counter; a rename carries a gid; ids are given when a user is created or changed (the user store's `onSave`), when a client or protected site first saves a group name (their `onGroupsSaved`), when a group is created, and by `assignPosixIds` in `groups.ts` at boot and after a restore, never on a read or a search.
+- `server/store/password.ts`: scrypt hashing and verifying.
+- `server/store/posix-checks.ts`: the checks POSIX data must pass, on a restore and when the directory serves it.
+- `server/store/posix-ids.ts`: the `posix-ids` document: uidNumbers and gidNumbers from `POSIX_DEFAULTS`' ranges,
+  never below the `posix-high-water` document, which backups leave out; ids are given when a user is created or
+  changed (the user store's `onSave`), when a client or protected site first saves a group name (their
+  `onGroupsSaved`), when a group is created, and by `assignPosixIds` in `server/store/groups.ts` at boot and after a
+  restore, never on a read or a search.
 - `server/store/privileged-groups.ts`: `PRIVILEGED_GROUP_NAMES`, which the web app reads too.
-- `server/store/protected-sites.ts`: the sites: host, path prefix, `allowedGroups`, require a second factor; and the cookie domain.
+- `server/store/protected-sites.ts`: the sites: host, path prefix, `allowedGroups`, require a second factor; and the
+  cookie domain.
 - `server/store/proxy-sessions.ts`: hashed tokens, `FORWARD_AUTH_DEFAULTS` lifetime and idle limit.
 - `server/store/redirect-uris.ts`: the redirect URI rule.
-- `server/store/sealed-document.ts`: a document whose secrets are sealed in the database and plain in memory; each store exports the `SecretMapper` that finds them; an unchanged secret keeps its sealed value so its row isn't rewritten.
+- `server/store/sealed-document.ts`: a document whose secrets are sealed in the database and plain in memory; each
+  store exports the `SecretMapper` that finds them; an unchanged secret keeps its sealed value so its row isn't
+  rewritten.
 - `server/store/settings.ts`: the operator's settings, in the `settings` document.
 - `server/store/site-host.ts`: the host rule for protected sites and the cookie domain.
-- `server/store/ssh-keys.ts`: users' SSH public keys in `user_ssh_keys`, at most `SSH_KEY_DEFAULTS.maxKeysPerUser`; a fingerprint is on one account only (`uq_user_ssh_keys_fingerprint`), and a key already on another account is refused without naming it; deleted with the user.
-- `server/store/stored-groups.ts`: the `stored-groups` document: the names of the groups created on the Groups page, which exist with no member; backed up, and checked on restore.
+- `server/store/ssh-keys.ts`: users' SSH public keys in `user_ssh_keys`, at most `SSH_KEY_DEFAULTS.maxKeysPerUser`; a
+  key already on another account is refused without naming it; deleted with the user.
+- `server/store/stored-groups.ts`: the `stored-groups` document: the names of the groups created on the Groups page,
+  which exist with no member; backed up, and checked on restore.
 - `server/store/upstream-id.ts`: the id rule for upstream providers.
+- `server/store/upstreams.ts`: the sign-in providers and the links to them.
 - `server/store/users.ts`: scrypt password hashes, custom claims, disabled, the last-admin rule.
-- `server/store/web-sessions.ts`: the web app's sessions, the admin UI's and the account page's, in `web_sessions` under the `heautou_session` cookie.
+- `server/store/web-sessions.ts`: the web app's sessions, the admin UI's and the account page's, in `web_sessions`
+  under the `heautou_session` cookie.
 
 ### `server/admin/`
 
 - `server/admin/admin-client.ts`: the admin UI as a built-in client.
-- `server/admin/backup.ts`: `/admin/backup` downloads an archive, `/admin/restore` takes one as `application/gzip`, reloads the stores, rebuilds the provider and signs every admin out; `npm run backup -- export|restore <file>` is the same code from the shell, on the database `DATABASE_URL` or `DATA_DIR` names, with the server stopped.
+- `server/admin/backup.ts`: `/admin/backup` downloads an archive, `/admin/restore` takes one as `application/gzip`,
+  reloads the stores, rebuilds the provider and signs every admin out; `npm run backup -- export|restore <file>` is
+  the same code from the shell, on the database `DATABASE_URL` or `DATA_DIR` names, with the server stopped.
 - `server/admin/password-reset.ts`: `RESET_ADMIN_PASSWORD`, applied once at boot.
-- `server/admin/pictures.ts`: `/api/account/picture` and `/admin/users/:id/picture` take the image as the body and `/remove`; the public `/users/:id/picture` streams it from the bucket with the version as ETag.
-- `server/admin/routes.ts`: its sign-in, callback, logout and setup routes, and `requireAdmin`.
+- `server/admin/pictures.ts`: `/api/account/picture` and `/admin/users/:id/picture` take the image as the body and
+  `/remove`; the public `/users/:id/picture` streams it from the bucket with the version as ETag.
+- `server/admin/routes.ts`: the admin UI's sign-in, callback, logout and setup routes, and `requireAdmin`.
 - `server/admin/setup.ts`: the first-admin token.
 
 ### `server/account/`
 
-- `server/account/confirmation.ts`: `createConfirmer`: a change the session alone should not make is confirmed (`Confirmation`, the account's `confirmWith`) with the password, throttled as a sign-in, else the authenticator app's code, else a passkey that verifies the user (the change's own `passkey-options` route).
-- `server/account/credentials.ts`: `checkPassword`: a username and password through a sign-in throttle, `services.throttle` on the web and `services.ldapThrottle` for LDAP binds, each with its own failure counts; the attempt counts before the password is checked and a success takes it back; it leaves disabled users to the caller.
-- `server/account/factors.ts`: `/api/account/totp/*`, `/recovery-codes`, `/passkeys/*`: a user sets up their own second factors; removing one needs the password.
+- `server/account/confirmation.ts`: `createConfirmer`: a change the session alone should not make is confirmed
+  (`Confirmation`, the account's `confirmWith`) with the password, throttled as a sign-in, else the authenticator
+  app's code, else a passkey that verifies the user (the change's own `passkey-options` route).
+- `server/account/credentials.ts`: `checkPassword`: a username and password through a sign-in throttle,
+  `services.throttle` on the web and `services.ldapThrottle` for LDAP binds, each with its own failure counts; the
+  attempt counts before the password is checked and a success takes it back; it leaves disabled users to the caller.
+- `server/account/factors.ts`: `/api/account/totp/*`, `/recovery-codes`, `/passkeys/*`: a user sets up their own
+  second factors; removing one needs the password.
 - `server/account/paths.ts`: `ACCOUNT_API` (`/api/account`, not `/account`, the web app's page) and `PUBLIC_PATH`.
+- `server/account/routes.ts`: `/api/account` (profile, `hasPassword`, `confirmWith`, password, sessions) and the
+  public routes; `/password/set` gives a user with no password a first one, confirmed as in
+  `server/account/confirmation.ts`, or with the session alone when they have no second factor; it is refused once they
+  have a password, and audited as `account_password_changed` with `password: first`.
 - `server/account/session.ts`: the web session's cookies, `signedInUser`, `requireSignedIn` and `viewerOf`.
-- `server/account/ssh-keys.ts`: `/api/account/ssh-keys` lists and adds, `/remove` removes, audited as `ssh_key_added` and `ssh_key_removed` with the fingerprint; changes are limited per user and per address by `SSH_KEY_DEFAULTS`; adding one is confirmed through `confirmation.ts` and refused for a user with nothing to confirm with; the admin's `signOutUser`, `setUserPassword`, `createPasswordLink` and `emailPasswordLink` and the account's sign-out everywhere take `removeSshKeys`, each key removed audited.
+- `server/account/ssh-keys.ts`: `/api/account/ssh-keys` lists and adds, `/remove` removes, audited as `ssh_key_added`
+  and `ssh_key_removed` with the fingerprint; changes are limited per user and per address by `SSH_KEY_DEFAULTS`;
+  adding one is confirmed through `confirmation.ts` and refused for a user with nothing to confirm with; the admin's
+  `signOutUser`, `setUserPassword`, `createPasswordLink` and `emailPasswordLink` and the account's sign-out everywhere
+  take `removeSshKeys`, each key removed audited.
 
 ### `server/oidc/`
 
-- `server/oidc/adapter.ts`: oidc-provider models as one document per model in `oidc_models`, every row read at boot; clients come from the client store.
+- `server/oidc/adapter.ts`: oidc-provider models as one document per model in `oidc_models`, every row read at boot;
+  clients come from the client store.
 - `server/oidc/audit-events.ts`: the provider's events as audit entries.
-- `server/oidc/backchannel.ts`: posts logout tokens for sessions ended outside the provider: an admin, `/account`, disabling or deleting a user.
-- `server/oidc/code-exchange.ts`: `redeemCode`: a built-in client's code swapped in-process, checked against its PKCE verifier, client and redirect URI.
-- `server/oidc/device-flow.ts`: `features.deviceFlow`, RFC 8628: the code pages are the web app's `/device`, and a provider middleware points `verification_uri` there, adds `interval` and answers polls sooner than `DEVICE_FLOW_DEFAULTS.pollSeconds` with `slow_down`; the adapter keeps expired device codes `expiredKeptSeconds` so a late poll is `expired_token`.
-- `server/oidc/host.ts`: rebuilds the provider when the keys or claim names change; read `services.host.current()` per request.
+- `server/oidc/backchannel.ts`: posts logout tokens for sessions ended outside the provider: an admin, `/account`,
+  disabling or deleting a user.
+- `server/oidc/code-exchange.ts`: `redeemCode`: a built-in client's code swapped in-process, checked against its PKCE
+  verifier, client and redirect URI.
+- `server/oidc/device-flow.ts`: `features.deviceFlow`, RFC 8628: the code pages are the web app's `/device`, and a
+  provider middleware points `verification_uri` there, adds `interval` and answers polls sooner than
+  `DEVICE_FLOW_DEFAULTS.pollSeconds` with `slow_down`; the adapter keeps expired device codes `expiredKeptSeconds` so
+  a late poll is `expired_token`.
+- `server/oidc/host.ts`: rebuilds the provider when the keys or claim names change; read `services.host.current()` per
+  request.
 - `server/oidc/interactions.ts`: login and automatic consent.
 - `server/oidc/pages.ts`: the web app's pages the provider sends a browser to, in place of oidc-provider's own HTML.
-- `server/oidc/pairing-offers.ts`: an app's API from RFC 9728 metadata under its `client_uri`, fetched only on a redirect URI's host, within `PAIRING_DEFAULTS`, and only when it names this issuer; `finishPairing` in `server/graphql/pairing.ts` sets up what the operator turned on.
-- `server/oidc/pairing.ts`: setup URLs and the dynamic registration policy that writes paired clients to the client store: the app's client, then at most one device client whose device flow waits for the operator; the 201 names only granted grant types.
-- `server/oidc/provider.ts`: oidc-provider config: scopes, claims, TTLs, each read per token so a client's own `tokenLifetimes` win over `TOKEN_LIFETIME_DEFAULTS`; back-channel logout with oidc-provider's private-address guard dropped so apps on the LAN are reached, within `BACKCHANNEL_LOGOUT_DEFAULTS.timeoutMs`; `findAccount` turns away disabled users and those outside a client's `allowedGroups`.
-- `server/oidc/resources.ts`: `features.resourceIndicators` on the API store, read per request: `invalid_target` for a client an API doesn't list, the granted resource used when the token request leaves it out, a machine client's only API by default; an API's `accessTokenSeconds` wins over the client's own in `tokenLifetimesFor`.
-- `server/oidc/sessions.ts`: a user's sessions and tokens in the model documents; ending them tells the apps they signed in to.
+- `server/oidc/pairing-offers.ts`: an app's API from RFC 9728 metadata under its `client_uri`, fetched only on a
+  redirect URI's host, within `PAIRING_DEFAULTS`, and only when it names this issuer; `finishPairing` in
+  `server/graphql/pairing.ts` sets up what the operator turned on.
+- `server/oidc/pairing.ts`: setup URLs and the dynamic registration policy that writes paired clients to the client
+  store: the app's client, then at most one device client whose device flow waits for the operator; the 201 names only
+  granted grant types.
+- `server/oidc/provider.ts`: oidc-provider config: scopes, claims, TTLs, each read per token so a client's own
+  `tokenLifetimes` win over `TOKEN_LIFETIME_DEFAULTS`; back-channel logout with oidc-provider's private-address guard
+  dropped so apps on the LAN are reached, within `BACKCHANNEL_LOGOUT_DEFAULTS.timeoutMs`; `findAccount` turns away
+  disabled users and those outside a client's `allowedGroups`.
+- `server/oidc/resources.ts`: `features.resourceIndicators` on the API store, read per request: `invalid_target` for a
+  client an API doesn't list, the granted resource used when the token request leaves it out, a machine client's only
+  API by default; an API's `accessTokenSeconds` wins over the client's own in `tokenLifetimesFor`.
+- `server/oidc/sessions.ts`: a user's sessions and tokens in the model documents; ending them tells the apps they
+  signed in to.
 
 ### `server/ldap/`
 
 The tree, POSIX ids, SSH keys, sssd and the TLS proxy are described in `docs/ldap.md`.
 
 - `server/ldap/ber.ts`: the BER subset LDAP uses.
-- `server/ldap/directory.ts`: the tree built from the stores on each search: `ou=people` as `inetOrgPerson`, `ou=groups` as `groupOfNames`, only the groups in the `settings` document's `ldapExposedGroups` (`exposureOf`, `services.ldapExposure`) and their enabled members, `memberOf` naming only exposed groups; the root DSE; scopes, attribute selection and `LDAP_DEFAULTS.sizeLimit`.
+- `server/ldap/directory.ts`: the tree built from the stores on each search: `ou=people` as `inetOrgPerson`,
+  `ou=groups` as `groupOfNames`, only the groups in the `settings` document's `ldapExposedGroups` (`exposureOf`,
+  `services.ldapExposure`) and their enabled members, `memberOf` naming only exposed groups; the root DSE; scopes,
+  attribute selection and `LDAP_DEFAULTS.sizeLimit`.
 - `server/ldap/dn.ts`: RFC 4514 names: parse, escape, normalize, `isUnder`, the base derived from the issuer's host.
 - `server/ldap/filter.ts`: matching an entry against a filter.
-- `server/ldap/protocol.ts`: LDAPMessage requests and responses, filters, result codes; writes answer `unwillingToPerform`, Who am I is the only extended operation.
-- `server/ldap/proxy-protocol.ts`: `readProxyHeader`: PROXY protocol v1 and v2, TCP over IPv4 or IPv6 only, v2 LOCAL as the peer, within `maxProxyHeaderBytes`; the server gives it `proxyHeaderTimeoutMs`; `proxySignatureIn` spots a signature without reading on.
-- `server/ldap/server.ts`: `createLdapServer`: the `net` listener, anonymous or password binds through `checkPassword`, audited as `SignIn*` with `method: ldap`, a user in no exposed group refused as `invalidCredentials` (reason `not_exposed`); with `ldapAnonymousSearch` off a connection that has not bound reads the root DSE alone and other searches get `insufficientAccessRights`; a success once per user and address per `bindLogSeconds`; `closeLdapServer` lets binds being checked finish; with `LDAP_TRUSTED_PROXIES` set, any other peer is closed at once, logged once per `refusalLogSeconds`, and a trusted one's PROXY header names the client address binds are throttled and audited under.
-- `server/ldap/tls.ts`: `loadLdapTls`: with `LDAP_TLS_CERT_FILE` and `LDAP_TLS_KEY_FILE`, every connection speaks TLS once its PROXY header is read in clear, within `tlsHandshakeSeconds`; preflight loads them). People entries are also `posixAccount` (uidNumber, a gidNumber equal to it, home and shell from the `settings` document's templates) and `ldapPublicKey` (`sshPublicKey`); groups with a gid are also `posixGroup` (gidNumber, `memberUid`); `ou=user-groups` holds each POSIX user's private group. A name that is not a POSIX name (`isPosixName`) gets no POSIX attributes. The base DN is `ldapBaseDn` in the `settings` document; `server/graphql/ldap.ts` (`ldap`, `setLdapBaseDn`, `setPosixAccounts`, `setLdapAnonymousSearch`, the trusted list, TLS on or off, the exposed groups; `Group.isLdapExposed` and `setGroupLdapExposed` in `groups.ts`, with a switch on each Groups page row and on **New group**; an exposed group with no enabled member has no `member` attribute; a rename carries exposure through the settings store's `replaceGroup`, a delete drops it.
+- `server/ldap/protocol.ts`: LDAPMessage requests and responses, filters, result codes; writes answer
+  `unwillingToPerform`, Who am I is the only extended operation.
+- `server/ldap/proxy-protocol.ts`: `readProxyHeader`: PROXY protocol v1 and v2, TCP over IPv4 or IPv6 only, v2 LOCAL
+  as the peer, within `maxProxyHeaderBytes`; the server gives it `proxyHeaderTimeoutMs`; `proxySignatureIn` spots a
+  signature without reading on.
+- `server/ldap/server.ts`: `createLdapServer`: the `net` listener, anonymous or password binds through
+  `checkPassword`, audited as `SignIn*` with `method: ldap`, a user in no exposed group refused as
+  `invalidCredentials` (reason `not_exposed`); with `ldapAnonymousSearch` off a connection that has not bound reads
+  the root DSE alone and other searches get `insufficientAccessRights`; a success once per user and address per
+  `bindLogSeconds`; `closeLdapServer` lets binds being checked finish; with `LDAP_TRUSTED_PROXIES` set, any other peer
+  is closed at once, logged once per `refusalLogSeconds`, and a trusted one's PROXY header names the client address
+  binds are throttled and audited under.
+- `server/ldap/tls.ts`: `loadLdapTls`: with `LDAP_TLS_CERT_FILE` and `LDAP_TLS_KEY_FILE`, every connection speaks TLS
+  once its PROXY header is read in clear, within `tlsHandshakeSeconds`; preflight loads them.
 
 ### `server/mail/`
 
 - `server/mail/env.ts`: `SMTP_URL` or `SMTP_HOST` and its parts, `SMTP_FROM`; it wins over Settings and locks it.
 - `server/mail/forgot-password.ts`: `/interaction/:uid/forgot-password`.
-- `server/mail/mailer.ts`: the transport, nodemailer by default and a fake in tests through `ServiceSettings.mailTransport`; each email sent or failed is a `mail_sent` or `mail_failed` entry, never with the link.
+- `server/mail/mailer.ts`: the transport, nodemailer by default and a fake in tests through
+  `ServiceSettings.mailTransport`; each email sent or failed is a `mail_sent` or `mail_failed` entry, never with the
+  link.
 - `server/mail/messages.ts`: plain text and escaped HTML under the brand's name, the logo as a CID attachment.
-- `server/mail/notifications.ts`: follows `audit.onRecord` to email a user about a password or second-factor change or an SSH key added, with its fingerprint, comment, time and address, never the key, each kind behind its option) and `forgot-password.ts` (`/interaction/:uid/forgot-password`); `server/graphql/mail.ts` is its SDL and resolvers (`mail`, `setMailServer`, `setMailOptions`, `sendTestEmail`, `emailPasswordLink`.
+- `server/mail/notifications.ts`: follows `audit.onRecord` to email a user about a password or second-factor change or
+  an SSH key added, with its fingerprint, comment, time and address, never the key, each kind behind its option) and
+  `forgot-password.ts` (`/interaction/:uid/forgot-password`); `server/graphql/mail.ts` is its SDL and resolvers
+  (`mail`, `setMailServer`, `setMailOptions`, `sendTestEmail`, `emailPasswordLink`.
 
 ### `server/graphql/`
 
-One module per concept holds its hand-written SDL and resolvers, which extend the generated reads with the fields a row can't hold, the settings, every mutation and the subscriptions.
+One module per concept holds its hand-written SDL and resolvers, which extend the generated reads with the fields a
+row can't hold, the settings, every mutation and the subscriptions.
 
+- `server/graphql/apis.ts`: the APIs.
 - `server/graphql/audit.ts`: the `auditEntryAdded` subscription.
-- `server/graphql/build-schema.ts`: `createSchema(db)`: drizzle-graphql generates the reads from the tables — users, clients, APIs, upstream providers, their group mappings and links, protected sites, the audit log — with filters, ordering, keyset `cursor` pages, relations and aggregates, oldest first and the audit log newest first; no generated writes, every change is a hand-written mutation through a store; secrets, hashes and the server-only tables are excluded.
-- `server/graphql/clients.ts`: `Client.clientSecret` opened, `Client.app`, the provider's URLs, the token lifetime defaults.
+- `server/graphql/build-schema.ts`: `createSchema(db)`: drizzle-graphql generates the reads from the tables — users,
+  clients, APIs, upstream providers, their group mappings and links, protected sites, the audit log — with filters,
+  ordering, keyset `cursor` pages, relations and aggregates, oldest first and the audit log newest first; no generated
+  writes, every change is a hand-written mutation through a store; secrets, hashes and the server-only tables are
+  excluded.
+- `server/graphql/clients.ts`: `Client.clientSecret` opened, `Client.app`, the provider's URLs, the token lifetime
+  defaults.
 - `server/graphql/docs.ts`: descriptions of the generated fields.
-- `server/graphql/groups.ts`: the groups, with `Group.isLdapExposed` and `setGroupLdapExposed`; a rename carries exposure through the settings store's `replaceGroup`, a delete drops it.
-- `server/graphql/ldap.ts`: `ldap`, `setLdapBaseDn`, `setPosixAccounts`, `setLdapAnonymousSearch`, the trusted list, TLS on or off, the exposed groups.
+- `server/graphql/forward-auth.ts`: the protected sites and the cookie domain.
+- `server/graphql/groups.ts`: the groups, with `Group.isLdapExposed` and `setGroupLdapExposed`; a rename carries
+  exposure through the settings store's `replaceGroup`, a delete drops it.
+- `server/graphql/ldap.ts`: `ldap`, `setLdapBaseDn`, `setPosixAccounts`, `setLdapAnonymousSearch`, the trusted list,
+  TLS on or off, the exposed groups.
+- `server/graphql/logger.ts`: the GraphQL server's logger.
 - `server/graphql/mail.ts`: `mail`, `setMailServer`, `setMailOptions`, `sendTestEmail`, `emailPasswordLink`.
-- `server/graphql/operation-limits.ts`: depth, aliases and cost, within `OPERATION_LIMIT_DEFAULTS`, which also sets the page sizes.
+- `server/graphql/operation-limits.ts`: depth, aliases and cost, within `OPERATION_LIMIT_DEFAULTS`, which also sets
+  the page sizes.
 - `server/graphql/pairing.ts`: setup URLs, `finishPairing`, the `pairingChanged` subscription.
-- `server/graphql/rows.ts`: a hand-written field that returns a generated type reads its row through drizzle-graphql after the store saved; `selectingKeys` adds `User.id`, `Client.clientId` and `Upstream.id` to every selection so the hand-written fields can find their store record.
+- `server/graphql/rows.ts`: a hand-written field that returns a generated type reads its row through drizzle-graphql
+  after the store saved; `selectingKeys` adds `User.id`, `Client.clientId` and `Upstream.id` to every selection so the
+  hand-written fields can find their store record.
 - `server/graphql/settings.ts`: keys, branding, plain http redirects, password rules.
 - `server/graphql/type-defs.ts`: the root `Mutation` and `Subscription` the modules extend.
+- `server/graphql/upstreams.ts`: the sign-in providers and their links.
 - `server/graphql/users.ts`: `User.sessions`, second factors, the picture, the viewer, password links.
 - `server/graphql/write-schema.ts`: prints `schema.graphql`.
 
 ### `server/forward-auth/`
 
-The sites are in `server/store/protected-sites.ts`, the sessions in `server/store/proxy-sessions.ts`, and the admin API in `server/graphql/forward-auth.ts`.
+The sites are in `server/store/protected-sites.ts`, the sessions in `server/store/proxy-sessions.ts`, and the admin
+API in `server/graphql/forward-auth.ts`.
 
 - `server/forward-auth/client.ts`: paths, cookies, the client's metadata.
 - `server/forward-auth/request.ts`: the original request from `X-Forwarded-*` or `X-Original-URL`, which must agree.
 - `server/forward-auth/returns.ts`: the `rd` allow list.
-- `server/forward-auth/routes.ts`: `/auth/verify`, which a trusted proxy calls per request and answers 200 with `Remote-*` headers, 401 or with `?redirect=1` a 302 to sign in, 403 or 400; `/auth/sign-in`, `/auth/callback` and `/auth/sign-out`, signing in as the built-in public client `heautou-proxy`.
+- `server/forward-auth/routes.ts`: `/auth/verify`, which a trusted proxy calls per request and answers 200 with
+  `Remote-*` headers, 401 or with `?redirect=1` a 302 to sign in, 403 or 400; `/auth/sign-in`, `/auth/callback` and
+  `/auth/sign-out`, signing in as the built-in public client `heautou-proxy`.
 - `server/forward-auth/trust.ts`: `FORWARD_AUTH_TRUSTED_PROXIES`, else loopback and `TRUST_PROXY`.
 
 ### `server/upstream/`
 
 The providers and links are in `server/store/upstreams.ts`, client secrets sealed.
 
-- `server/upstream/accounts.ts`: finds the local user only through a link, never by email; refuses or creates one per provider, limited to listed email domains; maps upstream groups.
-- `server/upstream/client.ts`: openid-client with discovery for OIDC issuers, fixed endpoints plus `/user` and `/user/emails` for GitHub; PKCE, state and nonce on every flow; requests through `fetchUpstream`.
+- `server/upstream/accounts.ts`: finds the local user only through a link, never by email; refuses or creates one per
+  provider, limited to listed email domains; maps upstream groups.
+- `server/upstream/client.ts`: openid-client with discovery for OIDC issuers, fixed endpoints plus `/user` and
+  `/user/emails` for GitHub; PKCE, state and nonce on every flow; requests through `fetchUpstream`.
 - `server/upstream/flows.ts`: flows in flight, in memory, single use, bound to one interaction or one user.
-- `server/upstream/routes.ts`: `/upstream/:id/callback`, the URI to register upstream, and `/api/account/upstreams` to link and unlink.
+- `server/upstream/routes.ts`: `/upstream/:id/callback`, the URI to register upstream, and `/api/account/upstreams` to
+  link and unlink.
 
 ### `server/http/`
 
 - `server/http/app.ts`: `createApp(services)`, which mounts every route.
-- `server/http/guards.ts`: same-origin JSON POSTs.
+- `server/http/cookies.ts`: reading, signing and verifying cookies.
+- `server/http/guards.ts`: same-origin JSON POSTs, and `sendRefusal`.
 - `server/http/headers.ts`: security headers, and the web app's CSP.
+- `server/http/health.ts`: `/healthz`.
+- `server/http/rate-limit.ts`: the request limiter and the sign-in throttle.
+- `server/http/shutdown.ts`: `stopOnSignals`.
 
 ### `web/src/core/`
 
