@@ -20,6 +20,7 @@ import {
 import { linesOf } from '@/core/lists';
 import { useProviderInfo } from '@/core/provider';
 import { submitForm } from '@/core/save-failure';
+import { SssdSetupSection } from '@/ldap/sssd-setup-section';
 
 /** How many built-in reserved usernames the form's description names before trailing off. */
 const BUILT_IN_SHOWN = 12;
@@ -381,6 +382,9 @@ export function LdapSection() {
                   title={ldap.tls ? 'Read-only' : 'Plain LDAP, read-only'}
                   description={`${ldap.tls ? 'Passwords cross the network inside TLS.' : 'Passwords cross the network in plain text unless a TLS proxy is in front, so keep it on a network you trust.'}${ldap.anonymousSearch ? ' Anyone who reaches the port may search the exposed groups and their members.' : ''} A bind takes a user's password alone, even when they have a second factor. Nothing can be changed over LDAP.`}
                 />
+              )}
+              {provider.data !== undefined && (
+                <SssdSetupSection key={`${ldap.port} ${ldap.tls}`} ldap={ldap} host={host} />
               )}
             </>
           )}

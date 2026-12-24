@@ -311,6 +311,12 @@ Owner: `server/store/audit.ts`.
   which every per-address limit, the throttle and the audit log then use. Owner: `server/ldap/server.ts`, `server/ldap/proxy-protocol.ts`,
   `server/core/address-list.ts` (the list, shared with forward auth's trusted proxies).
 
+- **Host setup command:** the command an admin copies from Settings and pastes on a Linux host, so the host takes its
+  users, groups and SSH keys from the LDAP directory. It lets in only the members of the exposed groups the admin
+  chose. It is built in the browser and saved nowhere. Owner: `web/src/ldap/sssd-setup.ts`.
+- **Service account:** a user that hosts and apps bind as to search the LDAP directory, needed while anonymous search
+  is off. It is an ordinary user in an exposed group. Owner: no code of its own.
+
 ### Operating it
 
 - **Settings:** the operator's choices: plain http redirect URIs, the password rules, email,

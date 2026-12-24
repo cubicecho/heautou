@@ -57,7 +57,7 @@ flowchart LR
 | `web/src/clients/` | the client dialogs, the presets and the redirect URI setting |
 | `web/src/groups/` | the group dialogs |
 | `web/src/keys/` | the Settings section for the signing keys |
-| `web/src/ldap/` | the Settings tab for the LDAP directory |
+| `web/src/ldap/` | the Settings tab for the LDAP directory, and the host setup command |
 | `web/src/mail/` | the Settings section for email, and the sign-in page's forgot-password step |
 | `web/src/passwords/` | the strength meter, and the Settings section for the password rules |
 | `web/src/pictures/` | the profile picture row |
@@ -459,6 +459,9 @@ links do, or Security when a provider sends the browser back with `?upstreamLink
 - `web/src/sites/proxy-snippets.ts`: the HAProxy, nginx, Caddy and Traefik snippets the Protected sites page fills in,
   as pure functions. `tests/web/sites/proxy-snippets.test.ts` holds them to `docs/forward-auth.md` word for word, so
   change both together.
+- `web/src/ldap/sssd-setup.ts`: the host setup command and the files it writes, as pure functions; `sssd-setup-section.tsx`
+  is its form. `tests/web/ldap/sssd-setup.test.ts` holds the files to `docs/ldap.md` word for word, so change both
+  together.
 - `web/src/passwords/strength.ts`: zxcvbn, loaded with `import()`, for the meter under every new-password field.
 - `web/src/account/ssh-keys.tsx`: the account page's SSH keys tab; `web/src/users/ssh-keys-dialog.tsx` is an admin's
   view of a user's keys.
