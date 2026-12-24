@@ -5,7 +5,7 @@ Heautou: a minimal OpenID Connect provider for self-hosted environments. A Node 
 (Postgres inside the process) under `DATA_DIR/pg` by default, or a Postgres server when `DATABASE_URL` is set; a React app built from the cubeui registry is the admin UI (clients, users, groups, settings), each
 user's `/account` page, and the sign-in page the provider sends browsers to.
 
-This is the project guide; `CLAUDE.md` only points here. `.agents/domain-model.md` names the concepts the code is
+This is the project guide; `CLAUDE.md` only points here. `_agents/domain-model.md` names the concepts the code is
 built around and what each part is responsible for.
 
 ## Run

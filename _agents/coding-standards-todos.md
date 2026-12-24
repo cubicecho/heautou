@@ -1,7 +1,7 @@
 # Coding standards ledger
 
 Findings from the `coding-standards` skill's refactor workflow. This file lives at
-`.agents/coding-standards-todos.md`. IDs are stable — don't renumber when items are removed.
+`_agents/coding-standards-todos.md`. IDs are stable — don't renumber when items are removed.
 `(unverified)` marks items inferred from docs or naming rather than confirmed in code.
 Nothing here is implemented until approved.
 
@@ -44,7 +44,7 @@ average 13); every failing file passes alone. See T5 and T6.
 
 | Prefix | Kind |
 |---|---|
-| `M` | Model change: a change to `.agents/domain-model.md`, made true by the items that implement it |
+| `M` | Model change: a change to `_agents/domain-model.md`, made true by the items that implement it |
 | `R` | Refactor: same behavior, better shape |
 | `T` | Test work |
 | `D` | Comment or doc that no longer matches the code |
@@ -152,7 +152,7 @@ average 13); every failing file passes alone. See T5 and T6.
 
 ## Model changes
 
-Changes to the domain model, `.agents/domain-model.md`, agreed or declined at Gate 1. The
+Changes to the domain model, `_agents/domain-model.md`, agreed or declined at Gate 1. The
 domain model describes the code as it is, so a change waits here until the commit that
 makes it true writes it into that file. Declined items stay, marked declined, so they
 aren't proposed again.
@@ -608,7 +608,7 @@ pass; a failure leaks a database into the file's pool.
 `resolvers.ts`, `type-defs.ts`), and has no `server/db/`. CLAUDE.md has the database but lacks
 what AGENTS.md has on device flow and pairing offers. Target: one file holds the guide (say
 AGENTS.md) and the other is a one-line pointer to it; the concepts link
-`.agents/domain-model.md` rather than repeat it.
+`_agents/domain-model.md` rather than repeat it.
 
 ### D2 — CLAUDE.md is missing modules and still names JSON files
 
