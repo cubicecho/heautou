@@ -1,3 +1,9 @@
+## [1.24.1](https://github.com/cubicecho/heautou/compare/v1.24.0...v1.24.1) (2026-12-24)
+
+### Bug Fixes
+
+* survive an idle Postgres connection that drops ([d83eadf](https://github.com/cubicecho/heautou/commit/d83eadf4141874aa9a94fec37b3b30cdbb50d1d2))
+
 # [1.24.0](https://github.com/cubicecho/heautou/compare/v1.23.0...v1.24.0) (2026-12-10)
 
 ### Bug Fixes
