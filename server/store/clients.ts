@@ -52,6 +52,14 @@ export const DEFAULT_CLIENT_TOKEN_LIFETIMES: Readonly<ClientTokenLifetimes> = Ob
   refreshTokenSeconds: null,
 });
 
+/** Where an app takes its users over SCIM 2.0, and what Heautou proves itself with. */
+export interface ClientScim {
+  /** The app's SCIM base URL, without a trailing slash: `/Users` follows it. */
+  baseUrl: string;
+  /** The bearer token the app issued. A secret, like the client secret. */
+  token: string;
+}
+
 /** An application that signs its users in through this provider. */
 export interface OidcClient {
   /** What the application is configured with as its client ID. */
@@ -98,6 +106,8 @@ export interface OidcClient {
   pairingId: string | null;
   /** The `client_uri` it paired with: the app's address, as the app gave it. Null for none. */
   clientUri: string | null;
+  /** Where its users are provisioned over SCIM. Null while SCIM is off. */
+  scim: ClientScim | null;
   /** When it was added, as an ISO 8601 string. */
   createdAt: string;
 }
@@ -225,6 +235,29 @@ const newClientSchema = clientFields
   .superRefine((client, ctx) => checkClientFlows(client, ctx, client.source === CLIENT_SOURCE_PAIRED));
 export type NewClient = z.input<typeof newClientSchema>;
 
+/** What a bearer token may hold: visible ASCII, which an HTTP header carries as it is. */
+const TOKEN_PATTERN = /^[\x21-\x7e]+$/;
+
+/** What the operator writes to set up SCIM on a client. */
+const scimSchema = z.object({
+  baseUrl: z
+    .string()
+    .trim()
+    .pipe(z.url({ protocol: /^https?$/, error: 'give the SCIM base URL as an https URL', abort: true }))
+    .refine((uri) => {
+      const { search, hash, username, password } = new URL(uri);
+      return `${search}${hash}${username}${password}` === '';
+    }, 'leave the query, fragment and credentials out of the SCIM base URL')
+    .transform((uri) => uri.replace(/\/+$/, '')),
+  token: z
+    .string()
+    .trim()
+    .regex(TOKEN_PATTERN, 'use the token as the app gave it, with no spaces')
+    .optional()
+    .or(z.literal('').transform(() => undefined)),
+});
+export type ScimInput = z.input<typeof scimSchema>;
+
 /** The clients. A change is made in memory at once and resolves when it is saved. */
 export interface ClientStore {
   list: () => OidcClient[];
@@ -233,6 +266,22 @@ export interface ClientStore {
   update: (clientId: string, input: ClientFields) => Promise<OidcClient>;
   rotateSecret: (clientId: string) => Promise<OidcClient>;
   remove: (clientId: string) => Promise<OidcClient>;
+  /**
+   * Turns SCIM on for a client, or changes it.
+   *
+   * @param clientId - The client.
+   * @param input - The app's SCIM base URL and token. Without a token, the one it has is kept.
+   * @returns Once saved: the client.
+   * @throws BAD_USER_INPUT when either is refused, or no token is given for a first setup or another server.
+   */
+  setScim: (clientId: string, input: ScimInput) => Promise<OidcClient>;
+  /**
+   * Turns SCIM off for a client.
+   *
+   * @param clientId - The client.
+   * @returns Once saved: the client.
+   */
+  removeScim: (clientId: string) => Promise<OidcClient>;
   /**
    * Renames a group in every client's allowed groups, or takes it out of them.
    *
@@ -275,6 +324,7 @@ function withDefaults(client: OidcClient): OidcClient {
     preset: client.preset ?? null,
     pairingId: client.pairingId ?? null,
     clientUri: client.clientUri ?? null,
+    scim: client.scim ?? null,
   };
 }
 
@@ -301,16 +351,19 @@ function withSecretFor(client: OidcClient): OidcClient {
 }
 
 /**
- * Finds the secrets in the client document: each confidential client's secret.
+ * Finds the secrets in the client document: each confidential client's secret and each SCIM token.
  *
  * @param clients - The clients as stored.
  * @param change - Seals or opens one secret.
  * @returns The clients with their secrets changed.
  */
 export const clientSecretsIn: SecretMapper<OidcClient[]> = (clients, change) =>
-  clients.map((client) =>
-    typeof client.clientSecret === 'string' ? { ...client, clientSecret: change(client.clientSecret) } : client,
-  );
+  clients.map((client) => ({
+    ...client,
+    // An older version's file may lack either.
+    clientSecret: typeof client.clientSecret === 'string' ? change(client.clientSecret) : client.clientSecret,
+    scim: client.scim ? { ...client.scim, token: change(client.scim.token) } : client.scim,
+  }));
 
 /**
  * Builds the client store over its document. Redirect and back-channel logout URIs are checked against the https
@@ -376,6 +429,7 @@ export function createClientStore(document: DataDocument<OidcClient[]>, options:
         ...fields,
         clientId,
         clientSecret: null,
+        scim: null,
         createdAt: new Date(now()).toISOString(),
       });
       await document.update(() => [...stored(), client]);
@@ -422,6 +476,23 @@ export function createClientStore(document: DataDocument<OidcClient[]>, options:
       await Promise.all([removed, released]);
       return client;
     },
+    setScim: async (clientId, input) => {
+      const current = load(clientId);
+      const { baseUrl, token: newToken } = parseInput(scimSchema, input);
+      const allowsHttp = allowsHttpRedirects();
+      const urlProblem = redirectUriProblem(baseUrl, { allowsHttp, isPublic: false });
+      if (urlProblem !== null) {
+        throw badInput(`baseUrl: ${urlProblem}.`);
+      }
+      // The kept token only ever goes to the server it was given for.
+      const isSameServer = current.scim !== null && new URL(current.scim.baseUrl).origin === new URL(baseUrl).origin;
+      const token = newToken ?? (isSameServer ? current.scim?.token : undefined);
+      if (token === undefined) {
+        throw badInput('token: give the bearer token the app issued for this SCIM base URL.');
+      }
+      return replace({ ...current, scim: { baseUrl, token } });
+    },
+    removeScim: (clientId) => replace({ ...load(clientId), scim: null }),
     replaceGroup: async (from, to) => {
       const isUsed = stored().some((client) => client.allowedGroups.includes(from));
       if (isUsed) {

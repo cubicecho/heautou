@@ -178,6 +178,12 @@ Owner: `server/store/audit.ts`.
 - **App (client):** an application that signs its users in through heautou. It has a client
   ID, redirect URIs and, unless it is public, a secret. Owner: `server/store/clients.ts`
   (`OidcClient`); `source` says whether an admin added it or it paired.
+- **SCIM settings:** where an app takes its users over SCIM 2.0 and the bearer token it issued for
+  that. Off (null) until an admin sets them; the token is sealed like a client secret and is only
+  ever sent to the server it was given for. Owner: `scim` on `OidcClient`, `setScim` in
+  `server/store/clients.ts`.
+- **App account:** which account in an app is which user's, with what the app last accepted for
+  it. Owner: `server/store/app-accounts.ts` (the `app_accounts` table).
 - **Built-in client:** a client heautou registers for itself and that never shows in the
   client list: `heautou-admin` for the web app and `heautou-proxy` for forward auth. Owner:
   `server/admin/admin-client.ts`, `server/forward-auth/client.ts`.

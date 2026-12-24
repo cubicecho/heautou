@@ -37,12 +37,16 @@ describe('the generated schema', () => {
     expect(fieldsOf(schema, 'UpstreamFilters')).not.toContain('clientSecret');
     expect(fieldsOf(schema, 'ClientFilters')).not.toContain('clientSecret');
     expect(fieldsOf(schema, 'ClientOrderBy')).not.toContain('clientSecret');
+    for (const type of ['Client', 'ClientFilters', 'ClientOrderBy']) {
+      expect(fieldsOf(schema, type)).not.toContain('scimToken');
+    }
+    expect(fieldsOf(schema, 'ClientScim')).not.toContain('token');
   });
 
   it('reads none of the tables only the server reads', () => {
     const queries = fieldsOf(schema, 'Query');
     const serverOnly = ['pairings', 'passkeys', 'totpFactors', 'recoveryCodes', 'webSessions', 'proxySessions'];
-    const more = ['passwordLinks', 'oidcModels', 'documents', 'apiClients'];
+    const more = ['passwordLinks', 'oidcModels', 'documents', 'apiClients', 'appAccounts'];
     expect(queries.filter((field) => [...serverOnly, ...more].includes(field))).toEqual([]);
   });
 

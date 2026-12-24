@@ -21,6 +21,7 @@ import {
 } from 'drizzle-orm/pg-core';
 import { SshKeyType } from '../core/ssh-public-key.ts';
 import { TOKEN_FORMAT_JWT, TOKEN_FORMAT_OPAQUE } from '../store/apis.ts';
+import type { ProvisionedUser } from '../store/app-accounts.ts';
 import { AuditTargetKind, AuditType } from '../store/audit-vocabulary.ts';
 import { CLIENT_SOURCE_ADMIN, CLIENT_SOURCE_PAIRED, ClientAuthMethod } from '../store/clients.ts';
 import { UnknownIdentity, UpstreamKind } from '../store/upstreams.ts';
@@ -113,8 +114,30 @@ export const clients = pgTable('clients', {
   preset: text('preset'),
   pairingId: text('pairing_id'),
   clientUri: text('client_uri'),
+  /** Where the app takes its users over SCIM. Null while SCIM is off. */
+  scimBaseUrl: text('scim_base_url'),
+  /** Sealed under `SECRET_KEY` when one is set. Never in the GraphQL schema. */
+  scimToken: text('scim_token'),
   createdAt: instant('created_at').notNull().defaultNow(),
 });
+
+/** Which account in an app is which user's, for the apps users are provisioned to over SCIM. */
+export const appAccounts = pgTable(
+  'app_accounts',
+  {
+    clientId: text('client_id').notNull(),
+    userId: text('user_id').notNull(),
+    /** The SCIM base URL the account was reached at. */
+    baseUrl: text('base_url').notNull(),
+    /** The app's id for the account. Null until the app has answered with one. */
+    remoteId: text('remote_id'),
+    /** The username it was last looked for or sent under. */
+    username: text('username').notNull(),
+    /** What the app last accepted. Null until it has accepted anything. */
+    sent: jsonb('sent').$type<ProvisionedUser>(),
+  },
+  (table) => [primaryKey({ name: 'pk_app_accounts', columns: [table.clientId, table.userId] })],
+);
 
 /** An API (a resource server) apps ask for access tokens to. */
 export const apis = pgTable('apis', {
