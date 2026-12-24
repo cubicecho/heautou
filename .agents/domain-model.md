@@ -159,7 +159,7 @@ Owner: `server/store/audit.ts`.
 | A username is unique | `server/store/users.ts` (`create`, `update`) |
 | There is always an enabled admin once one exists | `server/store/users.ts` (`isLosingLastAdmin`) |
 | A redirect or back-channel logout URI is https, loopback http or a public client's own scheme, unless Settings allow plain http | `server/store/redirect-uris.ts`, checked by the client store on save and by the pairing policy |
-| With `SECRET_KEY`, client secrets, private keys, authenticator secrets, upstream secrets and the SMTP password are sealed in the tables | `server/store/sealed-document.ts`; boot's `checkSecrets` in `services.ts` refuses a wrong key before writing |
+| With `SECRET_KEY`, client secrets, private keys, authenticator secrets, upstream secrets, SCIM tokens and the SMTP password are sealed in the tables | `server/store/sealed-document.ts`; boot's `checkSecrets` in `services.ts` refuses a wrong key before writing |
 | Passwords, web and proxy session tokens, password-link tokens and recovery codes are stored hashed | each store (`users.ts`, `web-sessions.ts`, `proxy-sessions.ts`, `password-links.ts`, `factors.ts`) |
 | The GraphQL schema never names a hash or sealed column | `SERVER_TABLES` and `SECRET_COLUMNS` in `server/graphql/build-schema.ts` |
 | No generated GraphQL write: every change goes through a store | `features` in `server/graphql/build-schema.ts` |

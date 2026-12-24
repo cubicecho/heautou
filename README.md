@@ -9,6 +9,7 @@ A minimal OpenID Connect provider for self-hosted setups. It gives your apps one
   through the standard discovery URL.
 - **A small web UI** for adding the apps that sign in (clients) and the people who sign in (users), with
   groups, invite links, and a page where each user changes their own password.
+- **User provisioning** for apps that support SCIM: users are created, updated and removed there as they change here.
 - **Nothing else to run.** The data is in PGlite, a Postgres that runs inside the server, in one folder. Point
   `DATABASE_URL` at a Postgres server to keep it there instead.
 
@@ -136,6 +137,38 @@ and the dialog shows when it has. The client is listed as **Paired**, and you ca
 The setup URL works once, for 10 minutes. Closing the dialog before the app registers cancels it. Under the hood this
 is standard OAuth 2.0 Dynamic Client Registration with an initial access token, so any app that supports that with
 a pasted token can use it too. [docs/pairing.md](docs/pairing.md) is the spec for adding pairing to an app.
+
+### Provisioning users (SCIM)
+
+An app normally learns about a user when they first sign in, and never that they left. For an app that has a SCIM 2.0
+endpoint, Heautou can create, update and remove its users as they change here.
+
+1. In the app, turn on SCIM (often called provisioning). It gives you a URL, such as
+   `https://app.example.home/scim/v2`, and a bearer token.
+2. In Heautou, open the app under **Clients** and choose **Set up** under **User provisioning**. Enter both.
+
+The app is then sent every user who may sign in to it, and each change after that:
+
+| In Heautou                                               | In the app                                        |
+| -------------------------------------------------------- | ------------------------------------------------- |
+| A user is created, or gains access through a group       | The account is created                            |
+| Their username, name or email changes                    | The account is updated                            |
+| They are disabled or enabled                             | The account is made inactive or active            |
+| They are deleted, or lose access through a group         | The account is **deleted**, with what the app deletes with it |
+
+> [!WARNING]
+> A user is matched to an account the app already has by username. That account becomes theirs, even when it is
+> the app's own `admin`, and is deleted with them. Check the usernames before turning this on. Accounts that match no
+> user are never changed.
+
+A change here never waits for the app. If the app is down, Heautou tries again, first after 30 seconds and then up to
+every 15 minutes, also after a restart. A user the app refuses doesn't hold up the others. The client's row shows what
+is waiting and what failed, with **Retry now**, and each new failure is in the activity log.
+
+**Turn off** leaves the app's accounts as they are. Groups and passwords are not sent, and changes made inside the app
+are not noticed until that user next changes here. The token is never shown again, and has to be entered again when the
+URL moves to another server. Use an `https://` URL unless you trust the network between the two: the token is sent with
+every request.
 
 ### Apps with no sign-in of their own (forward auth)
 
@@ -306,8 +339,8 @@ picture.
 ### Sealing secrets at rest
 
 Without `SECRET_KEY`, client secrets, the private signing and cookie keys, authenticator app secrets, sign-in
-providers' client secrets and the SMTP password saved under Settings are plain text in the database, and Heautou
-logs a warning at start-up. Set the key and restart: the next start seals what is there, and everything written
+providers' client secrets, apps' SCIM tokens and the SMTP password saved under Settings are plain text in the database,
+and Heautou logs a warning at start-up. Set the key and restart: the next start seals what is there, and everything written
 after that is sealed (AES-256-GCM). Keep the key **outside** the data folder (an env file or a Docker secret, not the
 volume), so a copy of the database or a backup of it is not enough to read them.
 
@@ -411,6 +444,9 @@ sites; a restore signs everyone out) and, unless you ask for them, the provider'
 (without them, users sign in to their apps again). Secrets go in sealed under `SECRET_KEY` as they are in the
 database, so restoring needs the same key. Password hashes are in it too: keep it as safe as the database.
 
+If the backup has [provisioning](#provisioning-users-scim) on for an app, the app's users are changed to match the
+backup right after the restore. Accounts made in the app since the backup stay there; remove those in the app.
+
 ### Upgrading from JSON files
 
 Versions before the database kept the data in JSON files in `DATA_DIR`. The first start of this version on such a
@@ -458,6 +494,8 @@ What Heautou does:
   "Signed in to an app" with the app, the redirect URI, and whether a password was typed or the session they
   already had let them straight through. Refused sign-in and token requests from apps, sign-outs, machine
   (client credentials) tokens and scheduled key rotations are logged too. Passwords, tokens, client secrets and setup URLs are never written to it.
+- **SCIM tokens go only to their app.** The admin UI and API never show one again, redirects are not followed, and a
+  URL on another server needs a new token.
 - **Tokens for an API name it.** An access token asked for with `resource` has that API as its `aud`, and only
   the clients an API lists can get one. The audit log names the API each sign-in and machine token was for.
 - **The pages can't be framed**, send no referrer, and the web app runs only its own scripts.
