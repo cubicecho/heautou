@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { boundedText } from '../core/bounded-text.ts';
 import { API_DEFAULTS, PAIRING_DEFAULTS } from '../core/defaults.ts';
 import { MS_PER_SECOND } from '../core/wire.ts';
 import { identifierProblem, SCOPE_TOKEN } from '../store/apis.ts';
@@ -57,35 +58,6 @@ export function metadataUrlFor(uri: string): string {
   const url = new URL(uri);
   const path = url.pathname === '/' ? '' : url.pathname.replace(/\/+$/, '');
   return `${url.origin}${WELL_KNOWN}${path}`;
-}
-
-/**
- * Reads a response body up to a size, as text.
- *
- * @param response - The response.
- * @param maxBytes - The most to read.
- * @returns The body, or null when it is larger.
- */
-async function boundedText(response: Response, maxBytes: number): Promise<string | null> {
-  const reader = response.body?.getReader();
-  if (reader === undefined) {
-    return '';
-  }
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) {
-      break;
-    }
-    size += value.byteLength;
-    if (size > maxBytes) {
-      await reader.cancel();
-      return null;
-    }
-    chunks.push(value);
-  }
-  return Buffer.concat(chunks).toString('utf8');
 }
 
 /**

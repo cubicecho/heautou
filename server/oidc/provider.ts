@@ -2,7 +2,7 @@ import Provider, { type Account, type AdapterFactory, interactionPolicy } from '
 import { adminUrls } from '../admin/admin-client.ts';
 import { BACKCHANNEL_LOGOUT_DEFAULTS, TOKEN_LIFETIME_DEFAULTS } from '../core/defaults.ts';
 import type { ApiStore } from '../store/apis.ts';
-import { DEFAULT_GROUPS_CLAIM } from '../store/claims.ts';
+import { DEFAULT_GROUPS_CLAIM, isInAllowedGroups } from '../store/claims.ts';
 import { ClientAuthMethod, type ClientStore, type ClientTokenLifetimes, type OidcClient } from '../store/clients.ts';
 import type { ProviderKeys } from '../store/keys.ts';
 import type { PairingStore } from '../store/pairings.ts';
@@ -81,11 +81,7 @@ export function claimNamesIn(users: UserStore, clients: ClientStore): ClaimNames
  * @returns False for a disabled user, or one in none of the groups the client is limited to.
  */
 export function maySignIn(user: PublicUser, client: OidcClient | null): boolean {
-  if (user.disabled) {
-    return false;
-  }
-  const allowed = client?.allowedGroups ?? [];
-  return allowed.length === 0 || user.groups.some((group) => allowed.includes(group));
+  return !user.disabled && isInAllowedGroups(user, client?.allowedGroups ?? []);
 }
 
 /**
