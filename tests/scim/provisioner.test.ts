@@ -393,6 +393,20 @@ describe('provisioning users over SCIM', () => {
       expect(wiki.usernames()).toEqual(['bob', 'cy']);
     });
 
+    it('does not take an app whose SCIM endpoint is gone for one without the account', async () => {
+      await addWiki();
+      const ada = await createTestUser(app, { username: 'ada' });
+      await settled();
+      wiki.behaviour.status = HttpStatus.NotFound;
+      await app.services.users.remove(ada.id);
+      await settled();
+      expect(await failures()).toEqual([{ error: expect.stringContaining('Check the base URL') }]);
+      wiki.behaviour.status = null;
+      app.services.provisioner.retry(WIKI);
+      await settled();
+      expect(wiki.usernames()).toEqual([]);
+    });
+
     it('finds an account whose create went unanswered, even under an earlier username', async () => {
       wiki.behaviour.losesCreateReplies = true;
       await addWiki();

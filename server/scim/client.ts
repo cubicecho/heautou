@@ -85,11 +85,12 @@ export interface ScimClient {
    */
   replace: (id: string, resource: UserResource) => Promise<void>;
   /**
-   * Removes an account. One that is gone already counts as removed.
+   * Removes an account.
    *
    * @param id - The app's id for it.
+   * @returns False when the app has no such account, which is also what an app with SCIM turned off answers.
    */
-  remove: (id: string) => Promise<void>;
+  remove: (id: string) => Promise<boolean>;
 }
 
 /** What a client is built with. */
@@ -209,7 +210,7 @@ export function createScimClient(options: ScimClientOptions): ScimClient {
     const { status } = response;
     const isRedirect = status >= STATUS_CLASS.redirect && status < STATUS_CLASS.clientError;
     if (isRedirect) {
-      return new ScimError(`The app answered with a redirect (${status}). Use the address it redirects to.`, true);
+      return new ScimError(`The app answered with a redirect (${status}). Use the address it redirects to`, true);
     }
     const body = z.object({ detail: z.string() }).safeParse(jsonOf(text));
     const detail = body.success ? `: ${cleaned(body.data.detail)}` : '';
@@ -350,8 +351,6 @@ export function createScimClient(options: ScimClientOptions): ScimClient {
         throw new ScimError('The account went away while it was being changed (404)', false);
       }
     },
-    remove: async (id) => {
-      await send('DELETE', pathOf(id));
-    },
+    remove: async (id) => (await send('DELETE', pathOf(id))) !== null,
   };
 }

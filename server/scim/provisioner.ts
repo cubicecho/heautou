@@ -374,16 +374,16 @@ export function createProvisioner(deps: ProvisionerDeps, overrides: Partial<Scim
   };
 
   /**
-   * Removes a user's account from an app. One the app never confirmed is removed only when it carries the user's id.
+   * Removes a user's account from an app. When the app doesn't know it by its id, it is looked for by username, which
+   * fails when the app has no users at all, and removed only when it carries the user's id.
    *
    * @param pass - The pass.
    * @param account - The app account.
    */
   const remove = async ({ state, app }: Pass, account: AppAccount): Promise<void> => {
     const isAtThisAddress = account.baseUrl === state.scim.baseUrl;
-    if (isAtThisAddress && account.remoteId !== null) {
-      await app.remove(account.remoteId);
-    } else {
+    const isRemoved = isAtThisAddress && account.remoteId !== null && (await app.remove(account.remoteId));
+    if (!isRemoved) {
       const found = await app.findByUsername(account.username);
       if (found?.externalId === account.userId) {
         await app.remove(found.id);

@@ -51,7 +51,7 @@ function ScimFailures({ client, scim }: { client: ClientFieldsFragment; scim: Cl
       <Alert
         variant="destructive"
         title={`Users can't be sent to ${client.name}`}
-        description={`${problem}.${retryAt === null ? '' : ` Heautou tries again at ${formatDateTime(retryAt)}.`}`}
+        description={`${problem.replace(/\.$/, '')}.${retryAt === null ? '' : ` Heautou tries again at ${formatDateTime(retryAt)}.`}`}
       />
     );
   }
