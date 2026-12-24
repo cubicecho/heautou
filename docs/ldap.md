@@ -283,9 +283,36 @@ ldapwhoami -x -H ldap://auth.home.lan:3890 -D uid=ada,ou=people,dc=home,dc=lan -
 ### Linux hosts with sssd
 
 sssd gives a host the directory's users and groups, and with `sss_ssh_authorizedkeys` lets sshd take their keys.
-`/etc/sssd/sssd.conf` (mode 600, owned by root):
+**Set up a Linux host** under **Settings → LDAP** builds a command that sets all of it up:
+
+1. Expose a group for the people who may log in to the host, such as `servers`, and add them to it.
+2. Fill in the form: the server URL as the host reaches it, the groups that may log in, the certificate when it is
+   self-signed, and a service account when anonymous search is off.
+3. Copy the command and paste it into a terminal on the host. As root on a host without sudo, change `sudo bash` to
+   `bash` in its first line. With a service account, it asks for the password there, so the password is never in the
+   browser, the clipboard or the shell's history.
+
+It needs an `ldaps://` address: over plain LDAP, anyone on the network could hand the host SSH keys of their own. It
+covers Debian 12, Ubuntu 22.04, Fedora and RHEL 9, and what came after them, with sshd installed. On such a host it:
+
+- installs sssd, and on Fedora and RHEL `oddjob-mkhomedir` and `policycoreutils-python-utils`;
+- writes `/etc/sssd/sssd.conf`, owned by root with mode 600, and the certificate to `/etc/sssd/heautou-ca.crt` (where
+  sssd runs as its own user, as on Fedora, sssd itself then lets that user read the file);
+- lets sssd connect to the directory's port where SELinux is on, which otherwise allows only the usual LDAP ports
+  (389, 636, 3268, 3269 and 7389), so not `3890`;
+- turns on sssd, and home directories made at the first login, with `pam-auth-update` or `authselect`; on Debian and
+  Ubuntu it turns off sssd's socket units, which fail beside the `services` line;
+- writes `/etc/ssh/sshd_config.d/10-heautou.conf`, checks it, and restarts sssd and sshd;
+- looks one of the groups up, and says whether it was found.
+
+Run it again to change something: it replaces what it wrote. It stops before changing anything on a host with an
+`sssd.conf` it did not write, another `AuthorizedKeysCommand`, `UsePAM no`, an authselect profile such as `winbind`, or
+an `sshd_config` that does not include `/etc/ssh/sshd_config.d/*.conf`, as on RHEL 8.
+
+These are the files it writes, for setting a host up by hand. `/etc/sssd/sssd.conf`:
 
 ```ini
+# Written by the Heautou setup command, which replaces this file each time it runs.
 [sssd]
 services = nss, pam, ssh
 domains = heautou
@@ -301,15 +328,14 @@ ldap_search_base = dc=vantreeseba,dc=net
 ldap_user_search_base = ou=people,dc=vantreeseba,dc=net
 ldap_group_search_base = ou=groups,dc=vantreeseba,dc=net?subtree?(objectClass=posixGroup)?ou=user-groups,dc=vantreeseba,dc=net?subtree?(objectClass=posixGroup)
 ldap_user_ssh_public_key = sshPublicKey
-# A service account, needed once anonymous search is off.
-ldap_default_bind_dn = uid=sssd-reader,ou=people,dc=vantreeseba,dc=net
-ldap_default_authtok_type = password
-ldap_default_authtok = the service account's password
 ldap_tls_reqcert = demand
-# ldap_tls_cacert = /etc/ssl/certs/heautou-ldap.crt   # for Heautou's own self-signed certificate
+ldap_tls_cacert = /etc/sssd/heautou-ca.crt
 entry_cache_timeout = 300
 cache_credentials = false
 enumerate = false
+ldap_default_bind_dn = uid=sssd-reader,ou=people,dc=vantreeseba,dc=net
+ldap_default_authtok_type = password
+ldap_default_authtok = the service account's password
 ```
 
 - `access_provider = simple` with `simple_allow_groups = servers` lets only members of `servers` log in to this host,
@@ -322,23 +348,22 @@ enumerate = false
 - `ldap_group_search_base` covers both `ou=groups` and `ou=user-groups`, so each user's private group resolves.
 - `auth_provider = ldap` checks passwords with a bind, which counts against LDAP's sign-in throttle. A host that
   should only take SSH keys can set `auth_provider = none`.
+- `ldap_tls_cacert` is for a self-signed certificate. Leave it out when the host trusts the certificate's authority
+  already.
 - The service account (`ldap_default_bind_dn`) is an ordinary Heautou user in an exposed group, with a long random
   password: once anonymous search is off, sssd binds as it to search. Make the user first, then add its name to
   **Reserved usernames**, so it gets no POSIX account and can't log in to a host. With anonymous search on, leave the
   three `ldap_default_*` lines out.
 
-On Fedora and RHEL, SELinux lets sssd connect only to the usual LDAP ports (389, 636, 3268, 3269 and 7389). For
-another, such as 3890, run `semanage port -a -t ldap_port_t -p tcp 3890`.
+`/etc/ssh/sshd_config.d/10-heautou.conf`:
 
-Then in `/etc/ssh/sshd_config`:
-
-```
+```sshdconfig
+# Written by the Heautou setup command, which replaces this file each time it runs.
 AuthorizedKeysCommand /usr/bin/sss_ssh_authorizedkeys
 AuthorizedKeysCommandUser nobody
 ```
 
-and restart sssd and sshd. `getent passwd ada`, `id ada` and `sss_ssh_authorizedkeys ada` check each part.
-`pam_mkhomedir` (or `authselect enable-feature with-mkhomedir`) makes the home directory at a user's first login.
+`getent passwd ada`, `id ada` and `sss_ssh_authorizedkeys ada` check each part on the host.
 
 ### sudo and privileged group names
 
