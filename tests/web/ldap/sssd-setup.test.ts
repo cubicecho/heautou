@@ -48,6 +48,47 @@ function syntaxErrorsIn(script: string): string {
   return spawnSync('bash', ['-n'], { input: script, encoding: 'utf8' }).stderr;
 }
 
+/**
+ * Runs the command's authselect steps, as a Fedora or RHEL host would, against an authselect that only records what it
+ * is asked.
+ *
+ * @param current - What `authselect current -r` prints; empty when authselect manages nothing, and it fails.
+ * @returns The arguments of each authselect call, and what the steps wrote to standard error.
+ */
+function enableLoginsOn(current: string): { calls: string[]; warnings: string } {
+  const command = sssdSetupCommand(setup());
+  const readsProfile = between(command, 'profile=\n', 'echo "Installing sssd..."');
+  const selectsProfile = between(command, '  if [ "$profile" = sssd ]; then\n', '  systemctl enable --now oddjobd');
+  const script = `set -euo pipefail
+family=redhat
+fail() { echo "$1" >&2; exit 1; }
+authselect() {
+  case "$1" in
+    current) echo "\${CURRENT:-No existing configuration detected.}"; [ -n "$CURRENT" ] ;;
+    list-features) printf '%s\\n' with-faillock with-mkhomedir with-pwhistory ;;
+    *) echo "$*" ;;
+  esac
+}
+${readsProfile}
+${selectsProfile}`;
+  const { status, stdout, stderr } = spawnSync('bash', [], {
+    input: script,
+    encoding: 'utf8',
+    env: { ...process.env, CURRENT: current },
+  });
+  expect(status).toBe(0);
+  return { calls: stdout.trim().split('\n'), warnings: stderr };
+}
+
+/** Cuts out the text from one marker, itself included, up to the next. */
+function between(text: string, start: string, end: string): string {
+  const from = text.indexOf(start);
+  const to = text.indexOf(end, from);
+  expect(from).toBeGreaterThan(-1);
+  expect(to).toBeGreaterThan(from);
+  return text.slice(from, to);
+}
+
 describe('the files the command writes', () => {
   it('match docs/ldap.md', () => {
     const example = setup({
@@ -116,6 +157,21 @@ describe('sssdSetupCommand', () => {
     const command = sssdSetupCommand(setup({ server: serverAt('ldaps://ldap.home.lan:3890') }));
 
     expect(command).toContain('semanage port -a -t ldap_port_t -p tcp 3890');
+  });
+
+  it('keeps the authselect features the host had that the sssd profile has too, and names the others', () => {
+    const { calls, warnings } = enableLoginsOn('local with-faillock with-mkhomedir with-unknown with-pwhistory');
+
+    expect(calls).toContain('select sssd with-mkhomedir with-faillock with-pwhistory --force');
+    expect(warnings).toContain('with-unknown');
+    expect(warnings).not.toContain('with-faillock');
+  });
+
+  it('selects the sssd profile on a host authselect does not manage', () => {
+    const { calls, warnings } = enableLoginsOn('');
+
+    expect(calls).toContain('select sssd with-mkhomedir --force');
+    expect(warnings).toBe('');
   });
 
   it('checks who may log in through sssd before sshd takes its keys', () => {

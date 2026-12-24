@@ -300,8 +300,10 @@ covers Debian 12, Ubuntu 22.04, Fedora and RHEL 9, and what came after them, wit
   sssd runs as its own user, as on Fedora, sssd itself then lets that user read the file);
 - lets sssd connect to the directory's port where SELinux is on, which otherwise allows only the usual LDAP ports
   (389, 636, 3268, 3269 and 7389), so not `3890`;
-- turns on sssd, and home directories made at the first login, with `pam-auth-update` or `authselect`; on Debian and
-  Ubuntu it turns off sssd's socket units, which fail beside the `services` line;
+- turns on sssd, and home directories made at the first login, with `pam-auth-update` or `authselect`;
+- on Fedora and RHEL keeps the authselect features the host had, such as the lockout after failed logins
+  (`with-faillock`), and names any that authselect's `sssd` profile doesn't have, which the host then loses;
+- on Debian and Ubuntu turns off sssd's socket units, which fail beside the `services` line;
 - writes `/etc/ssh/sshd_config.d/10-heautou.conf`, checks it, and restarts sssd and sshd;
 - looks one of the groups up, and says whether it was found.
 

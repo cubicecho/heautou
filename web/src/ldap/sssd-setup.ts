@@ -240,8 +240,11 @@ case "$(sshd_setting authorizedkeyscommand)" in
 esac
 [ "$(sshd_setting usepam)" = yes ] ||
   fail "sshd has UsePAM off, so it would not check who may log in. Turn it on first."
+profile=
+features=
 if [ "$family" = redhat ] && command -v authselect >/dev/null; then
-  profile=$(authselect current -r 2>/dev/null | cut -d ' ' -f 1) || profile=
+  current=$(authselect current -r 2>/dev/null) || current=
+  read -r profile features <<<"$current"
   case "$profile" in
     '' | local | minimal | sssd) ;;
     *) fail "authselect has the $profile profile, so this host signs users in another way already." ;;
@@ -261,6 +264,8 @@ fi`;
 /**
  * Points the host's lookups and sign-ins at sssd, with home directories made at the first login. Must run before sshd
  * takes keys from sssd: without `pam_sss` in the account rules, a key would let in users outside the chosen groups.
+ * Selecting an authselect profile drops the features of the one before, such as the lockout after failed logins, and
+ * refuses a feature it doesn't have.
  */
 const ENABLE_LOGINS = `if [ "$family" = debian ]; then
   pam-auth-update --enable sss mkhomedir
@@ -268,7 +273,19 @@ else
   if [ "$profile" = sssd ]; then
     authselect enable-feature with-mkhomedir
   else
-    authselect select sssd with-mkhomedir --force
+    kept=(with-mkhomedir)
+    supported=$(authselect list-features sssd)
+    for feature in $features; do
+      if [ "$feature" = with-mkhomedir ]; then
+        continue
+      fi
+      if grep -Fqx -- "$feature" <<<"$supported"; then
+        kept+=("$feature")
+      else
+        echo "authselect's sssd profile has no $feature, so this host no longer has that feature." >&2
+      fi
+    done
+    authselect select sssd "\${kept[@]}" --force
   fi
   systemctl enable --now oddjobd
 fi
