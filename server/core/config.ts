@@ -336,7 +336,7 @@ export const s3Config = (): S3Config | null => {
 function readVersion(): string {
   try {
     const manifest: { version?: string } = createRequire(import.meta.url)('../../package.json');
-    return manifest.version || UNKNOWN_VERSION;
+    return manifest.version ?? UNKNOWN_VERSION;
   } catch {
     return UNKNOWN_VERSION;
   }
