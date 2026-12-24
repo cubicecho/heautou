@@ -304,7 +304,8 @@ describe('provisioning users over SCIM', () => {
   });
 
   describe('when the app fails', () => {
-    const STATUS = 'baseUrl provisionedUsers waitingUsers problem retryAt refusedUsers { userId username problem }';
+    const STATUS =
+      'baseUrl isSending provisionedUsers waitingUsers problem retryAt refusedUsers { userId username problem }';
 
     /** Reads the wiki's status the way the Clients page does. */
     const statusFor = async (admin: Browser) =>
@@ -319,12 +320,14 @@ describe('provisioning users over SCIM', () => {
       await settled();
       const down = await statusFor(admin);
       expect(down).toMatchObject({ baseUrl: wiki.baseUrl, provisionedUsers: 1, waitingUsers: 1, refusedUsers: [] });
+      expect(down.isSending).toBe(false);
       expect(down.problem).toContain('503');
       expect(Date.parse(down.retryAt)).toBeGreaterThan(Date.now());
 
       wiki.behaviour.status = null;
       wiki.behaviour.refuses = ['ada'];
-      await adminGql(admin, `mutation { retryClientScim(clientId: "${WIKI}") { scim { problem } } }`);
+      const retried = await adminGql(admin, `mutation { retryClientScim(clientId: "${WIKI}") { scim { isSending } } }`);
+      expect(retried.data.retryClientScim.scim.isSending).toBe(true);
       await settled();
       expect(await statusFor(admin)).toMatchObject({
         provisionedUsers: 1,

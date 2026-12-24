@@ -71,6 +71,8 @@ interface Pass {
 
 /** How provisioning to one app stands. */
 export interface ProvisioningStatus {
+  /** Whether users are being sent, or are about to be. */
+  isSending: boolean;
   /** How many users have an account in the app that heautou keeps. */
   provisionedUsers: number;
   /** How many users are still to be sent, changed or removed, those the app refused left out. */
@@ -666,6 +668,7 @@ export function createProvisioner(deps: ProvisionerDeps, overrides: Partial<Scim
       });
       const isHere = (account: AppAccount): boolean => account.remoteId !== null && account.baseUrl === scim.baseUrl;
       return {
+        isSending: passes.has(clientId) || settleTimer !== null,
         provisionedUsers: accounts.listFor(clientId).filter(isHere).length,
         waitingUsers: due.length - refusedUsers.length,
         problem: state.failure?.problem ?? null,

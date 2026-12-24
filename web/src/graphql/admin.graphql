@@ -35,6 +35,7 @@ fragment ClientFields on Client {
 
 fragment ClientScimFields on ClientScim {
   baseUrl
+  isSending
   provisionedUsers
   waitingUsers
   problem

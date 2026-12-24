@@ -33,6 +33,8 @@ export const CLIENT_TYPE_DEFS = /* GraphQL */ `
   type ClientScim {
     "The app's SCIM base URL."
     baseUrl: String!
+    "Whether users are being sent to the app, or are about to be."
+    isSending: Boolean!
     "How many users have an account in the app that Heautou keeps in step."
     provisionedUsers: Int!
     "How many users are still to be sent, changed or removed. The refused ones are not counted."
