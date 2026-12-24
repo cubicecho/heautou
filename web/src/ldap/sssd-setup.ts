@@ -137,11 +137,13 @@ export function isSssdBaseDn(baseDn: string): boolean {
 }
 
 /**
- * The host's `/etc/sssd/sssd.conf`. The service account's password, when there is one, is the last line, as a
- * placeholder.
+ * The host's `/etc/sssd/sssd.conf`.
  *
  * @param setup - The admin's choices.
  * @returns The file.
+ *
+ * @remarks
+ * The service account's password, when there is one, is the last line, as a placeholder.
  */
 export function sssdConf({ server, baseDn, groups, caCertificate, serviceAccount }: SssdSetup): string {
   const posixGroupsUnder = (unit: string): string => `ou=${unit},${baseDn}?subtree?(objectClass=posixGroup)`;
@@ -381,14 +383,14 @@ fail "sssd is set up, but can't find the group ${group} in the directory. Check 
 }
 
 /**
- * The command to paste on a host. It installs and configures sssd, has sshd take users' keys from it, and turns on
- * home directories. Running it again replaces what it wrote.
+ * The command to paste on a host.
  *
  * @param setup - The admin's choices.
  * @returns The command, ending in a newline.
  *
  * @remarks
- * The shell reads the script whole before running any of it, so a paste cut short does nothing.
+ * It installs and configures sssd, has sshd take users' keys from it, and turns on home directories. Running it again
+ * replaces what it wrote. The shell reads the script whole before running any of it, so a paste cut short does nothing.
  */
 export function sssdSetupCommand(setup: SssdSetup): string {
   const { server, groups, caCertificate, serviceAccount } = setup;
