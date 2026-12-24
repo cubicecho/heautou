@@ -1,7 +1,8 @@
 import { POSIX_DEFAULTS } from '../../server/core/defaults.ts';
 import { openDocument } from '../../server/db/document.ts';
 import { POSIX_HIGH_WATER_DOCUMENT, POSIX_IDS_DOCUMENT } from '../../server/db/documents.ts';
-import { createPosixIdStore, isPosixName, type PosixIdStore } from '../../server/store/posix-ids.ts';
+import { createPosixIdStore, type PosixIdStore } from '../../server/store/posix-ids.ts';
+import { isPosixName } from '../../server/store/posix-names.ts';
 import { createTestStore, type TestStore } from '../db.ts';
 
 const { firstUid, firstGid } = POSIX_DEFAULTS;

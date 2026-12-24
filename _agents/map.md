@@ -222,6 +222,7 @@ drizzle-orm and drizzle-kit are pinned to the same `1.0.0-rc.x`. Why the stores 
   changed (the user store's `onSave`), when a client or protected site first saves a group name (their
   `onGroupsSaved`), when a group is created, and by `assignPosixIds` in `server/store/groups.ts` at boot and after a
   restore, never on a read or a search.
+- `server/store/posix-names.ts`: `isPosixName`, which the web app reads too.
 - `server/store/privileged-groups.ts`: `PRIVILEGED_GROUP_NAMES`, which the web app reads too.
 - `server/store/protected-sites.ts`: the sites: host, path prefix, `allowedGroups`, require a second factor; and the
   cookie domain.

@@ -228,7 +228,7 @@ Owner: `server/store/audit.ts`.
   users in from the LDAP directory; from ranges that don't overlap (`POSIX_DEFAULTS`), given
   out in order and never reused, when a user or a group name is first saved or a group is created (never on a read). A group's gid follows
   a rename. Only POSIX names
-  (`isPosixName`) get a POSIX account or group. Owner: `server/store/posix-ids.ts`
+  (`isPosixName` in `server/store/posix-names.ts`) get a POSIX account or group. Owner: `server/store/posix-ids.ts`
   (the `posix-ids` document), `assignPosixIds` in `server/store/groups.ts`.
 - **Private group (user group):** each POSIX user's own group, named after them, whose gid is
   their uid, under `ou=user-groups`. It has no record; it is derived from the user. Owner:
