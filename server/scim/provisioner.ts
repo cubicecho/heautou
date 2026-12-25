@@ -337,12 +337,14 @@ export function createProvisioner(deps: ProvisionerDeps, overrides: Partial<Scim
     if (isAnothers) {
       throw new ScimError("The app's account with this username is already another user's", false);
     }
+    // An account that carries the user's id is theirs already. One only matched by username is not until it is changed.
+    const isTheirs = found?.externalId === user.id;
     const account: AppAccount = {
       clientId,
       userId: user.id,
       baseUrl,
-      remoteId: null,
-      username: user.username,
+      remoteId: isTheirs ? found.id : null,
+      username: found?.userName ?? user.username,
       sent: null,
     };
     await accounts.save(account);
@@ -350,7 +352,7 @@ export function createProvisioner(deps: ProvisionerDeps, overrides: Partial<Scim
     if (found !== null) {
       await app.replace(found.id, resourceFor(found.resource, user.id, wanted, null));
     }
-    await accounts.save({ ...account, remoteId, sent: wanted });
+    await accounts.save({ ...account, remoteId, username: user.username, sent: wanted });
   };
 
   /**
@@ -527,11 +529,18 @@ export function createProvisioner(deps: ProvisionerDeps, overrides: Partial<Scim
    * Sets the timer for the next retry, or none when nothing waits for one.
    *
    * @param apps - The apps with SCIM on, and their states.
+   *
+   * @remarks
+   * While every slot is taken no app can be started, and the pass that frees one looks for due retries itself.
    */
   const scheduleRetry = (apps: readonly { client: OidcClient; state: AppState }[]): void => {
     if (retryTimer !== null) {
       clearTimeout(retryTimer);
       retryTimer = null;
+    }
+    const isFull = passes.size >= settings.concurrentApps;
+    if (isFull) {
+      return;
     }
     const dueTimes = apps
       .filter(({ client }) => !passes.has(client.clientId))

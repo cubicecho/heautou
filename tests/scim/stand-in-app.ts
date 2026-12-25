@@ -22,6 +22,8 @@ export interface Misbehaviour {
   refuses: string[];
   /** Makes the account, then drops the connection instead of answering. */
   losesCreateReplies: boolean;
+  /** Changes the account, then drops the connection instead of answering. */
+  losesUpdateReplies: boolean;
   /** Repeats the authorization header in its error text. */
   echoesToken: boolean;
 }
@@ -64,6 +66,7 @@ export async function startStandInApp(): Promise<StandInApp> {
     unfilteredPageSize: null,
     refuses: [],
     losesCreateReplies: false,
+    losesUpdateReplies: false,
     echoesToken: false,
   };
   let nextId = 1;
@@ -138,6 +141,10 @@ export async function startStandInApp(): Promise<StandInApp> {
     }
     if (req.method === 'PUT') {
       accounts.set(id, { ...body, id, userName: String(body.userName) });
+      if (behaviour.losesUpdateReplies) {
+        req.socket.destroy();
+        return;
+      }
       return reply(HttpStatus.Ok, accounts.get(id));
     }
     if (req.method === 'DELETE') {

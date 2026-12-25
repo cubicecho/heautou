@@ -1,5 +1,8 @@
-import type { ScimSettings } from '../../server/core/defaults.ts';
+import { SCIM_DEFAULTS, type ScimSettings } from '../../server/core/defaults.ts';
 import { HttpStatus } from '../../server/core/wire.ts';
+import type { DataDocument } from '../../server/db/document.ts';
+import { createProvisioner, type Provisioner } from '../../server/scim/provisioner.ts';
+import { type AppAccount, createAppAccountStore } from '../../server/store/app-accounts.ts';
 import { AuditType } from '../../server/store/audit.ts';
 import { ClientAuthMethod } from '../../server/store/clients.ts';
 import { renameGroup } from '../../server/store/groups.ts';
@@ -19,6 +22,19 @@ const WIKI_CLIENT = {
   redirectUris: [REDIRECT_URI],
   postLogoutRedirectUris: [],
 };
+
+/** A document kept nowhere but in memory. */
+function inMemory<T>(initial: T): DataDocument<T> {
+  let document = initial;
+  return {
+    read: () => document,
+    update: async (change) => {
+      document = change(document);
+      return document;
+    },
+    reload: async () => {},
+  };
+}
 
 describe('provisioning users over SCIM', () => {
   let app: TestApp;
@@ -418,6 +434,118 @@ describe('provisioning users over SCIM', () => {
       await restart(NO_RETRY);
       await settled();
       expect(wiki.usernames()).toEqual(['countess']);
+    });
+
+    describe('after a create went unanswered and the user was renamed', () => {
+      let ada: Awaited<ReturnType<typeof createTestUser>>;
+
+      const rename = (username: string) => app.services.users.update(ada.id, { ...fieldsOf(ada), username });
+      const retry = async (): Promise<void> => {
+        app.services.provisioner.retry(WIKI);
+        await settled();
+      };
+
+      beforeEach(async () => {
+        wiki.behaviour.losesCreateReplies = true;
+        await addWiki();
+        ada = await createTestUser(app, { username: 'ada' });
+        await settled();
+        wiki.behaviour.losesCreateReplies = false;
+      });
+
+      it('keeps to the one account when the app refuses the new name at first', async () => {
+        wiki.behaviour.refuses = ['countess'];
+        await rename('countess');
+        await retry();
+        expect(wiki.usernames()).toEqual(['ada']);
+
+        wiki.behaviour.refuses = [];
+        await retry();
+        expect(wiki.usernames()).toEqual(['countess']);
+      });
+
+      it('removes the account of a user deleted while the app refuses the new name', async () => {
+        wiki.behaviour.refuses = ['countess'];
+        await rename('countess');
+        await retry();
+
+        await app.services.users.remove(ada.id);
+        await retry();
+        expect(wiki.usernames()).toEqual([]);
+      });
+
+      it('keeps to the one account when the rename goes unanswered too and another follows', async () => {
+        wiki.behaviour.losesUpdateReplies = true;
+        await rename('countess');
+        await retry();
+        expect(wiki.usernames()).toEqual(['countess']);
+
+        wiki.behaviour.losesUpdateReplies = false;
+        await rename('duchess');
+        await retry();
+        expect(wiki.usernames()).toEqual(['duchess']);
+      });
+    });
+
+    describe('while every sending slot is taken', () => {
+      const FAILING = 'https://failing.example';
+      const HANGING = 'https://hanging.example';
+      let provisioner: Provisioner;
+
+      const addApp = async (clientId: string, baseUrl: string): Promise<void> => {
+        await app.services.clients.create({ clientId, ...WIKI_CLIENT });
+        await app.services.clients.setScim(clientId, { baseUrl, token: SCIM_TOKEN });
+      };
+
+      afterEach(async () => {
+        await provisioner.stop();
+        vi.useRealTimers();
+      });
+
+      it('leaves an app whose retry is due until a slot is free', async () => {
+        const { users, clients } = app.services;
+        await app.services.provisioner.stop();
+        await createTestUser(app, { username: 'ada' });
+        await addApp('failing', FAILING);
+        await addApp('hanging', HANGING);
+        const asked: string[] = [];
+        let answerHanging = (_response: Response): void => {};
+        const down = () => new Response(null, { status: HttpStatus.ServiceUnavailable });
+        const listClients = vi.fn(clients.list);
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+        provisioner = createProvisioner(
+          {
+            users,
+            clients: { list: listClients, find: clients.find },
+            accounts: createAppAccountStore(inMemory<AppAccount[]>([])),
+            audit: { record: () => {} },
+            fetch: (url, init) => {
+              const { origin } = new URL(String(url));
+              asked.push(origin);
+              if (origin === FAILING) {
+                return Promise.resolve(down());
+              }
+              return new Promise((resolve, reject) => {
+                answerHanging = resolve;
+                init?.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+              });
+            },
+            now: Date.now,
+          },
+          { settleMs: 1, concurrentApps: 1 },
+        );
+        provisioner.start();
+        await vi.advanceTimersByTimeAsync(SCIM_DEFAULTS.firstRetryMs);
+        expect(asked).toEqual([FAILING, HANGING]);
+
+        listClients.mockClear();
+        await vi.advanceTimersByTimeAsync(SCIM_DEFAULTS.firstRetryMs);
+        expect(listClients.mock.calls.length).toBeLessThanOrEqual(1);
+
+        answerHanging(down());
+        await provisioner.settled();
+        expect(asked).toEqual([FAILING, HANGING, FAILING]);
+      });
     });
 
     it('removes an account whose create went unanswered', async () => {
