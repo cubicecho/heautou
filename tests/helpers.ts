@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -10,6 +10,15 @@ import { createApp } from '../server/http/app.ts';
 import type { NewUser, PublicUser } from '../server/store/users.ts';
 import { PASSWORD } from './browser.ts';
 import { createTestDatabase } from './db.ts';
+
+/** Every temp directory this file has made, removed when it is done. */
+const tempDirs: string[] = [];
+
+afterAll(() => {
+  for (const directory of tempDirs) {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
 
 /**
  * Reads the port a test server was given.
@@ -49,9 +58,14 @@ export function newSecretKeys(previous: Buffer | null = null): SecretKeys {
  * Makes an empty directory under the OS temp directory.
  *
  * @returns Its path.
+ *
+ * @remarks
+ * It is removed once the test file is done, so any database in it must be closed by then.
  */
 export function tempDir(): string {
-  return mkdtempSync(path.join(tmpdir(), 'heautou-test-'));
+  const directory = mkdtempSync(path.join(tmpdir(), 'heautou-test-'));
+  tempDirs.push(directory);
+  return directory;
 }
 
 /** The issuer services opened without a server are given: nothing listens there. */
