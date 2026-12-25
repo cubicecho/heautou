@@ -2,58 +2,16 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { PAIRING_DEFAULTS } from '../../server/core/defaults.ts';
 import { HttpStatus, MS_PER_SECOND } from '../../server/core/wire.ts';
 import { DEVICE_CODE_GRANT } from '../../server/oidc/adapter.ts';
-import { SETUP_URL_TOKEN } from '../../server/oidc/pairing.ts';
 import { metadataUrlFor } from '../../server/oidc/pairing-offers.ts';
 import { AuditType } from '../../server/store/audit.ts';
 import { adminGql, type Browser, REDIRECT_URI, signInAsAdmin } from '../browser.ts';
 import { startTestApp, type TestApp } from '../helpers.ts';
+import { APP_METADATA, APP_ORIGIN, DEVICE_METADATA, FINISH, OFFERS, register, startPairing } from './pair-app.ts';
 
 // The second step of pairing: what an app offers besides its sign-in (a device client it registered with the setup
 // URL, an API its protected resource metadata describes), which waits for the operator to turn it on.
 
-const START_PAIRING = /* GraphQL */ `
-  mutation ($input: PairingInput!) { startPairing(input: $input) { setupUrl pairing { id } } }
-`;
-const OFFERS = /* GraphQL */ `
-  query ($id: ID!) {
-    pairing(id: $id) {
-      finished
-      offers {
-        deviceClient { clientId allowDeviceFlow }
-        api { identifier name scopes existing { identifier } }
-      }
-    }
-  }
-`;
-const FINISH = /* GraphQL */ `
-  mutation ($id: ID!, $input: FinishPairingInput!) {
-    finishPairing(id: $id, input: $input) { finished offers { api { identifier } } }
-  }
-`;
-
-/** Where the app is, on the host of its redirect URI. */
-const APP_ORIGIN = new URL(REDIRECT_URI).origin;
 const API = `${APP_ORIGIN}/graphql`;
-
-/** What the app registers its sign-in client as. */
-const APP_METADATA = {
-  client_name: 'Telos',
-  client_uri: APP_ORIGIN,
-  redirect_uris: [REDIRECT_URI],
-  token_endpoint_auth_method: 'client_secret_basic',
-  grant_types: ['authorization_code'],
-  response_types: ['code'],
-};
-
-/** What the app registers its device client as. */
-const DEVICE_METADATA = {
-  client_name: 'Telos devices',
-  client_uri: APP_ORIGIN,
-  redirect_uris: [],
-  token_endpoint_auth_method: 'none',
-  grant_types: [DEVICE_CODE_GRANT, 'refresh_token'],
-  response_types: [],
-};
 
 describe('what a paired app offers', () => {
   let app: TestApp;
@@ -91,42 +49,12 @@ describe('what a paired app offers', () => {
   afterAll(() => app.close());
 
   /**
-   * Starts a pairing as the admin.
-   *
-   * @returns The pairing's id, its token and the registration endpoint.
-   */
-  const startPairing = async () => {
-    const { data } = await adminGql(admin, START_PAIRING, { input: {} });
-    const setupUrl = new URL(data.startPairing.setupUrl);
-    return {
-      id: data.startPairing.pairing.id as string,
-      token: new URLSearchParams(setupUrl.hash.slice(1)).get(SETUP_URL_TOKEN) ?? '',
-      endpoint: `${app.services.issuer}/reg`,
-    };
-  };
-
-  /**
-   * Registers as an app does.
-   *
-   * @param endpoint - The registration endpoint.
-   * @param token - The initial access token.
-   * @param body - The client metadata.
-   * @returns The response.
-   */
-  const register = (endpoint: string, token: string, body: object) =>
-    fetch(endpoint, {
-      method: 'POST',
-      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-      body: JSON.stringify(body),
-    });
-
-  /**
    * Pairs an app's sign-in client and its device client.
    *
    * @returns The pairing's id, and the device client's registration.
    */
   const pairBoth = async () => {
-    const pairing = await startPairing();
+    const pairing = await startPairing(app, admin);
     expect((await register(pairing.endpoint, pairing.token, APP_METADATA)).status).toBe(HttpStatus.Created);
     const res = await register(pairing.endpoint, pairing.token, DEVICE_METADATA);
     expect(res.status).toBe(HttpStatus.Created);
@@ -164,6 +92,7 @@ describe('what a paired app offers', () => {
       offers: {
         deviceClient: { clientId: device.client_id, allowDeviceFlow: false },
         api: { identifier: API, name: 'Telos API', scopes: ['todos'], existing: null },
+        scim: null,
       },
     });
 
@@ -277,16 +206,16 @@ describe('what a paired app offers', () => {
   });
 
   it('never fetches a client_uri off the redirect URIs host', async () => {
-    const pairing = await startPairing();
+    const pairing = await startPairing(app, admin);
     const elsewhere = { ...APP_METADATA, client_uri: 'http://169.254.169.254' };
     expect((await register(pairing.endpoint, pairing.token, elsewhere)).status).toBe(HttpStatus.Created);
     const { data } = await adminGql(admin, OFFERS, { id: pairing.id });
-    expect(data.pairing.offers).toEqual({ deviceClient: null, api: null });
+    expect(data.pairing.offers).toEqual({ deviceClient: null, api: null, scim: null });
     expect(fetched).toEqual([]);
   });
 
   it('turns away a second registration that is not a device client', async () => {
-    const pairing = await startPairing();
+    const pairing = await startPairing(app, admin);
     expect((await register(pairing.endpoint, pairing.token, APP_METADATA)).status).toBe(HttpStatus.Created);
     const confidential = { ...DEVICE_METADATA, token_endpoint_auth_method: 'client_secret_basic' };
     expect((await register(pairing.endpoint, pairing.token, confidential)).status).toBe(HttpStatus.Unauthorized);

@@ -3,10 +3,12 @@ import { boundedText } from '../core/bounded-text.ts';
 import { API_DEFAULTS, PAIRING_DEFAULTS } from '../core/defaults.ts';
 import { MS_PER_SECOND } from '../core/wire.ts';
 import { identifierProblem, SCOPE_TOKEN } from '../store/apis.ts';
+import { type ClientScim, parseScim } from '../store/clients.ts';
 
 // What a paired app offers to set up besides its sign-in, for the operator to turn on or leave off when they finish
 // the pairing. Its device client is one it registered with the setup URL (pairing.ts). Its API is read from its
-// protected resource metadata (RFC 9728), looked for under the `client_uri` it registered with.
+// protected resource metadata (RFC 9728), looked for under the `client_uri` it registered with. Its SCIM endpoint and
+// token are in the registration itself, which only heautou reads: the metadata is public.
 //
 // RFC 7591 makes `client_uri` a page about the app for people to read, not the address of its metadata, so this is a
 // guess heautou makes. Nothing there, or nothing usable, means nothing is offered; it never fails a pairing. The
@@ -15,6 +17,54 @@ import { identifierProblem, SCOPE_TOKEN } from '../store/apis.ts';
 
 /** The well-known path RFC 9728 puts protected resource metadata under. */
 const WELL_KNOWN = '/.well-known/oauth-protected-resource';
+
+/** The registration metadata an app gives its SCIM base URL in. An extension, as RFC 7591 allows. */
+export const SCIM_BASE_URL_METADATA = 'scim_base_url';
+/** The registration metadata an app gives the bearer token for its SCIM endpoint in. */
+export const SCIM_TOKEN_METADATA = 'scim_bearer_token';
+
+/** What a SCIM offer is checked against. */
+export interface ScimOfferRule {
+  /** The redirect URIs heautou accepted for the app's client. */
+  redirectUris: readonly string[];
+  /** Whether plain http is allowed on any host, not only loopback. */
+  allowsHttp: boolean;
+}
+
+/**
+ * Says whether an address is on the host, port included, of a redirect URI heautou accepted.
+ *
+ * @param uri - The address, a valid URL.
+ * @param redirectUris - The redirect URIs.
+ * @returns True when one of them has its host.
+ */
+function isOnRedirectHost(uri: string, redirectUris: readonly string[]): boolean {
+  const { host } = new URL(uri);
+  return redirectUris.some((redirectUri) => URL.canParse(redirectUri) && new URL(redirectUri).host === host);
+}
+
+/**
+ * Reads a SCIM offer, when it is one an admin could set on the app's client by hand and is on the app's own host.
+ *
+ * @param baseUrl - The SCIM base URL the app gave, of any type.
+ * @param token - The bearer token the app gave, of any type.
+ * @param rule - The app's redirect URIs, and whether plain http is allowed.
+ * @returns The offer, or null when either is missing or unusable.
+ */
+export function scimOfferFrom(baseUrl: unknown, token: unknown, rule: ScimOfferRule): ClientScim | null {
+  if (typeof baseUrl !== 'string' || typeof token !== 'string') {
+    return null;
+  }
+  try {
+    const scim = parseScim({ baseUrl, token }, rule.allowsHttp);
+    if (scim.token === undefined || !isOnRedirectHost(scim.baseUrl, rule.redirectUris)) {
+      return null;
+    }
+    return { baseUrl: scim.baseUrl, token: scim.token };
+  } catch {
+    return null;
+  }
+}
 
 /** An API a paired app describes, for the operator to add. */
 export interface OfferedApi {
@@ -102,9 +152,7 @@ function offerFrom(body: unknown, lookup: ApiLookup): OfferedApi | null {
  * @returns The API to offer, or null when there is none heautou can use, for whatever reason.
  */
 export async function findOfferedApi(lookup: ApiLookup): Promise<OfferedApi | null> {
-  const appHost = new URL(lookup.clientUri).host;
-  const isOnRedirectHost = lookup.redirectUris.some((uri) => URL.canParse(uri) && new URL(uri).host === appHost);
-  if (!isOnRedirectHost) {
+  if (!isOnRedirectHost(lookup.clientUri, lookup.redirectUris)) {
     return null;
   }
   try {
