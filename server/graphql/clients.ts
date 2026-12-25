@@ -3,6 +3,7 @@ import type { Context } from '../core/context.ts';
 import { CLIENT_TOKEN_LIFETIME_DEFAULTS, TOKEN_LIFETIME_DEFAULTS } from '../core/defaults.ts';
 import { notFound } from '../core/errors.ts';
 import { SCOPES } from '../oidc/provider.ts';
+import type { ProvisioningStatus } from '../scim/provisioner.ts';
 import { AuditType, clientTarget, recordAdminChange } from '../store/audit.ts';
 import {
   CLIENT_SOURCE_PAIRED,
@@ -10,6 +11,7 @@ import {
   type ClientFields,
   type NewClient,
   type OidcClient,
+  type ScimInput,
 } from '../store/clients.ts';
 import { refusedRedirectUris } from '../store/redirect-uris.ts';
 import { GeneratedTable, requiredRow, rowWhere } from './rows.ts';
@@ -23,6 +25,42 @@ export const CLIENT_TYPE_DEFS = /* GraphQL */ `
     refusedRedirectUris: [String!]!
     "The app it belongs to, which groups the clients one app paired. Null for a client the operator added."
     app: ClientApp
+    "How its users are provisioned to the app over SCIM. Null while SCIM is off."
+    scim: ClientScim
+  }
+
+  "Keeping an app's users in step over SCIM 2.0. The token is never sent back."
+  type ClientScim {
+    "The app's SCIM base URL."
+    baseUrl: String!
+    "Whether users are being sent to the app, or are about to be."
+    isSending: Boolean!
+    "How many users have an account in the app that Heautou keeps in step."
+    provisionedUsers: Int!
+    "How many users are still to be sent, changed or removed. The refused ones are not counted."
+    waitingUsers: Int!
+    "Why no users can be sent to the app now. Null while they can."
+    problem: String
+    "When the app is tried again. Null while it has no problem."
+    retryAt: String
+    "The users the app refused, by username. The others are sent all the same, and these are tried again."
+    refusedUsers: [ClientScimRefusal!]!
+  }
+
+  "A user an app refused over SCIM."
+  type ClientScimRefusal {
+    userId: ID!
+    username: String!
+    "Why, as the app said."
+    problem: String!
+  }
+
+  "Where an app takes its users over SCIM."
+  input ClientScimInput {
+    "The app's SCIM base URL, such as https://app.example/scim/v2."
+    baseUrl: String!
+    "The bearer token the app issued. Left out or empty keeps the one it has, unless the URL is on another server."
+    token: String
   }
 
   "The app a paired client belongs to. Its clients share the id."
@@ -119,6 +157,12 @@ export const CLIENT_TYPE_DEFS = /* GraphQL */ `
     rotateClientSecret(clientId: ID!): Client!
     "Removes a client. Its users are signed out of it at their next token refresh."
     deleteClient(clientId: ID!): Client!
+    "Turns SCIM on for a client, or changes it. The app's users then follow the users who may sign in to the client."
+    setClientScim(clientId: ID!, input: ClientScimInput!): Client!
+    "Turns SCIM off for a client. The app keeps the users it has."
+    removeClientScim(clientId: ID!): Client!
+    "Tries the users waiting for an app again now, rather than when they are next due."
+    retryClientScim(clientId: ID!): Client!
   }
 `;
 
@@ -140,6 +184,9 @@ interface ClientApp {
   id: string;
   uri: string | null;
 }
+
+/** What `ClientScim` resolves from. */
+type ClientScimView = Omit<ProvisioningStatus, 'retryAt'> & { baseUrl: string; retryAt: string | null };
 
 /** The part of a generated `Client` row the hand-written fields read. */
 interface ClientRow {
@@ -219,6 +266,25 @@ export const clientResolvers = {
      * @returns The app it belongs to, or null.
      */
     app: (row: ClientRow, _args: unknown, ctx: Context): ClientApp | null => clientAppOf(clientOfRow(ctx, row), ctx),
+    /**
+     * Resolves `Client.scim`.
+     *
+     * @param row - The client's row.
+     * @param _args - Unused.
+     * @param ctx - Request context.
+     * @returns The app's SCIM base URL and how provisioning stands, or null while SCIM is off. Never the token.
+     */
+    scim: (row: ClientRow, _args: unknown, ctx: Context): ClientScimView | null => {
+      const client = clientOfRow(ctx, row);
+      const { scim } = client;
+      const status = ctx.provisioner.statusOf(client);
+      const isOff = scim === null || status === null;
+      if (isOff) {
+        return null;
+      }
+      const retryAt = status.retryAt === null ? null : new Date(status.retryAt).toISOString();
+      return { ...status, baseUrl: scim.baseUrl, retryAt };
+    },
     /**
      * Resolves `Client.refusedRedirectUris`.
      *
@@ -339,6 +405,57 @@ export const clientResolvers = {
       ctx.host.refresh();
       recordAdminChange(ctx, AuditType.ClientDeleted, clientTarget(client));
       return row;
+    },
+    /**
+     * Resolves `Mutation.setClientScim`.
+     *
+     * @param _parent - Unused.
+     * @param args - The client's ID, and the app's SCIM base URL and token.
+     * @param ctx - Request context.
+     * @param info - The field, for the row's selection.
+     * @returns The changed client.
+     */
+    setClientScim: async (
+      _parent: unknown,
+      args: { clientId: string; input: { baseUrl: string; token?: string | null } },
+      ctx: Context,
+      info: GraphQLResolveInfo,
+    ) => {
+      const { baseUrl, token } = args.input;
+      const input: ScimInput = { baseUrl, token: token ?? '' };
+      const client = await ctx.clients.setScim(args.clientId, input);
+      recordAdminChange(ctx, AuditType.ClientScimSet, clientTarget(client), { baseUrl: client.scim?.baseUrl ?? '' });
+      return requiredRow(ctx, info, GeneratedTable.Clients, clientById(client.clientId));
+    },
+    /**
+     * Resolves `Mutation.removeClientScim`.
+     *
+     * @param _parent - Unused.
+     * @param args - The client's ID.
+     * @param ctx - Request context.
+     * @param info - The field, for the row's selection.
+     * @returns The changed client.
+     */
+    removeClientScim: async (_parent: unknown, args: { clientId: string }, ctx: Context, info: GraphQLResolveInfo) => {
+      const before = ctx.clients.find(args.clientId)?.scim ?? null;
+      const client = await ctx.clients.removeScim(args.clientId);
+      if (before !== null) {
+        recordAdminChange(ctx, AuditType.ClientScimRemoved, clientTarget(client), { baseUrl: before.baseUrl });
+      }
+      return requiredRow(ctx, info, GeneratedTable.Clients, clientById(client.clientId));
+    },
+    /**
+     * Resolves `Mutation.retryClientScim`.
+     *
+     * @param _parent - Unused.
+     * @param args - The client's ID.
+     * @param ctx - Request context.
+     * @param info - The field, for the row's selection.
+     * @returns The client, as it is before the try is over.
+     */
+    retryClientScim: (_parent: unknown, args: { clientId: string }, ctx: Context, info: GraphQLResolveInfo) => {
+      ctx.provisioner.retry(args.clientId);
+      return requiredRow(ctx, info, GeneratedTable.Clients, clientById(args.clientId));
     },
   },
 };

@@ -322,7 +322,7 @@ export function TwoFactorSection() {
   };
   const showCodes = (codes: string[]): void => setDialog({ kind: 'codes', codes });
   const data = factors.data;
-  const canAddPasskey = data?.passkeysAvailable === true && browserSupportsWebAuthn();
+  const canAddPasskey = data?.passkeysAvailable && browserSupportsWebAuthn();
   const hasFactor = data !== undefined && (data.hasTotp || data.passkeys.length > 0);
   const isSettingUpTotp = dialog.kind === 'totp';
   const isAddingPasskey = dialog.kind === 'passkey';

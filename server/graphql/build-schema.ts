@@ -31,6 +31,7 @@ import { USER_TYPE_DEFS, userResolvers } from './users.ts';
  */
 const SERVER_TABLES = [
   'apiClients',
+  'appAccounts',
   'totpFactors',
   'recoveryCodes',
   'passkeys',
@@ -42,10 +43,13 @@ const SERVER_TABLES = [
   'oidcModels',
 ];
 
-/** Columns that hold a hash or a sealed secret. `Client.clientSecret` is written by hand, opened. */
+/**
+ * Columns that hold a hash or a sealed secret, and a client's SCIM base URL, which `Client.scim` answers.
+ * `Client.clientSecret` is written by hand, opened.
+ */
 const SECRET_COLUMNS = {
   users: ['passwordHash'],
-  clients: ['clientSecret'],
+  clients: ['clientSecret', 'scimToken', 'scimBaseUrl'],
   upstreams: ['clientSecret'],
 };
 

@@ -1,3 +1,4 @@
+import { nonEmpty } from '@server/core/text.ts';
 import { type MailSettingsFieldsFragment, MailSource } from '@/__generated__/graphql';
 import { InputField, NumberField, SwitchField, useAppForm } from '@/components/app-form';
 import { CardLayout } from '@/components/card-layout';
@@ -243,7 +244,7 @@ export function MailSection() {
                       label="SMTP server"
                       value={`${current.server?.host}:${current.server?.port}${current.server?.secure ? ' (TLS)' : ''}`}
                     />,
-                    <PropertyRow key="user" label="User" value={current.server?.user || 'None'} />,
+                    <PropertyRow key="user" label="User" value={nonEmpty(current.server?.user) ?? 'None'} />,
                     <PropertyRow key="from" label="Send as" value={current.server?.from ?? ''} />,
                   ]}
                 />

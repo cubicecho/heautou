@@ -1,3 +1,4 @@
+import { nonEmpty } from '@server/core/text.ts';
 import { PropertyList, PropertyRow } from '@/components/property-list';
 import { Section } from '@/components/section';
 import type { Account } from '@/core/account';
@@ -17,8 +18,8 @@ export function AccountDetailsSection({ account }: { account: Account }) {
         <PropertyList
           contentSlot={[
             <PropertyRow key="username" label="Username" value={account.username} code />,
-            <PropertyRow key="email" label="Email" value={account.email || '—'} />,
-            <PropertyRow key="groups" label="Groups" value={account.groups.join(', ') || '—'} />,
+            <PropertyRow key="email" label="Email" value={nonEmpty(account.email) ?? '—'} />,
+            <PropertyRow key="groups" label="Groups" value={nonEmpty(account.groups.join(', ')) ?? '—'} />,
           ]}
         />
       }

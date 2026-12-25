@@ -1,4 +1,5 @@
 import { UPSTREAM_DEFAULTS } from '@server/core/defaults.ts';
+import { nonEmpty } from '@server/core/text.ts';
 import { UPSTREAM_ID_PATTERN } from '@server/store/upstream-id.ts';
 import { useRef, useState } from 'react';
 import {
@@ -130,14 +131,14 @@ export function UpstreamFormDialog({ upstream, open, onOpenChange }: UpstreamFor
           kind,
           issuer: UPSTREAM_KINDS[kind].hasIssuer ? value.issuer.trim() : null,
           clientId: value.clientId.trim(),
-          clientSecret: value.clientSecret.trim() || null,
+          clientSecret: nonEmpty(value.clientSecret.trim()),
           scopes: value.scopes.split(/\s+/).filter((scope) => scope !== ''),
           unknownIdentity:
             value.unknownIdentity === UnknownIdentity.Create ? UnknownIdentity.Create : UnknownIdentity.Refuse,
           createDomains: commaListOf(value.createDomains),
           createGroups: value.createGroups,
           countsAsBothFactors: value.countsAsBothFactors,
-          groupsClaim: value.groupsClaim.trim() || null,
+          groupsClaim: nonEmpty(value.groupsClaim.trim()),
           groupMappings: mappingsOf(value.groupMappings),
         },
       };

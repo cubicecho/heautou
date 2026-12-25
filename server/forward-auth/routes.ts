@@ -5,6 +5,7 @@ import { adminUrls, WEB_APP_PAGE } from '../admin/admin-client.ts';
 import { FORWARD_AUTH_DEFAULTS } from '../core/defaults.ts';
 import { errorMessage } from '../core/errors.ts';
 import { createExpiringMap } from '../core/expiring-map.ts';
+import { nonEmpty } from '../core/text.ts';
 import { HttpStatus, MS_PER_SECOND } from '../core/wire.ts';
 import { readCookie, signValue, verifyValue } from '../http/cookies.ts';
 import { pkceChallenge, redeemCode } from '../oidc/code-exchange.ts';
@@ -12,6 +13,7 @@ import type { ProviderHost } from '../oidc/host.ts';
 import { PAGE_PARAM, pageUrl, WEB_PAGE } from '../oidc/pages.ts';
 import { AuthLevel } from '../oidc/provider.ts';
 import { type AuditLog, AuditType, actorOf, siteTarget } from '../store/audit.ts';
+import { isInAllowedGroups } from '../store/claims.ts';
 import type { FactorStore } from '../store/factors.ts';
 import type { KeyStore } from '../store/keys.ts';
 import type { ProtectedSite, ProtectedSiteStore } from '../store/protected-sites.ts';
@@ -109,17 +111,6 @@ function headerValue(value: string): string {
     return code >= FIRST_PRINTABLE_CODE && code !== DELETE_CODE;
   });
   return Buffer.from(printable.join(''), 'utf8').toString('latin1');
-}
-
-/**
- * Says whether a user may reach a site by its groups.
- *
- * @param user - The user.
- * @param site - The site.
- * @returns True when the site lets every user in, or the user is in one of its groups.
- */
-function isInSiteGroups(user: PublicUser, site: ProtectedSite): boolean {
-  return site.allowedGroups.length === 0 || user.groups.some((group) => site.allowedGroups.includes(group));
 }
 
 /**
@@ -223,7 +214,7 @@ export function createForwardAuthRouter(deps: ForwardAuthDeps): Router {
       if (untrustedLogged.get(key) === null) {
         untrustedLogged.set(key, true);
         console.warn(
-          `${LOG_TAG} refused a verify call from ${key || 'an unknown address'}: not a trusted proxy. Set FORWARD_AUTH_TRUSTED_PROXIES or TRUST_PROXY to include it.`,
+          `${LOG_TAG} refused a verify call from ${nonEmpty(key) ?? 'an unknown address'}: not a trusted proxy. Set FORWARD_AUTH_TRUSTED_PROXIES or TRUST_PROXY to include it.`,
         );
       }
       return { kind: 'refuse', status: HttpStatus.Forbidden, message: 'This address is not a trusted proxy.' };
@@ -245,7 +236,7 @@ export function createForwardAuthRouter(deps: ForwardAuthDeps): Router {
       return { kind: 'sign-in', signInUrl: signInUrlFor(request.url.href, false), method: request.method };
     }
     const { session, user } = live;
-    if (!isInSiteGroups(user, site)) {
+    if (!isInAllowedGroups(user, site.allowedGroups)) {
       recordRefusal(req, user, site, RefusalReason.groups);
       return { kind: 'refuse', status: HttpStatus.Forbidden, message: `${user.username} may not reach ${site.name}.` };
     }

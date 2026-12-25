@@ -173,6 +173,15 @@ export const AuditType = {
   ReservedUsernamesSet: 'reserved_usernames_set',
   /** An admin created an empty group. The detail says whether it was shown in the LDAP directory at once. */
   GroupCreated: 'group_created',
+  /** An admin set or changed where an app takes its users over SCIM. The detail has the URL, never the token. */
+  ClientScimSet: 'client_scim_set',
+  /** An admin turned SCIM off for a client. The detail has the URL it had. */
+  ClientScimRemoved: 'client_scim_removed',
+  /**
+   * An app could not be kept in step with its users: it was unreachable or refused a request. Recorded when a
+   * failure starts, not on each retry. The detail has the error, never the token.
+   */
+  AppProvisioningFailed: 'app_provisioning_failed',
 } as const;
 export type AuditType = (typeof AuditType)[keyof typeof AuditType];
 

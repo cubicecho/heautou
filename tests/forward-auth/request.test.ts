@@ -24,4 +24,11 @@ describe('original request', () => {
     expect(request?.url.href).toBe('http://app.home.lan/x');
     expect(request?.method).toBe('POST');
   });
+
+  it('takes a blank forwarded scheme as https', () => {
+    const { request } = originalRequestOf(
+      reader({ 'x-forwarded-proto': '  ', 'x-forwarded-host': 'app.home.lan', 'x-forwarded-uri': '/x' }),
+    );
+    expect(request?.url.href).toBe('https://app.home.lan/x');
+  });
 });

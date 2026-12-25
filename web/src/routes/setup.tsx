@@ -71,7 +71,7 @@ function SetupPage() {
 
   const isDone = status.data?.needed === false;
   const asksForToken = linkToken === null && status.data?.tokenRequired === true;
-  const canSetUp = status.data?.needed === true;
+  const canSetUp = status.data?.needed;
 
   const setupForm = (
     <div className="grid gap-4">

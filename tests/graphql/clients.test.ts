@@ -59,4 +59,41 @@ describe('the clients part of the admin API', () => {
       maxSeconds: CLIENT_TOKEN_LIFETIME_DEFAULTS.maxSeconds,
     });
   });
+
+  it('sets, changes and removes SCIM on a client, never answering or recording the token', async () => {
+    const SET = `mutation ($clientId: ID!, $input: ClientScimInput!) {
+      setClientScim(clientId: $clientId, input: $input) { clientId scim { baseUrl } }
+    }`;
+    const REMOVE = 'mutation ($clientId: ID!) { removeClientScim(clientId: $clientId) { scim { baseUrl } } }';
+    const clientId = 'wiki';
+    await app.services.clients.create({
+      clientId,
+      name: 'Wiki',
+      authMethod: ClientAuthMethod.SecretPost,
+      redirectUris: ['https://wiki.example/cb'],
+      postLogoutRedirectUris: [],
+    });
+
+    const set = await adminGql(admin, SET, {
+      clientId,
+      input: { baseUrl: 'https://wiki.example/scim', token: 'scim-secret-token' },
+    });
+    expect(set.data.setClientScim).toEqual({ clientId, scim: { baseUrl: 'https://wiki.example/scim' } });
+    const moved = await adminGql(admin, SET, { clientId, input: { baseUrl: 'https://wiki.example/scim/v2' } });
+    expect(moved.data.setClientScim.scim).toEqual({ baseUrl: 'https://wiki.example/scim/v2' });
+    const elsewhere = await adminGql(admin, SET, { clientId, input: { baseUrl: 'https://other.example/scim' } });
+    expect(elsewhere.errors[0].extensions.code).toBe(ErrorCode.BadUserInput);
+    const removed = await adminGql(admin, REMOVE, { clientId });
+    expect(removed.data.removeClientScim.scim).toBeNull();
+
+    const { entries } = await app.services.audit.list({
+      types: [AuditType.ClientScimSet, AuditType.ClientScimRemoved],
+    });
+    expect(entries.map((entry) => [entry.type, entry.detail?.baseUrl])).toEqual([
+      [AuditType.ClientScimRemoved, 'https://wiki.example/scim/v2'],
+      [AuditType.ClientScimSet, 'https://wiki.example/scim/v2'],
+      [AuditType.ClientScimSet, 'https://wiki.example/scim'],
+    ]);
+    expect(JSON.stringify([entries, set, moved, elsewhere, removed])).not.toContain('scim-secret-token');
+  });
 });

@@ -101,6 +101,19 @@ describe('secrets at rest', () => {
     expect(sealed.keys.current().cookieKeys[0]).toBe(cookieKey);
   });
 
+  it('seals a SCIM token as it is saved, and opens it again on the next boot', async () => {
+    const { db } = database;
+    const keys = newSecretKeys();
+    const services = await openTestServices(db, keys);
+    const { clientId } = await addClient(services);
+    await services.clients.setScim(clientId, { baseUrl: 'https://app.example/scim', token: 'scim-secret-token' });
+    const [row] = await db.select().from(clients);
+    expect(isSealed(row?.scimToken ?? '')).toBe(true);
+    expect(JSON.stringify(row)).not.toContain('scim-secret-token');
+    const reopened = await openTestServices(db, keys);
+    expect(reopened.clients.find(clientId)?.scim?.token).toBe('scim-secret-token');
+  });
+
   it('refuses a wrong key, or no key, without changing the stored data', async () => {
     const { db } = database;
     await addClient(await openTestServices(db, newSecretKeys()));

@@ -208,8 +208,10 @@ const server = createApp(services).listen(port(), LISTEN_HOST, () => {
       `[setup] No admin yet. Open ${base} within ${formatDuration(ADMIN_DEFAULTS.setupWindowSeconds)} to make one. After that, or to make an existing user the admin, open ${base}/setup#token=${services.setup.token}. The token changes on every restart.`,
     );
   }
+  services.provisioner.start();
   stopOnSignals(server, {
     before: async () => {
+      await services.provisioner.stop();
       if (directory !== null) {
         await closeLdapServer(directory);
       }

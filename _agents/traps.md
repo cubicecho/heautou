@@ -29,3 +29,21 @@ you are about to change. When the code is fixed so a trap can no longer happen, 
 - **Avoid it by:** wrapping the whole dialog or card in the form through `wrapperSlot`, footer included, as
   `web/src/groups/new-group-dialog.tsx` does.
 - **Where:** `web/src/components/dialog-layout.tsx`, `web/src/components/card-layout.tsx`
+
+## An sssd setup that works in a container fails on a real host
+
+- **Symptom:** sssd says it is offline on Fedora or RHEL, or `id ada` lists none of her groups and the host refuses her.
+- **Cause:** SELinux lets sssd connect only to the usual LDAP ports, which containers don't enforce. And `rfc2307bis`
+  looks for users' DNs in a group, where `memberUid` holds usernames.
+- **Avoid it by:** trying changes to the host setup command on virtual machines, Fedora or RHEL among them. Clear sssd's
+  cache as root between tries (`sudo sh -c 'rm -rf /var/lib/sss/db/* /var/lib/sss/mc/*'`), or it answers from the last one.
+- **Where:** `web/src/ldap/sssd-setup.ts`, `docs/ldap.md`
+
+## authselect says it manages nothing on standard output
+
+- **Symptom:** the host setup command takes `No` for the host's authselect profile, and stops on a fresh RHEL 9 cloud
+  image.
+- **Cause:** `authselect current -r` prints `No existing configuration detected.` to standard output, not standard
+  error, and only its exit status says it failed.
+- **Avoid it by:** checking the exit status before reading what it printed. A pipe or `< <(…)` loses it.
+- **Where:** `web/src/ldap/sssd-setup.ts`

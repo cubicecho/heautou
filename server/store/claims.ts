@@ -119,3 +119,14 @@ export function replaceGroupIn(groups: string[], from: string, to: string | null
   const next = groups.flatMap((group) => (group === from ? (to === null ? [] : [to]) : [group]));
   return [...new Set(next)];
 }
+
+/**
+ * Says whether a user's groups let them in where allowed groups are set: a client or a protected site.
+ *
+ * @param user - The user.
+ * @param allowedGroups - The groups let in. Empty lets everyone in.
+ * @returns True when they are in one of them, or there are none.
+ */
+export function isInAllowedGroups(user: { groups: readonly string[] }, allowedGroups: readonly string[]): boolean {
+  return allowedGroups.length === 0 || user.groups.some((group) => allowedGroups.includes(group));
+}

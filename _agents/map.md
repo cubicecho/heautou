@@ -13,7 +13,7 @@ One Node process serves the provider, the admin API and the built web app on `PO
 flowchart LR
   browser[Web app in a browser] -->|GraphQL, REST, server-sent events| server[Heautou server]
   apps[Apps] -->|OpenID Connect| server
-  server -->|logout tokens, API metadata| apps
+  server -->|logout tokens, API metadata, SCIM| apps
   proxy[Reverse proxy] -->|/auth/verify| server
   ldap[LDAP clients] -->|bind, search| server
   server -->|SQL| db[(PGlite or Postgres)]
@@ -44,6 +44,7 @@ flowchart LR
 | `server/forward-auth/` | forward auth for sites behind a reverse proxy |
 | `server/ldap/` | the read-only LDAP directory |
 | `server/mail/` | optional email |
+| `server/scim/` | keeping apps' users in step over SCIM 2.0 |
 | `server/upstream/` | signing in through another provider |
 | `server/http/` | the Express app and its guards |
 | `web/src/routes/` | the pages, as TanStack file routes |
@@ -54,10 +55,10 @@ flowchart LR
 | `web/src/apis/` | the API dialog |
 | `web/src/backup/` | the Settings section for backup and restore |
 | `web/src/branding/` | the Settings section for the name and logo |
-| `web/src/clients/` | the client dialogs, the presets and the redirect URI setting |
+| `web/src/clients/` | the client dialogs, the presets, user provisioning and the redirect URI setting |
 | `web/src/groups/` | the group dialogs |
 | `web/src/keys/` | the Settings section for the signing keys |
-| `web/src/ldap/` | the Settings tab for the LDAP directory |
+| `web/src/ldap/` | the Settings tab for the LDAP directory, and the host setup command |
 | `web/src/mail/` | the Settings section for email, and the sign-in page's forgot-password step |
 | `web/src/passwords/` | the strength meter, and the Settings section for the password rules |
 | `web/src/pictures/` | the profile picture row |
@@ -99,6 +100,7 @@ flowchart LR
 | PGlite, or Postgres with `DATABASE_URL` | read and write | `server/db/client.ts` |
 | Upstream providers (OpenID Connect, GitHub) | out, and browsers sent back | `server/upstream/client.ts` |
 | Apps | in at `/oidc`; logout tokens and API metadata requests out | `server/oidc/` |
+| Apps that take users over SCIM 2.0 | out | `server/scim/client.ts` |
 | Reverse proxy | in | `server/forward-auth/routes.ts` |
 | LDAP clients | in, read only | `server/ldap/server.ts` |
 | S3-compatible bucket | read and write | `server/core/object-storage.ts` |
@@ -159,6 +161,7 @@ drizzle-orm and drizzle-kit are pinned to the same `1.0.0-rc.x`. Why the stores 
 
 - `server/core/address-list.ts`: the addresses and CIDR ranges `FORWARD_AUTH_TRUSTED_PROXIES` and
   `LDAP_TRUSTED_PROXIES` list, IPv4 matching its IPv6-mapped form.
+- `server/core/bounded-text.ts`: a response's body, up to a size.
 - `server/core/config.ts`: getters for the environment, so a test sees the current one.
 - `server/core/context.ts`: what every GraphQL resolver is given.
 - `server/core/defaults.ts`: the `<CONCEPT>_DEFAULTS` groups: token lifetimes, key sizes and rotation, link lifetimes,
@@ -175,6 +178,8 @@ drizzle-orm and drizzle-kit are pinned to the same `1.0.0-rc.x`. Why the stores 
 - `server/core/services.ts`: opens the stores, sealing their secrets, and builds the provider.
 - `server/core/ssh-public-key.ts`: `parseSshPublicKey`: the types allowed, the blob checked against its own type, RSA
   of `SSH_KEY_DEFAULTS.minRsaBits`, the SHA256 fingerprint as `ssh-keygen -lf` prints it.
+- `server/core/text.ts`: `nonEmpty`, which reads empty text as missing so a default follows it with `??`; the web app
+  uses it too.
 - `server/core/totp.ts`: RFC 6238 codes and base32.
 - `server/core/validation.ts`: `parseInput`.
 - `server/core/webauthn.ts`: the passkey relying party: the issuer's host, available on https or loopback only.
@@ -186,6 +191,8 @@ drizzle-orm and drizzle-kit are pinned to the same `1.0.0-rc.x`. Why the stores 
 - `server/store/apis.ts`: the APIs apps ask for access tokens to, in the `apis` document: an absolute URI with no
   fragment as the identifier, scopes, JWT or opaque, a lifetime within `API_DEFAULTS`, the allowed clients; a removed
   client is taken off them through the client store's `onRemove`.
+- `server/store/app-accounts.ts`: the `app_accounts` table: which account in an app is which user's and what the app
+  last accepted, saved before the app is sent a user; a restore clears what was accepted so every user is sent again.
 - `server/store/audit-vocabulary.ts`: the event types and target kinds, which the tables' enums use.
 - `server/store/audit.ts`: the append-only `audit_entries` table, ordered by its `seq`, pruned past
   `AUDIT_DEFAULTS.keptEntries`; `record` is fire-and-forget on the write queue, a failed write is logged, never
@@ -195,11 +202,13 @@ drizzle-orm and drizzle-kit are pinned to the same `1.0.0-rc.x`. Why the stores 
   restore checks every file, the POSIX ids, home and shell settings and SSH keys (`posix-checks.ts`, which the
   directory applies again when it serves them, leaving out what fails), and that sealed values open before writing
   any, then replaces everything in one transaction; `checkArchive` and `/admin/restore/check` say first what a restore
-  would bring back, warning when the archive has no POSIX ids or brings back SSH keys no account has now.
+  would bring back, warning when the archive has no POSIX ids, brings back SSH keys no account has now or has
+  SCIM on.
 - `server/store/branding.ts`: the name and logo.
 - `server/store/claims.ts`: claim name rules.
 - `server/store/clients.ts`: a client's own token lifetimes within `CLIENT_TOKEN_LIFETIME_DEFAULTS`, null for the
-  server's; its back-channel logout URI.
+  server's; its back-channel logout URI; `scim`, the app's SCIM base URL and sealed token, `setScim` asking for the
+  token again on another origin.
 - `server/store/factors.ts`: second factors in the `factors` document: authenticator app secrets sealed, recovery
   codes hashed, passkeys.
 - `server/store/groups.ts`: groups: the stored groups an admin created plus those users, clients and protected sites
@@ -222,6 +231,7 @@ drizzle-orm and drizzle-kit are pinned to the same `1.0.0-rc.x`. Why the stores 
   changed (the user store's `onSave`), when a client or protected site first saves a group name (their
   `onGroupsSaved`), when a group is created, and by `assignPosixIds` in `server/store/groups.ts` at boot and after a
   restore, never on a read or a search.
+- `server/store/posix-names.ts`: `isPosixName`, which the web app reads too.
 - `server/store/privileged-groups.ts`: `PRIVILEGED_GROUP_NAMES`, which the web app reads too.
 - `server/store/protected-sites.ts`: the sites: host, path prefix, `allowedGroups`, require a second factor; and the
   cookie domain.
@@ -348,6 +358,21 @@ The tree, POSIX ids, SSH keys, sssd and the TLS proxy are described in `docs/lda
   `forgot-password.ts` (`/interaction/:uid/forgot-password`); `server/graphql/mail.ts` is its SDL and resolvers
   (`mail`, `setMailServer`, `setMailOptions`, `sendTestEmail`, `emailPasswordLink`.
 
+### `server/scim/`
+
+The settings are `scim` on a client in `server/store/clients.ts`, the accounts in `server/store/app-accounts.ts`.
+
+- `server/scim/client.ts`: the requests: find by username, read, create, PUT, delete, within `timeoutMs` and
+  `maxResponseBytes`, no redirects, the token cut out of errors; `ScimError.isAppWide`.
+- `server/scim/provisioner.ts`: `services.provisioner`, started by `server/index.ts` after listening, stopped first at
+  shutdown, paused by a restore (`pauseFor`). Each saved change to the users or clients documents wakes it (`watched`
+  in `services.ts`), and after `SCIM_DEFAULTS.settleMs` a pass per client with `scim` compares the users its
+  `allowedGroups` let in with its app accounts and sends removals, updates, then new ones, one at a time,
+  `concurrentApps` apps at once. An app-wide failure backs the app off, a refused user only that user; retry state is
+  in memory, what is due is always worked out from the stores. `statusOf` and `retry` are `Client.scim` and
+  `retryClientScim`.
+- `server/scim/resource.ts`: a user as a SCIM resource, changing only the fields heautou owns.
+
 ### `server/graphql/`
 
 One module per concept holds its hand-written SDL and resolvers, which extend the generated reads with the fields a
@@ -361,7 +386,7 @@ row can't hold, the settings, every mutation and the subscriptions.
   writes, every change is a hand-written mutation through a store; secrets, hashes and the server-only tables are
   excluded.
 - `server/graphql/clients.ts`: `Client.clientSecret` opened, `Client.app`, the provider's URLs, the token lifetime
-  defaults.
+  defaults, `Client.scim`, `setClientScim`, `removeClientScim` and `retryClientScim`.
 - `server/graphql/docs.ts`: descriptions of the generated fields.
 - `server/graphql/forward-auth.ts`: the protected sites and the cookie domain.
 - `server/graphql/groups.ts`: the groups, with `Group.isLdapExposed` and `setGroupLdapExposed`; a rename carries
@@ -453,11 +478,15 @@ links do, or Security when a provider sends the browser back with `?upstreamLink
   `tests/web/clients/presets.test.ts` checks them all. New client's **Start from** fills the form from one and the
   app's address; the client stores the preset's ID (`preset`).
 - `web/src/clients/preset-panel.tsx`: the **Configure** panel on a client's row.
+- `web/src/clients/scim-section.tsx`: user provisioning in a client's row, with `scim-dialog.tsx` to set it up.
 - `web/src/clients/redirect-uris-section.tsx`: the Settings section for plain http redirect URIs.
 - `web/src/token-lifetimes/durations.ts`: a token lifetime as the clients' and APIs' fields type it (`1h 30m`).
 - `web/src/sites/proxy-snippets.ts`: the HAProxy, nginx, Caddy and Traefik snippets the Protected sites page fills in,
   as pure functions. `tests/web/sites/proxy-snippets.test.ts` holds them to `docs/forward-auth.md` word for word, so
   change both together.
+- `web/src/ldap/sssd-setup.ts`: the host setup command and the files it writes, as pure functions; `sssd-setup-section.tsx`
+  is its form. `tests/web/ldap/sssd-setup.test.ts` holds the files to `docs/ldap.md` word for word, so change both
+  together.
 - `web/src/passwords/strength.ts`: zxcvbn, loaded with `import()`, for the meter under every new-password field.
 - `web/src/account/ssh-keys.tsx`: the account page's SSH keys tab; `web/src/users/ssh-keys-dialog.tsx` is an admin's
   view of a user's keys.

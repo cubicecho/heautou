@@ -11,10 +11,12 @@ export const HttpStatus = {
   Forbidden: 403,
   NotFound: 404,
   MethodNotAllowed: 405,
+  RequestTimeout: 408,
   Conflict: 409,
   PayloadTooLarge: 413,
   UnsupportedMediaType: 415,
   TooManyRequests: 429,
+  NotImplemented: 501,
   BadGateway: 502,
   ServiceUnavailable: 503,
 } as const;

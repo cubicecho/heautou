@@ -184,4 +184,67 @@ describe('client store', () => {
       expect.objectContaining({ extensions: expect.objectContaining({ code: ErrorCode.NotFound }) }),
     );
   });
+
+  describe('SCIM on a client', () => {
+    const BASE_URL = 'https://grafana.example/scim/v2';
+
+    beforeEach(async () => {
+      await store.create({ ...FIELDS, clientId: 'grafana' });
+    });
+
+    it('is off for a new client, and is set, changed and removed', async () => {
+      expect(store.find('grafana')?.scim).toBeNull();
+      await store.setScim('grafana', { baseUrl: `${BASE_URL}/`, token: ' first ' });
+      expect((await open()).find('grafana')?.scim).toEqual({ baseUrl: BASE_URL, token: 'first' });
+      await store.setScim('grafana', { baseUrl: BASE_URL, token: 'second' });
+      expect(store.find('grafana')?.scim?.token).toBe('second');
+      await store.removeScim('grafana');
+      expect((await open()).find('grafana')?.scim).toBeNull();
+    });
+
+    it('stays when the client’s other settings change', async () => {
+      await store.setScim('grafana', { baseUrl: BASE_URL, token: 'first' });
+      await store.update('grafana', { ...FIELDS, name: 'Dashboards' });
+      expect(store.find('grafana')?.scim).toEqual({ baseUrl: BASE_URL, token: 'first' });
+    });
+
+    it('asks for a token the first time', async () => {
+      await expect(store.setScim('grafana', { baseUrl: BASE_URL })).rejects.toThrow(/^token: /);
+    });
+
+    it('keeps the token for another path on the same server', async () => {
+      await store.setScim('grafana', { baseUrl: BASE_URL, token: 'first' });
+      await store.setScim('grafana', { baseUrl: 'https://grafana.example/api/scim', token: '' });
+      expect(store.find('grafana')?.scim).toEqual({ baseUrl: 'https://grafana.example/api/scim', token: 'first' });
+    });
+
+    it.each(['https://evil.example/scim/v2', 'https://grafana.example:8443/scim/v2'])(
+      'asks for the token again for %s, another server',
+      async (baseUrl) => {
+        await store.setScim('grafana', { baseUrl: BASE_URL, token: 'first' });
+        await expect(store.setScim('grafana', { baseUrl })).rejects.toThrow(/^token: /);
+      },
+    );
+
+    it.each([
+      ['http://grafana.example/scim', 'plain http'],
+      ['https://grafana.example/scim?tenant=1', 'query'],
+      ['https://grafana.example/scim#users', 'fragment'],
+      ['https://admin:pw@grafana.example/scim', 'credentials'],
+      ['grafana.example/scim', 'https URL'],
+    ])('refuses the base URL %s', async (baseUrl, reason) => {
+      await expect(store.setScim('grafana', { baseUrl, token: 'first' })).rejects.toThrow(reason);
+    });
+
+    it('takes a plain http base URL where plain http is allowed', async () => {
+      const lenient = await open({ allowsHttpRedirects: () => true });
+      await lenient.setScim('grafana', { baseUrl: 'http://grafana.lan/scim', token: 'first' });
+      expect(lenient.find('grafana')?.scim?.baseUrl).toBe('http://grafana.lan/scim');
+    });
+
+    it('refuses a token that does not fit in a header, without repeating it', async () => {
+      const failure = store.setScim('grafana', { baseUrl: BASE_URL, token: 'two\nlines' });
+      await expect(failure).rejects.toThrow(/^token: use the token as the app gave it/);
+    });
+  });
 });

@@ -6,7 +6,7 @@ import { notFound } from '../core/errors.ts';
 import type { SessionInfo } from '../oidc/sessions.ts';
 import { AuditType, recordAdminChange, userTarget } from '../store/audit.ts';
 import { PosixRefusal } from '../store/name-rules.ts';
-import { isPosixName } from '../store/posix-ids.ts';
+import { isPosixName } from '../store/posix-names.ts';
 import { homeDirectoryOf } from '../store/settings.ts';
 import type { NewUser, PublicUser, UserFields } from '../store/users.ts';
 import { type GeneratedRow, GeneratedTable, requiredRow, rowWhere } from './rows.ts';
@@ -187,7 +187,7 @@ export async function removeSshKeysIfAsked(
   user: PublicUser,
   isAsked: boolean | undefined,
 ): Promise<void> {
-  if (isAsked !== true) {
+  if (!isAsked) {
     return;
   }
   const keys = ctx.sshKeys.listFor(user.id);
