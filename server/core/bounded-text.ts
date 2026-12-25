@@ -18,7 +18,8 @@ export async function boundedText(response: Response, maxBytes: number): Promise
       break;
     }
     size += value.byteLength;
-    if (size > maxBytes) {
+    const isTooLarge = size > maxBytes;
+    if (isTooLarge) {
       await reader.cancel();
       return null;
     }
