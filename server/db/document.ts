@@ -2,6 +2,7 @@
 // through to its tables after, in order. One process owns the database: nothing else writes the tables while it runs.
 import {
   and,
+  DrizzleQueryError,
   eq,
   getColumns,
   getTableName,
@@ -12,6 +13,7 @@ import {
   type SQL,
 } from 'drizzle-orm';
 import type { PgTable } from 'drizzle-orm/pg-core';
+import { errorMessage } from '../core/errors.ts';
 import type { Database, Transaction } from './client.ts';
 
 /** One row, by the tables' TS keys. */
@@ -26,7 +28,7 @@ export interface DataDocument<T> {
    *
    * @param change - Builds the next document from the current one.
    * @returns Once the tables hold it: the next document.
-   * @throws The database's error when the write fails. The document is then as the tables hold it, and changes made
+   * @throws When the write fails, with the database's reason. The document is then as the tables hold it, and changes made
    * after this one, before it failed, are dropped with it.
    */
   update: (change: (current: T) => T) => Promise<T>;
@@ -309,6 +311,18 @@ function droppedWrite(name: string): Error {
   return new Error(`An earlier change to ${name} failed to save, so this one, made on top of it, was dropped.`);
 }
 
+/**
+ * Says why a write failed, without the values that were written, which may be secrets.
+ *
+ * @param name - The document's name.
+ * @param error - What the database client threw. A failed query's message quotes its parameters.
+ * @returns The error, with the database's reason.
+ */
+function failedWrite(name: string, error: unknown): Error {
+  const reason = error instanceof DrizzleQueryError ? error.cause?.message : errorMessage(error);
+  return new Error(`Could not save ${name}: ${reason ?? 'the database refused the change'}`);
+}
+
 /** The database the documents are kept in, and the queue every write to it takes. */
 export interface DocumentStore {
   db: Database;
@@ -392,7 +406,7 @@ export function documentFromRows<T, TTables extends readonly PgTable[]>(
         } catch (error) {
           generation += 1;
           current = stored;
-          throw error;
+          throw failedWrite(mapping.name, error);
         }
         stored = next;
         storedRows = nextRows;

@@ -1,3 +1,4 @@
+import { inspect } from 'node:util';
 import { type DataDocument, loosen, openDocument, replaceDocument } from '../../server/db/document.ts';
 import { BRANDING_DOCUMENT, USERS_DOCUMENT } from '../../server/db/documents.ts';
 import { users } from '../../server/db/schema.ts';
@@ -67,6 +68,16 @@ describe('data document', () => {
     await expect(refused).rejects.toThrow();
     expect(document.read()).toEqual([userNamed('ada')]);
     expect(await store.db.select().from(users)).toHaveLength(1);
+  });
+
+  it('says why a change was refused without quoting what it wrote', async () => {
+    await document.update(() => [userNamed('ada')]);
+    const secretive = { ...userNamed('ada', 'another-id'), passwordHash: 'the-hash' };
+
+    const failure = await document.update((list) => [...list, secretive]).catch((error: unknown) => error);
+
+    expect(inspect(failure)).toMatch(/Could not save users: .*unique/);
+    expect(inspect(failure)).not.toContain('the-hash');
   });
 
   it('drops a change made on top of one that fails, and takes the next one', async () => {
