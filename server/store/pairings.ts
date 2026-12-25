@@ -5,6 +5,8 @@ import { parseInput } from '../core/validation.ts';
 import { MS_PER_SECOND } from '../core/wire.ts';
 import type { DataDocument } from '../db/document.ts';
 import { DEFAULT_GROUPS_CLAIM, groupsClaimSchema } from './claims.ts';
+import type { ClientScim } from './clients.ts';
+import type { SecretMapper } from './sealed-document.ts';
 
 /**
  * One setup URL handed out: what the app that registers with it gets, whether one has, and what the operator chose
@@ -25,6 +27,8 @@ interface PairingRecord {
   clientUri?: string | null;
   /** The public client the app registered second, for its devices to use the device flow with. Null for none. */
   deviceClientId?: string | null;
+  /** Where the app offers to take its users over SCIM, until the operator finishes. Null for no offer. */
+  scim?: ClientScim | null;
   /** Whether the operator has chosen what else to set up for the app. */
   isFinished?: boolean;
 }
@@ -32,8 +36,9 @@ interface PairingRecord {
 /** Pairings by id. */
 export type PairingDocument = Record<string, PairingRecord>;
 
-/** A pairing, with its id. */
-export interface Pairing extends Omit<PairingRecord, 'tokenHash' | 'clientUri' | 'deviceClientId' | 'isFinished'> {
+/** A pairing, with its id. It never holds the SCIM offer, whose token is a secret: `scimOfferOf` reads that. */
+export interface Pairing
+  extends Omit<PairingRecord, 'tokenHash' | 'clientUri' | 'deviceClientId' | 'scim' | 'isFinished'> {
   id: string;
   clientUri: string | null;
   deviceClientId: string | null;
@@ -49,6 +54,16 @@ const pairingInputSchema = z.object({
   groupsClaim: groupsClaimSchema.default(DEFAULT_GROUPS_CLAIM),
 });
 export type PairingInput = z.input<typeof pairingInputSchema>;
+
+/** What an app that registered with a setup URL leaves on its pairing. */
+export interface RegisteredApp {
+  /** The client it registered as. */
+  clientId: string;
+  /** The `client_uri` it registered with, or null. */
+  clientUri: string | null;
+  /** Where it offers to take its users over SCIM, or null. */
+  scim: ClientScim | null;
+}
 
 /** Setup URLs waiting for an app to register with them, and the ones it has. */
 export interface PairingStore {
@@ -87,10 +102,16 @@ export interface PairingStore {
    * Marks a pairing paired, and gives the operator `PAIRING_DEFAULTS.reviewSeconds` from now to finish it.
    *
    * @param id - The pairing's id.
-   * @param clientId - The client the app registered as.
-   * @param clientUri - The `client_uri` it registered with, or null.
+   * @param registered - What the app registered.
    */
-  complete: (id: string, clientId: string, clientUri: string | null) => Promise<void>;
+  complete: (id: string, registered: RegisteredApp) => Promise<void>;
+  /**
+   * Reads where a pairing's app offers to take its users over SCIM.
+   *
+   * @param id - The pairing's id.
+   * @returns The SCIM base URL and token, or null for no offer, or once the pairing is finished or gone.
+   */
+  scimOfferOf: (id: string) => ClientScim | null;
   /**
    * Records the device client an app registered second.
    *
@@ -99,7 +120,7 @@ export interface PairingStore {
    */
   addDeviceClient: (id: string, clientId: string) => Promise<void>;
   /**
-   * Marks a pairing finished: the operator has chosen what else to set up.
+   * Marks a pairing finished: the operator has chosen what else to set up. Its SCIM offer is forgotten.
    *
    * @param id - The pairing's id.
    */
@@ -111,7 +132,24 @@ export interface PairingStore {
    * @returns True when there was one to cancel.
    */
   cancel: (id: string) => Promise<boolean>;
+  /** Deletes the pairings that have expired. Nothing is written when none has. */
+  dropExpired: () => Promise<void>;
 }
+
+/**
+ * Finds the secrets in the pairing document: the token of each SCIM offer.
+ *
+ * @param pairings - The pairings as stored.
+ * @param change - Seals or opens one secret.
+ * @returns The pairings with their secrets changed.
+ */
+export const pairingSecretsIn: SecretMapper<PairingDocument> = (pairings, change) =>
+  Object.fromEntries(
+    Object.entries(pairings).map(([id, record]) => [
+      id,
+      { ...record, scim: record.scim ? { ...record.scim, token: change(record.scim.token) } : record.scim },
+    ]),
+  );
 
 /**
  * Hashes an initial access token for storage.
@@ -124,14 +162,14 @@ function digest(token: string): string {
 }
 
 /**
- * Drops the token hash from a record, and fills in what a file written by an older version lacks.
+ * Drops the token hash and the SCIM offer from a record, and fills in what a file written by an older version lacks.
  *
  * @param id - The pairing's id.
  * @param record - The stored record.
  * @returns The pairing.
  */
 function toPairing(id: string, record: PairingRecord): Pairing {
-  const { tokenHash: _tokenHash, clientUri, deviceClientId, isFinished, ...rest } = record;
+  const { tokenHash: _tokenHash, scim: _scim, clientUri, deviceClientId, isFinished, ...rest } = record;
   return {
     id,
     ...rest,
@@ -180,6 +218,7 @@ export function createPairingStore(
         clientId: null,
         clientUri: null,
         deviceClientId: null,
+        scim: null,
         isFinished: false,
       };
       await write((entries) => [...entries, [id, record]]);
@@ -195,20 +234,20 @@ export function createPairingStore(
         token,
         (record) => record.clientId !== null && (record.deviceClientId ?? null) === null && !record.isFinished,
       ),
-    complete: async (id, clientId, clientUri) => {
+    complete: async (id, registered) => {
       const reviewUntil = now() + PAIRING_DEFAULTS.reviewSeconds * MS_PER_SECOND;
       await change(id, (record) => ({
         ...record,
-        clientId,
-        clientUri,
+        ...registered,
         expiresAt: Math.max(record.expiresAt, reviewUntil),
       }));
     },
+    scimOfferOf: (id) => live().find(([key]) => key === id)?.[1].scim ?? null,
     addDeviceClient: async (id, clientId) => {
       await change(id, (record) => ({ ...record, deviceClientId: clientId }));
     },
     finish: async (id) => {
-      await change(id, (record) => ({ ...record, isFinished: true }));
+      await change(id, (record) => ({ ...record, scim: null, isFinished: true }));
     },
     cancel: async (id) => {
       const isWaiting = live().some(([key]) => key === id);
@@ -216,6 +255,12 @@ export function createPairingStore(
         await write((entries) => entries.filter(([key]) => key !== id));
       }
       return isWaiting;
+    },
+    dropExpired: async () => {
+      const hasExpired = Object.keys(document.read()).length > live().length;
+      if (hasExpired) {
+        await write((entries) => entries);
+      }
     },
   };
 }

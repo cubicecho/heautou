@@ -60,7 +60,7 @@ import { assignPosixIds } from '../store/groups.ts';
 import { type KeyStore, openKeyStore, privateKeysIn } from '../store/keys.ts';
 import { createMailStore, type MailServer, mailSecretsIn } from '../store/mail.ts';
 import { createNameRules, type NameRules } from '../store/name-rules.ts';
-import { createPairingStore, type PairingStore } from '../store/pairings.ts';
+import { createPairingStore, type PairingStore, pairingSecretsIn } from '../store/pairings.ts';
 import { createPasswordLinkStore, type PasswordLinkStore } from '../store/password-links.ts';
 import { createPosixIdStore, type PosixIdStore } from '../store/posix-ids.ts';
 import { createProtectedSiteStore, type ProtectedSiteStore } from '../store/protected-sites.ts';
@@ -286,11 +286,13 @@ export async function openServices(settings: ServiceSettings): Promise<Services>
   const factorDocument = await openDocument(store, FACTORS_DOCUMENT);
   const upstreamDocument = await openDocument(store, UPSTREAMS_DOCUMENT);
   const mailDocument = await openDocument(store, MAIL_DOCUMENT);
+  const pairingDocument = await openDocument(store, PAIRINGS_DOCUMENT);
   checkSecrets(clientDocument.read(), box, clientSecretsIn);
   checkSecrets(keyDocument.read(), box, privateKeysIn);
   checkSecrets(factorDocument.read(), box, factorSecretsIn);
   checkSecrets(upstreamDocument.read(), box, upstreamSecretsIn);
   checkSecrets(mailDocument.read(), box, mailSecretsIn);
+  checkSecrets(pairingDocument.read(), box, pairingSecretsIn);
   const providerSettings = createSettingsStore(tracked(await openDocument(store, SETTINGS_DOCUMENT)), settings.issuer);
   const clients = createClientStore(watched(tracked(await openSealedDocument(clientDocument, box, clientSecretsIn))), {
     allowsHttpRedirects: () => providerSettings.httpRedirects().isAllowed,
@@ -342,7 +344,8 @@ export async function openServices(settings: ServiceSettings): Promise<Services>
   }
   const webSessions = createWebSessionStore(tracked(await openDocument(store, WEB_SESSIONS_DOCUMENT)));
   const passwordLinks = createPasswordLinkStore(tracked(await openDocument(store, PASSWORD_LINKS_DOCUMENT)));
-  const pairings = createPairingStore(tracked(await openDocument(store, PAIRINGS_DOCUMENT)), now);
+  const pairings = createPairingStore(tracked(await openSealedDocument(pairingDocument, box, pairingSecretsIn)), now);
+  await pairings.dropExpired();
   const branding = createBrandingStore(tracked(await openDocument(store, BRANDING_DOCUMENT)));
   const mail = createMailer({
     store: createMailStore(tracked(await openSealedDocument(mailDocument, box, mailSecretsIn))),

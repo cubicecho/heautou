@@ -255,7 +255,11 @@ async function registerWith(
     }),
   );
   if (first !== null) {
-    await deps.pairings.complete(pairing.id, client.clientId, clientUriOf(metadata));
+    await deps.pairings.complete(pairing.id, {
+      clientId: client.clientId,
+      clientUri: clientUriOf(metadata),
+      scim: null,
+    });
   }
   if (asksForDeviceFlow(metadata)) {
     await deps.pairings.addDeviceClient(pairing.id, client.clientId);
