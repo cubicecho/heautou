@@ -82,7 +82,10 @@ Bearer; the policy (`server/oidc/pairing.ts`) refuses what the client store can'
 `source: paired` and the pairing's groups and marks the pairing done. The token is good for one more registration, a
 device client (public, no redirect URI, the device flow) with the same groups, and is then destroyed; the device flow
 stays off until the operator turns it on. When the app's `client_uri` describes an API (`pairing-offers.ts`), the
-dialog offers to add it, and `finishPairing` sets up what the operator chose, once per pairing. The client adapter's
+dialog offers to add it. SCIM settings in the first registration (`scim_base_url`, `scim_bearer_token`) are offered too,
+when the URL is on a redirect URI's host; they wait on the pairing, the token sealed, and are dropped when it is
+finished, cancelled or expired (`dropExpired`, every `PAIRING_DEFAULTS.sweepSeconds`). `finishPairing` sets up what the
+operator chose, once per pairing, SCIM last. The client adapter's
 `upsert` only checks the client is in the store; `destroy` removes it, for an RFC 7592 DELETE. A PUT goes through the
 same policy as an update. The host is rebuilt after each, so a new groups claim is released. The dialog follows
 the `pairingChanged(id)` subscription until it is PAIRED.
@@ -106,7 +109,7 @@ Built for a trusted network. The admin UI and `/graphql` need an admin session, 
 the login POST take only same-origin `application/json` POSTs (`sameOriginJson`); Yoga's CORS is off. Login failures,
 wrong second factors included, are throttled per IP and per username; `/oidc/reg` and `/oidc/device` (the device flow's code entry, where codes could be guessed) share the sign-in rate limit, and a setup URL is single use and
 lasts 10 minutes (its token sits in `oidc/` like other provider tokens until then). LDAP binds go through a throttle of their own (`services.ldapThrottle`), counted by the client's address and the username apart from the web's, so neither locks the other out. With `SECRET_KEY` set, client secrets, the private
-signing and cookie keys, authenticator app secrets, upstream providers' client secrets and apps' SCIM tokens are sealed in the database (re-sealed at boot when plain or under `SECRET_KEY_PREVIOUS`; a wrong
+signing and cookie keys, authenticator app secrets, upstream providers' client secrets and apps' SCIM tokens (on a client, or waiting on a pairing) are sealed in the database (re-sealed at boot when plain or under `SECRET_KEY_PREVIOUS`; a wrong
 or missing key stops boot without writing); without it they are plain text and boot warns. The GraphQL schema never names a hash or a sealed column, not even as a filter. User passwords, admin
 session tokens, password-link tokens and recovery codes are hashed. The provider's own tokens in `oidc_models` are neither: they are
 looked up by value. There is no TLS in the server: run it behind a

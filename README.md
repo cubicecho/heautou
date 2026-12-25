@@ -136,7 +136,12 @@ and the dialog shows when it has. The client is listed as **Paired**, and you ca
 
 The setup URL works once, for 10 minutes. Closing the dialog before the app registers cancels it. Under the hood this
 is standard OAuth 2.0 Dynamic Client Registration with an initial access token, so any app that supports that with
-a pasted token can use it too. [docs/pairing.md](docs/pairing.md) is the spec for adding pairing to an app.
+a pasted token can use it too.
+
+An app may offer more than its sign-in: a client for its devices, its API, and [user
+provisioning](#provisioning-users-scim). The dialog lists each one turned on. Turn off what you don't want and choose
+**Finish** within 30 minutes. Nothing is set up, and no user is sent to the app, before that.
+[docs/pairing.md](docs/pairing.md) is the spec for adding pairing to an app.
 
 ### Provisioning users (SCIM)
 
@@ -146,6 +151,9 @@ endpoint, Heautou can create, update and remove its users as they change here.
 1. In the app, turn on SCIM (often called provisioning). It gives you a URL, such as
    `https://app.example.home/scim/v2`, and a bearer token.
 2. In Heautou, open the app under **Clients** and choose **Set up** under **User provisioning**. Enter both.
+
+An app that supports it can hand both over while [pairing](#pairing-an-app), so there is nothing to copy: leave **User
+provisioning** on in the pairing dialog and choose **Finish**. You can change it or turn it off on the client later.
 
 The app is then sent every user who may sign in to it, and each change after that:
 

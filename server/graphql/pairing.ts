@@ -3,13 +3,13 @@ import { Repeater } from 'graphql-yoga';
 import type { Context } from '../core/context.ts';
 import { badInput, notFound } from '../core/errors.ts';
 import { type StartedPairing, startPairing } from '../oidc/pairing.ts';
-import type { OfferedApi } from '../oidc/pairing-offers.ts';
+import { type OfferedApi, scimOfferFrom } from '../oidc/pairing-offers.ts';
 import { TOKEN_FORMAT_JWT } from '../store/apis.ts';
 import { AuditType, apiTarget, pairingTarget, recordAdminChange } from '../store/audit.ts';
 import { withoutBlanks } from '../store/claims.ts';
-import type { OidcClient } from '../store/clients.ts';
+import type { ClientScim, OidcClient } from '../store/clients.ts';
 import type { Pairing, PairingInput } from '../store/pairings.ts';
-import { clientById } from './clients.ts';
+import { clientById, setScimAsAdmin } from './clients.ts';
 import { GeneratedTable, rowWhere } from './rows.ts';
 
 /** The pairing part of the admin API: setup URLs an app registers itself with, and what it offers once it has. */
@@ -46,6 +46,14 @@ export const PAIRING_TYPE_DEFS = /* GraphQL */ `
     deviceClient: Client
     "The API the app describes in its protected resource metadata (RFC 9728), found under its client_uri. Null when it describes none heautou can add."
     api: OfferedApi
+    "Where the app takes its users over SCIM. Null when it offered none, or none a client may have."
+    scim: OfferedScim
+  }
+
+  "A SCIM endpoint a paired app offers to have its users provisioned to. The bearer token it came with is never shown."
+  type OfferedScim {
+    "The app's SCIM base URL."
+    baseUrl: String!
   }
 
   "An API a paired app describes, for the operator to add."
@@ -79,6 +87,8 @@ export const PAIRING_TYPE_DEFS = /* GraphQL */ `
     deviceFlow: Boolean!
     "Add its API with its clients allowed, or allow them on the API when it is there already."
     api: Boolean!
+    "Turn SCIM on for its client, with the URL and token it offers. The users who may sign in to it are then sent. False forgets them."
+    scim: Boolean! = false
   }
 
   extend type Query {
@@ -121,12 +131,17 @@ interface PairingView {
 interface PairingOffersView {
   deviceClient: OidcClient | null;
   api: OfferedApi | null;
+  scim: OfferedScim | null;
 }
+
+/** What `OfferedScim` resolves from. */
+type OfferedScim = Pick<ClientScim, 'baseUrl'>;
 
 /** What the operator chose to set up for a paired app. */
 interface FinishPairingInput {
   deviceFlow: boolean;
   api: boolean;
+  scim: boolean;
 }
 
 /**
@@ -173,13 +188,38 @@ async function offeredApiOf(ctx: Context, pairing: Pairing): Promise<OfferedApi 
 }
 
 /**
+ * Reads where a pairing's app offers to take its users, held to the rules as they are now: the operator may have
+ * stopped allowing plain http, or the client may have other redirect URIs, since it paired.
+ *
+ * @param ctx - Request context.
+ * @param pairing - The pairing.
+ * @returns The SCIM base URL and token, or null.
+ */
+function offeredScimOf(ctx: Context, pairing: Pairing): ClientScim | null {
+  const offer = ctx.pairings.scimOfferOf(pairing.id);
+  const client = pairing.clientId === null ? null : ctx.clients.find(pairing.clientId);
+  const hasNothingToOffer = offer === null || client === null;
+  if (hasNothingToOffer) {
+    return null;
+  }
+  const { redirectUris } = client;
+  return scimOfferFrom(offer.baseUrl, offer.token, {
+    redirectUris,
+    allowsHttp: ctx.settings.httpRedirects().isAllowed,
+  });
+}
+
+/**
  * Sets up what a paired app offers, as the operator chose: turns its device client's device flow on or removes the
- * device client, and adds its API or allows its clients on the one there already.
+ * device client, adds its API or allows its clients on the one there already, and turns SCIM on for its sign-in client.
  *
  * @param ctx - Request context.
  * @param pairing - The pairing, paired and not finished.
  * @param input - What the operator chose.
  * @returns What was done, for the audit entry.
+ *
+ * @remarks
+ * SCIM is last, so no user is sent when something before it fails.
  */
 async function setUpOffers(ctx: Context, pairing: Pairing, input: FinishPairingInput): Promise<Record<string, string>> {
   const done: Record<string, string> = {};
@@ -211,6 +251,13 @@ async function setUpOffers(ctx: Context, pairing: Pairing, input: FinishPairingI
     const type = existing === null ? AuditType.ApiCreated : AuditType.ApiUpdated;
     recordAdminChange(ctx, type, apiTarget(api));
     done.api = api.identifier;
+  }
+  const scim = input.scim ? offeredScimOf(ctx, pairing) : null;
+  const { clientId } = pairing;
+  const turnsScimOn = scim !== null && clientId !== null;
+  if (turnsScimOn) {
+    await setScimAsAdmin(ctx, clientId, scim);
+    done.scim = scim.baseUrl;
   }
   return done;
 }
@@ -290,7 +337,12 @@ export const pairingResolvers = {
       if (view.status === PAIRING_WAITING || view.finished) {
         return null;
       }
-      return { deviceClient: waitingDeviceClientOf(ctx, view.pairing), api: await offeredApiOf(ctx, view.pairing) };
+      const scim = offeredScimOf(ctx, view.pairing);
+      return {
+        deviceClient: waitingDeviceClientOf(ctx, view.pairing),
+        api: await offeredApiOf(ctx, view.pairing),
+        scim: scim === null ? null : { baseUrl: scim.baseUrl },
+      };
     },
   },
   PairingOffers: {

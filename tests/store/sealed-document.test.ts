@@ -4,7 +4,7 @@ import type { Services } from '../../server/core/services.ts';
 import type { Database, OpenDatabase } from '../../server/db/client.ts';
 import { createWriteQueue, openDocument } from '../../server/db/document.ts';
 import { DOCUMENT_NAMES, KEYS_DOCUMENT } from '../../server/db/documents.ts';
-import { clients, documents, totpFactors, upstreams } from '../../server/db/schema.ts';
+import { clients, documents, pairings, totpFactors, upstreams } from '../../server/db/schema.ts';
 import { ClientAuthMethod } from '../../server/store/clients.ts';
 import { UpstreamKind } from '../../server/store/upstreams.ts';
 import { payloadOf, REDIRECT_URI, signInForTokens } from '../browser.ts';
@@ -112,6 +112,24 @@ describe('secrets at rest', () => {
     expect(JSON.stringify(row)).not.toContain('scim-secret-token');
     const reopened = await openTestServices(db, keys);
     expect(reopened.clients.find(clientId)?.scim?.token).toBe('scim-secret-token');
+  });
+
+  it('seals the token of a SCIM offer waiting on a pairing, and refuses a key that does not open it', async () => {
+    const { db } = database;
+    const keys = newSecretKeys();
+    const services = await openTestServices(db, keys);
+    const { id } = await services.pairings.start('iat', {});
+    const scim = { baseUrl: 'https://app.example/scim', token: 'scim-offer-token' };
+    await services.pairings.complete(id, { clientId: 'app', clientUri: null, scim });
+    const [row] = await db.select().from(pairings);
+    expect(isSealed(row?.scimToken ?? '')).toBe(true);
+    expect(JSON.stringify(row)).not.toContain(scim.token);
+    expect((await openTestServices(db, keys)).pairings.scimOfferOf(id)).toEqual(scim);
+
+    const resealed = createSecretBox(newSecretKeys()).seal(scim.token);
+    await db.update(pairings).set({ scimToken: resealed });
+    await expect(openTestServices(db, keys)).rejects.toMatchObject({ code: SecretKeyErrorCode.Wrong });
+    expect((await db.select().from(pairings))[0]?.scimToken).toBe(resealed);
   });
 
   it('refuses a wrong key, or no key, without changing the stored data', async () => {

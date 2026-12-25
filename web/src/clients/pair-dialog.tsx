@@ -1,5 +1,6 @@
 import { nonEmpty } from '@server/core/text.ts';
 import type { ClientFieldsFragment, PairingFieldsFragment } from '@/__generated__/graphql';
+import { ProvisioningWarning } from '@/clients/provisioning-warning';
 import { ComboboxField, InputField, SwitchField, useAppForm } from '@/components/app-form';
 import { DialogLayout } from '@/components/dialog-layout';
 import { PropertyList, PropertyRow } from '@/components/property-list';
@@ -65,18 +66,22 @@ function LookingForOffers({ name }: { name: string }) {
 }
 
 /**
- * The second step of pairing: what the app offers besides its sign-in, each one on unless the operator turns it off.
- * Nothing is set up until they choose.
- *
- * @param props - The pairing, its client and what its app offers.
+ * The second step of pairing: what the app offers besides its sign-in, each one on unless the operator turns it off,
+ * one that turns up later included. Nothing is set up until they choose.
  */
 function OffersForm({ id, client, offers, isLooking }: OffersFormProps) {
   const finish = useFinishPairing();
-  const { deviceClient, api } = offers;
+  const { deviceClient, api, scim } = offers;
   const form = useAppForm({
-    defaultValues: { deviceFlow: deviceClient !== null, api: api !== null },
+    defaultValues: { deviceFlow: true, api: true, scim: true },
     onSubmit: async ({ value }) => {
-      await finish.mutateAsync({ id, input: { deviceFlow: value.deviceFlow, api: value.api } });
+      // Only what the form shows is set up.
+      const input = {
+        deviceFlow: value.deviceFlow && deviceClient !== null,
+        api: value.api && api !== null,
+        scim: value.scim && scim !== null,
+      };
+      await finish.mutateAsync({ id, input });
     },
   });
   const apiDescription =
@@ -101,6 +106,17 @@ function OffersForm({ id, client, offers, isLooking }: OffersFormProps) {
         />
       )}
       {api !== null && <SwitchField form={form} name="api" label={`API: ${api.name}`} description={apiDescription} />}
+      {scim !== null && (
+        <>
+          <SwitchField
+            form={form}
+            name="scim"
+            label="User provisioning"
+            description={`Creates, updates and removes the app's users over SCIM at ${scim.baseUrl}. The users who may sign in to ${client.name} are sent once you finish.`}
+          />
+          <ProvisioningWarning appName={client.name} />
+        </>
+      )}
       {isLooking && <LookingForOffers name={client.name} />}
       {finish.error !== null && (
         <Alert variant="destructive" title="Not set up" description={messageOf(finish.error)} />
@@ -116,10 +132,13 @@ function OffersForm({ id, client, offers, isLooking }: OffersFormProps) {
  * Says whether a paired app offers anything for the operator to choose.
  *
  * @param offers - What it offers, or null.
- * @returns True when there is a device client or an API.
+ * @returns True when there is a device client, an API or a SCIM endpoint.
  */
 function hasOffers(offers: PairingFieldsFragment['offers']): offers is Offers {
-  return offers !== null && offers !== undefined && (offers.deviceClient !== null || offers.api !== null);
+  if (!offers) {
+    return false;
+  }
+  return offers.deviceClient !== null || offers.api !== null || offers.scim !== null;
 }
 
 /**
@@ -147,17 +166,7 @@ function SetupUrl({ id, setupUrl, onPaired, onRestart }: SetupUrlProps) {
     );
   }
   if (client !== null && !pairing.finished && hasOffers(pairing.offers)) {
-    const { deviceClient, api } = pairing.offers;
-    // A new offer starts the form again, so its switch starts on like the others.
-    return (
-      <OffersForm
-        key={`${deviceClient?.clientId ?? ''} ${api?.identifier ?? ''}`}
-        id={id}
-        client={client}
-        offers={pairing.offers}
-        isLooking={isLookingForOffers}
-      />
-    );
+    return <OffersForm id={id} client={client} offers={pairing.offers} isLooking={isLookingForOffers} />;
   }
   if (client !== null) {
     return (

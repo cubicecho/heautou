@@ -23,12 +23,12 @@ import {
   trustProxy,
   version,
 } from './core/config.ts';
-import { ADMIN_DEFAULTS } from './core/defaults.ts';
+import { ADMIN_DEFAULTS, PAIRING_DEFAULTS } from './core/defaults.ts';
 import { errorMessage } from './core/errors.ts';
 import { createObjectStorage } from './core/object-storage.ts';
 import { SecretKeyError } from './core/secret-box.ts';
 import { openServices, type Services } from './core/services.ts';
-import { formatDuration } from './core/wire.ts';
+import { formatDuration, MS_PER_SECOND } from './core/wire.ts';
 import { type OpenDatabase, openDatabase } from './db/client.ts';
 import { createDataSet } from './db/data-set.ts';
 import { createWriteQueue } from './db/document.ts';
@@ -198,6 +198,13 @@ function startDirectory(directoryPort: number): NetServer {
 
 const directory = services.ldapPort === null ? null : startDirectory(services.ldapPort);
 
+const pairingSweep = setInterval(() => {
+  services.pairings
+    .dropExpired()
+    .catch((error: unknown) => console.error(`[pairing] Could not delete expired pairings: ${errorMessage(error)}`));
+}, PAIRING_DEFAULTS.sweepSeconds * MS_PER_SECOND);
+pairingSweep.unref();
+
 const server = createApp(services).listen(port(), LISTEN_HOST, () => {
   console.log(
     `[boot] heautou ${version()} on http://localhost:${port()}, issuer ${services.issuer}, data in ${database.label}`,
@@ -211,6 +218,7 @@ const server = createApp(services).listen(port(), LISTEN_HOST, () => {
   services.provisioner.start();
   stopOnSignals(server, {
     before: async () => {
+      clearInterval(pairingSweep);
       await services.provisioner.stop();
       if (directory !== null) {
         await closeLdapServer(directory);

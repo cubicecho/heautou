@@ -12,6 +12,7 @@ import type { Pairing, PairingInput, PairingStore } from '../store/pairings.ts';
 import { redirectProblem } from '../store/redirect-uris.ts';
 import type { SettingsStore } from '../store/settings.ts';
 import { clientMetadata, DEVICE_CODE_GRANT } from './adapter.ts';
+import { SCIM_BASE_URL_METADATA, SCIM_TOKEN_METADATA, scimOfferFrom } from './pairing-offers.ts';
 
 /** The registration policy every setup URL's initial access token carries. */
 export const PAIRING_POLICY = 'heautou-pairing';
@@ -215,18 +216,19 @@ function clientUriOf(metadata: ClientMetadata): string | null {
 }
 
 /**
- * Registers a client with a setup URL's token. The first registration is the app's client: it gets the pairing's
- * groups and pairs it, and the token keeps working for one more registration, a device client (public, no redirect
- * URI, the device flow). That one gets the same groups, and the token is spent. Any other registration is refused as
- * a used setup URL. A client that asks for the device flow does not get it until the operator turns it on when they
- * finish the pairing.
+ * Registers a client with a setup URL's token.
  *
- * @param deps - The client and pairing stores.
+ * @param deps - The client, pairing and settings stores.
  * @param initialToken - The token the app sent.
  * @param metadata - What the app registered.
  * @param fields - The store's fields read from it.
  * @returns The client as stored.
  * @throws InvalidToken when the setup URL has no registration left.
+ *
+ * @remarks
+ * The first registration is the app's client, which gets the pairing's groups and may leave a SCIM offer. One more is
+ * allowed, a device client with the same groups, and then the token is spent. The device flow and SCIM both wait for
+ * the operator to turn them on when they finish the pairing.
  */
 async function registerWith(
   deps: PairingPolicyDeps,
@@ -255,7 +257,14 @@ async function registerWith(
     }),
   );
   if (first !== null) {
-    await deps.pairings.complete(pairing.id, client.clientId, clientUriOf(metadata));
+    await deps.pairings.complete(pairing.id, {
+      clientId: client.clientId,
+      clientUri: clientUriOf(metadata),
+      scim: scimOfferFrom(metadata[SCIM_BASE_URL_METADATA], metadata[SCIM_TOKEN_METADATA], {
+        redirectUris: client.redirectUris,
+        allowsHttp: deps.settings.httpRedirects().isAllowed,
+      }),
+    });
   }
   if (asksForDeviceFlow(metadata)) {
     await deps.pairings.addDeviceClient(pairing.id, client.clientId);

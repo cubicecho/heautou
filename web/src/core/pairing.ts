@@ -110,7 +110,8 @@ export function useCancelPairing() {
 }
 
 /**
- * Sets up what a paired app offers besides its sign-in: its device client's device flow, its API.
+ * Sets up what a paired app offers besides its sign-in: its device client's device flow, its API, user
+ * provisioning.
  *
  * @returns The mutation; it resolves to the pairing, finished.
  */

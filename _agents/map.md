@@ -222,7 +222,8 @@ drizzle-orm and drizzle-kit are pinned to the same `1.0.0-rc.x`. Why the stores 
   user and a group may not share; checked at admin create and rename, `/admin/setup` and upstream sign-up, which skips
   a refused name as taken; a user saved before with such a name keeps OpenID Connect, and `PosixAccount.refusal` says
   what the directory leaves out.
-- `server/store/pairings.ts`: setup URLs waiting for an app, the token stored hashed.
+- `server/store/pairings.ts`: setup URLs waiting for an app, the token stored hashed, and a paired app's SCIM offer, its
+  token sealed, read only through `scimOfferOf`; `dropExpired` runs at boot and on a timer in `server/index.ts`.
 - `server/store/password-links.ts`: invite and reset tokens, stored hashed.
 - `server/store/password.ts`: scrypt hashing and verifying.
 - `server/store/posix-checks.ts`: the checks POSIX data must pass, on a restore and when the directory serves it.
@@ -304,7 +305,8 @@ drizzle-orm and drizzle-kit are pinned to the same `1.0.0-rc.x`. Why the stores 
 - `server/oidc/interactions.ts`: login and automatic consent.
 - `server/oidc/pages.ts`: the web app's pages the provider sends a browser to, in place of oidc-provider's own HTML.
 - `server/oidc/pairing-offers.ts`: an app's API from RFC 9728 metadata under its `client_uri`, fetched only on a
-  redirect URI's host, within `PAIRING_DEFAULTS`, and only when it names this issuer; `finishPairing` in
+  redirect URI's host, within `PAIRING_DEFAULTS`, and only when it names this issuer; `scimOfferFrom`, the
+  SCIM offer in its registration, on a redirect URI's host too; `finishPairing` in
   `server/graphql/pairing.ts` sets up what the operator turned on.
 - `server/oidc/pairing.ts`: setup URLs and the dynamic registration policy that writes paired clients to the client
   store: the app's client, then at most one device client whose device flow waits for the operator; the 201 names only
@@ -479,6 +481,7 @@ links do, or Security when a provider sends the browser back with `?upstreamLink
   app's address; the client stores the preset's ID (`preset`).
 - `web/src/clients/preset-panel.tsx`: the **Configure** panel on a client's row.
 - `web/src/clients/scim-section.tsx`: user provisioning in a client's row, with `scim-dialog.tsx` to set it up.
+  `provisioning-warning.tsx` is the warning it shares with `pair-dialog.tsx`.
 - `web/src/clients/redirect-uris-section.tsx`: the Settings section for plain http redirect URIs.
 - `web/src/token-lifetimes/durations.ts`: a token lifetime as the clients' and APIs' fields type it (`1h 30m`).
 - `web/src/sites/proxy-snippets.ts`: the HAProxy, nginx, Caddy and Traefik snippets the Protected sites page fills in,

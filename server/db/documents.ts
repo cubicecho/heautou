@@ -561,7 +561,7 @@ export const PAIRINGS_DOCUMENT: DocumentMapping<
     string,
     Older<
       PairingDocument[string],
-      'allowedGroups' | 'groupsClaim' | 'clientId' | 'clientUri' | 'deviceClientId' | 'isFinished'
+      'allowedGroups' | 'groupsClaim' | 'clientId' | 'clientUri' | 'deviceClientId' | 'scim' | 'isFinished'
     >
   >
 > = {
@@ -578,24 +578,31 @@ export const PAIRINGS_DOCUMENT: DocumentMapping<
       clientId: record.clientId ?? null,
       clientUri: record.clientUri ?? null,
       deviceClientId: record.deviceClientId ?? null,
+      scimBaseUrl: record.scim?.baseUrl ?? null,
+      scimToken: record.scim?.token ?? null,
       isFinished: record.isFinished ?? false,
     })),
   ],
   fromRows: ([rows]) =>
     Object.fromEntries(
-      rows.map((row) => [
-        row.id,
-        {
-          tokenHash: row.tokenHash,
-          allowedGroups: row.allowedGroups,
-          groupsClaim: row.groupsClaim,
-          expiresAt: row.expiresAt.getTime(),
-          clientId: row.clientId,
-          clientUri: row.clientUri,
-          deviceClientId: row.deviceClientId,
-          isFinished: row.isFinished,
-        },
-      ]),
+      rows.map((row) => {
+        const { scimBaseUrl, scimToken } = row;
+        const hasNoScim = scimBaseUrl === null || scimToken === null;
+        return [
+          row.id,
+          {
+            tokenHash: row.tokenHash,
+            allowedGroups: row.allowedGroups,
+            groupsClaim: row.groupsClaim,
+            expiresAt: row.expiresAt.getTime(),
+            clientId: row.clientId,
+            clientUri: row.clientUri,
+            deviceClientId: row.deviceClientId,
+            scim: hasNoScim ? null : { baseUrl: scimBaseUrl, token: scimToken },
+            isFinished: row.isFinished,
+          },
+        ];
+      }),
     ),
 };
 

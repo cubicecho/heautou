@@ -44,6 +44,7 @@ describe('the generated schema', () => {
     ['ClientFilters', 'scimToken'],
     ['ClientOrderBy', 'scimToken'],
     ['ClientScim', 'token'],
+    ['OfferedScim', 'token'],
   ])('has no SCIM token on %s', (type, field) => {
     const fields = fieldsOf(schema, type);
     expect(fields).not.toEqual([]);

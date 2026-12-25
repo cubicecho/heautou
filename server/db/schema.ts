@@ -288,6 +288,10 @@ export const pairings = pgTable('pairings', {
   clientId: text('client_id'),
   clientUri: text('client_uri'),
   deviceClientId: text('device_client_id'),
+  /** Where the app offers to take its users over SCIM, until the operator finishes. Null for no offer. */
+  scimBaseUrl: text('scim_base_url'),
+  /** The offer's bearer token, sealed when `SECRET_KEY` is set. */
+  scimToken: text('scim_token'),
   isFinished: boolean('is_finished').notNull().default(false),
 });
 

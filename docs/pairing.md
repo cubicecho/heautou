@@ -14,8 +14,9 @@ Heautou-specific part is the setup URL format. An app needs no client library fo
 1. In Heautou, **Clients → Pair an app**. They choose the allowed groups and the groups claim, then **Make setup URL**.
 2. They paste the URL into the app's sign-in setup.
 3. The app registers itself. Heautou's dialog shows "Paired with *your app*" and the client is listed as **Paired**.
-4. If the app registered a device client (step 3b) or describes an API (step 3c), the dialog lists them, each turned
-   on. The operator turns off what they don't want and chooses **Finish**. Nothing is set up before that.
+4. If the app registered a device client (step 3b), describes an API (step 3c) or takes its users over SCIM (step 3d),
+   the dialog lists them, each turned on. The operator turns off what they don't want and chooses **Finish**. Nothing
+   is set up, and no user is sent, before that.
 
 The setup URL registers the app's client, then at most one device client, for 10 minutes. The operator can cancel it
 before then. Once paired, they have 30 minutes to finish.
@@ -71,6 +72,8 @@ What Heautou accepts:
 | `response_types`            | `code`                                                           | `code`                  |
 | `post_logout_redirect_uris` | Absolute URIs                                                    | None                    |
 | `client_uri`                | The app's own address, on the host of a redirect URI (step 3c)   | None                    |
+| `scim_base_url`             | The app's SCIM 2.0 base URL, on the host of a redirect URI (step 3d) | None                |
+| `scim_bearer_token`         | The bearer token for it. A secret (step 3d)                      | None                    |
 | `logo_uri`                  | An `http(s)` URL                                                 | None                    |
 | `backchannel_logout_uri`    | An `http(s)` URL with no fragment, held to the same https rule as redirect URIs | None     |
 | `backchannel_logout_session_required` | `true` to get the session ID (`sid`) in logout and ID tokens | `false`        |
@@ -156,6 +159,39 @@ for tokens to it with `resource` ([RFC 8707](https://www.rfc-editor.org/rfc/rfc8
 `client_uri` is, by RFC 7591, a page about the app for people. Looking under it for this metadata is Heautou's own
 guess, so an app that has none at that address loses nothing.
 
+## 3d. Optional: offer user provisioning (SCIM)
+
+An app with a SCIM 2.0 endpoint ([RFC 7644](https://www.rfc-editor.org/rfc/rfc7644)) can have the operator turn on user
+provisioning in the same step. Make a bearer token for the endpoint and send both in **the first registration** (step 3):
+
+```json
+{
+  "client_name": "Telos",
+  "redirect_uris": ["https://telos.example.com/api/auth/callback/oidc"],
+  "scim_base_url": "https://telos.example.com/scim/v2",
+  "scim_bearer_token": "kX2v…"
+}
+```
+
+These two fields are Heautou's own extension of the client metadata, as RFC 7591 allows. The registration is the one
+place for the token: never put it in the metadata of step 3c, which anyone can read.
+
+- **`scim_base_url`:** the URL `/Users` follows, with no query, fragment or credentials. Its host and port must be those
+  of a redirect URI in the same registration, and it is held to the same https rule as redirect URIs.
+- **`scim_bearer_token`:** visible ASCII with no spaces. Heautou sends it as `Authorization: Bearer …` with each request.
+
+An offer that breaks these rules is dropped and the pairing goes on, so the operator sees no user provisioning in the
+dialog. The 201 never repeats either field, whether or not the offer was taken. Both are ignored in a device client's
+registration (step 3b) and in an update (step 5): from here on the operator changes the settings in Heautou.
+
+When the operator finishes with it on, Heautou sends every user who may sign in to the app, then each change: it looks a
+user up with `filter=userName eq "…"` or reads them with `GET /Users/<id>`, creates with `POST`, updates with `PUT` and
+removes with `DELETE`. Until then it sends nothing. When they turn it off, cancel, or let the pairing expire, Heautou
+forgets the token, and the app is not told.
+
+Keep the token working for as long as the app is paired: Heautou has no other. Removing the registration (step 5) stops
+the provisioning but leaves the accounts in the app; revoke the token then.
+
 ## 4. Errors
 
 | Response                              | Meaning                                                              | Tell the operator                  |
@@ -192,6 +228,8 @@ done and clear the stored values.
 - [ ] POST the registration with `Bearer <token>`.
 - [ ] Optionally, POST a device client with the same token, and check its grant types before using it.
 - [ ] Optionally, register a `client_uri` and serve RFC 9728 metadata for your API under it.
+- [ ] Optionally, send `scim_base_url` and `scim_bearer_token` in the first registration, keep the token working while
+      paired, and revoke it on a disconnect. Never log it or put it in public metadata.
 - [ ] Store the client ID, secret, registration access token and URI, issuer and name; secrets as secrets.
 - [ ] Turn on OIDC sign-in without a restart.
 - [ ] Offer a disconnect that sends the DELETE.

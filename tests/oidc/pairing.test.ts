@@ -65,6 +65,9 @@ describe('pairing an app with a setup URL', () => {
    *
    * @param [input] - What the client gets.
    * @returns The pairing's id, the setup URL's parts and the registration endpoint.
+   *
+   * @remarks
+   * `pair-app.ts` has a shorter one, without the input and the discovery document.
    */
   const startPairing = async (input: Record<string, unknown> = {}) => {
     const { data } = await adminGql(admin, START_PAIRING, { input });
@@ -89,6 +92,9 @@ describe('pairing an app with a setup URL', () => {
    * @param token - The initial access token.
    * @param [metadata] - The client metadata.
    * @returns The response.
+   *
+   * @remarks
+   * `pair-app.ts` has one that always takes the metadata.
    */
   const register = (endpoint: string, token: string, metadata: object = APP_METADATA) =>
     fetch(endpoint, {
