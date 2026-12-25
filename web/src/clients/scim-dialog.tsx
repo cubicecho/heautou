@@ -1,8 +1,8 @@
 import type { ClientFieldsFragment } from '@/__generated__/graphql';
+import { ProvisioningWarning } from '@/clients/provisioning-warning';
 import { InputField, useAppForm } from '@/components/app-form';
 import { DialogLayout } from '@/components/dialog-layout';
 import { PasswordField } from '@/components/password-field';
-import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { FormElement } from '@/components/ui/form-element';
 import { useSetClientScim } from '@/core/clients';
@@ -47,23 +47,7 @@ export function ScimDialog({ client, open, onOpenChange }: ScimDialogProps) {
       )}
       contentSlot={
         <div className="grid gap-4">
-          {!isOn && (
-            <Alert
-              variant="warning"
-              title="This changes accounts in the app"
-              description={
-                <ul className="flex list-disc flex-col gap-1 pl-4">
-                  <li>
-                    A user who is deleted, or may no longer sign in to {client.name}, has their account there deleted.
-                  </li>
-                  <li>
-                    An account the app already has under a user's username becomes that user's, its own admin included.
-                  </li>
-                  <li>Every other account is left alone.</li>
-                </ul>
-              }
-            />
-          )}
+          {!isOn && <ProvisioningWarning appName={client.name} />}
           <InputField
             form={form}
             name="baseUrl"
