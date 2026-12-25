@@ -53,7 +53,7 @@ function SetPasswordPage() {
       iconSlot={<BrandIcon className="size-5" />}
       title={title}
       description={
-        who?.isInvite === true
+        who?.isInvite
           ? `Choose a password for your ${brandName} account. You sign in with it next.`
           : `Choose a new password for your ${brandName} account.`
       }

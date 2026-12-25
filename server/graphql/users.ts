@@ -187,7 +187,7 @@ export async function removeSshKeysIfAsked(
   user: PublicUser,
   isAsked: boolean | undefined,
 ): Promise<void> {
-  if (isAsked !== true) {
+  if (!isAsked) {
     return;
   }
   const keys = ctx.sshKeys.listFor(user.id);

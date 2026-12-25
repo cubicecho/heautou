@@ -46,7 +46,7 @@ const JSON_BODY: PostBody = { type: 'application/json', name: 'JSON' };
 export function sameOriginPost(origin: string, body: PostBody, options: SameOriginOptions = {}): RequestHandler {
   return (req, res, next) => {
     const isHtmlGet = req.method === 'GET' && req.accepts(['json', 'html']) === 'html';
-    if (options.allowHtmlGet === true && isHtmlGet) {
+    if (options.allowHtmlGet && isHtmlGet) {
       next();
       return;
     }
