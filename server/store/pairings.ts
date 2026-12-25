@@ -120,7 +120,7 @@ export interface PairingStore {
    */
   addDeviceClient: (id: string, clientId: string) => Promise<void>;
   /**
-   * Marks a pairing finished: the operator has chosen what else to set up. Its SCIM offer is forgotten.
+   * Marks a pairing finished, once the operator has chosen what else to set up, and forgets its SCIM offer.
    *
    * @param id - The pairing's id.
    */

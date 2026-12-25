@@ -212,12 +212,14 @@ function offeredScimOf(ctx: Context, pairing: Pairing): ClientScim | null {
 /**
  * Sets up what a paired app offers, as the operator chose: turns its device client's device flow on or removes the
  * device client, adds its API or allows its clients on the one there already, and turns SCIM on for its sign-in client.
- * SCIM is last, so no user is sent when something before it fails.
  *
  * @param ctx - Request context.
  * @param pairing - The pairing, paired and not finished.
  * @param input - What the operator chose.
  * @returns What was done, for the audit entry.
+ *
+ * @remarks
+ * SCIM is last, so no user is sent when something before it fails.
  */
 async function setUpOffers(ctx: Context, pairing: Pairing, input: FinishPairingInput): Promise<Record<string, string>> {
   const done: Record<string, string> = {};

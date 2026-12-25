@@ -56,6 +56,9 @@ export const DEVICE_METADATA = {
  * @param app - The running app.
  * @param admin - The admin's browser.
  * @returns The pairing's id, its token and the registration endpoint.
+ *
+ * @remarks
+ * `pairing.test.ts` has its own, which takes the pairing's input and reads the discovery document.
  */
 export const startPairing = async (app: TestApp, admin: Browser) => {
   const { data } = await adminGql(admin, START_PAIRING, { input: {} });
@@ -74,6 +77,9 @@ export const startPairing = async (app: TestApp, admin: Browser) => {
  * @param token - The initial access token.
  * @param body - The client metadata.
  * @returns The response.
+ *
+ * @remarks
+ * `pairing.test.ts` has its own, whose metadata may be left out.
  */
 export const register = (endpoint: string, token: string, body: object) =>
   fetch(endpoint, {

@@ -216,11 +216,7 @@ function clientUriOf(metadata: ClientMetadata): string | null {
 }
 
 /**
- * Registers a client with a setup URL's token. The first registration is the app's client: it gets the pairing's
- * groups and pairs it, and the token keeps working for one more registration, a device client (public, no redirect
- * URI, the device flow). That one gets the same groups, and the token is spent. Any other registration is refused as
- * a used setup URL. A client that asks for the device flow does not get it until the operator turns it on when they
- * finish the pairing. A SCIM endpoint in the first registration waits on the pairing for the operator too.
+ * Registers a client with a setup URL's token.
  *
  * @param deps - The client, pairing and settings stores.
  * @param initialToken - The token the app sent.
@@ -228,6 +224,11 @@ function clientUriOf(metadata: ClientMetadata): string | null {
  * @param fields - The store's fields read from it.
  * @returns The client as stored.
  * @throws InvalidToken when the setup URL has no registration left.
+ *
+ * @remarks
+ * The first registration is the app's client, which gets the pairing's groups and may leave a SCIM offer. One more is
+ * allowed, a device client with the same groups, and then the token is spent. The device flow and SCIM both wait for
+ * the operator to turn them on when they finish the pairing.
  */
 async function registerWith(
   deps: PairingPolicyDeps,

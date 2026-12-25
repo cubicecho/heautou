@@ -186,8 +186,8 @@ registration (step 3b) and in an update (step 5): from here on the operator chan
 
 When the operator finishes with it on, Heautou sends every user who may sign in to the app, then each change: it looks a
 user up with `filter=userName eq "…"` or reads them with `GET /Users/<id>`, creates with `POST`, updates with `PUT` and
-removes with `DELETE`. Until then it sends nothing. When they turn it off, cancel, or let the pairing expire, Heautou forgets the token, and the app is not
-told.
+removes with `DELETE`. Until then it sends nothing. When they turn it off, cancel, or let the pairing expire, Heautou
+forgets the token, and the app is not told.
 
 Keep the token working for as long as the app is paired: Heautou has no other. Removing the registration (step 5) stops
 the provisioning but leaves the accounts in the app; revoke the token then.

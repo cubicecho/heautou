@@ -68,8 +68,6 @@ function LookingForOffers({ name }: { name: string }) {
 /**
  * The second step of pairing: what the app offers besides its sign-in, each one on unless the operator turns it off,
  * one that turns up later included. Nothing is set up until they choose.
- *
- * @param props - The pairing, its client and what its app offers.
  */
 function OffersForm({ id, client, offers, isLooking }: OffersFormProps) {
   const finish = useFinishPairing();
