@@ -19,7 +19,7 @@ app → /oidc/auth → interaction → sign-in page → (password | passkey | up
 admin UI → web sign-in (built-in client heautou-admin) → web session → /graphql → store → document → tables
 reverse proxy → /auth/verify → proxy session → grant still stands? user allowed? → 200 + Remote-* headers
 LDAP client → [TLS proxy → PROXY header] → LDAP_PORT → trusted? → [TLS] → bind (checkPassword, LDAP's own throttle, exposed?) | search (anonymous allowed?) → tree of the exposed groups built from the stores
-app (setup URL) → /oidc/reg with the pairing's token → registration policy → client store (source: paired)
+app (setup URL) → /oidc/reg with the pairing's token → registration policy → client store (source: paired), SCIM offer → pairing
 store change → document in memory → write queue → tables;  audit.record → write queue → audit_entries
 user or client saved → provisioner wakes → per app: users who may sign in vs app accounts → SCIM requests → app accounts
 backup: data set → archive (files) → restore: provisioning paused → check → data set replaces all → stores reload → provider rebuilt → provisioning starts over
@@ -91,7 +91,7 @@ step that fails is tried again, later each time, from the saved data. Owner:
 ```
 started by an admin (WAITING, token valid PAIRING_DEFAULTS.linkSeconds)
 --app registers with the token--> PAIRED --admin finishes it (sets up offers)--> finished
-WAITING --expires | cancelled by an admin--> gone
+WAITING | PAIRED --expires | cancelled by an admin--> gone (a SCIM offer's token with it)
 ```
 
 Owner: `server/store/pairings.ts`, `server/oidc/pairing.ts`; the view's state is
@@ -158,7 +158,7 @@ Owner: `server/store/audit.ts`.
 | A username is unique | `server/store/users.ts` (`create`, `update`) |
 | There is always an enabled admin once one exists | `server/store/users.ts` (`isLosingLastAdmin`) |
 | A redirect or back-channel logout URI is https, loopback http or a public client's own scheme, unless Settings allow plain http | `server/store/redirect-uris.ts`, checked by the client store on save and by the pairing policy |
-| With `SECRET_KEY`, client secrets, private keys, authenticator secrets, upstream secrets, SCIM tokens and the SMTP password are sealed in the tables | `server/store/sealed-document.ts`; boot's `checkSecrets` in `services.ts` refuses a wrong key before writing |
+| With `SECRET_KEY`, client secrets, private keys, authenticator secrets, upstream secrets, SCIM tokens (a waiting offer's too) and the SMTP password are sealed in the tables | `server/store/sealed-document.ts`; boot's `checkSecrets` in `services.ts` refuses a wrong key before writing |
 | Passwords, web and proxy session tokens, password-link tokens and recovery codes are stored hashed | each store (`users.ts`, `web-sessions.ts`, `proxy-sessions.ts`, `password-links.ts`, `factors.ts`) |
 | The GraphQL schema never names a hash or sealed column | `SERVER_TABLES` and `SECRET_COLUMNS` in `server/graphql/build-schema.ts` |
 | No generated GraphQL write: every change goes through a store | `features` in `server/graphql/build-schema.ts` |
@@ -195,7 +195,7 @@ Owner: `server/store/audit.ts`.
   ID, redirect URIs and, unless it is public, a secret. Owner: `server/store/clients.ts`
   (`OidcClient`); `source` says whether an admin added it or it paired.
 - **SCIM settings:** where an app takes its users over SCIM 2.0 and the bearer token it issued for
-  that. Off (null) until an admin sets them; the token is sealed like a client secret and is only
+  that. Off (null) until an admin sets them, or turns them on when finishing a pairing; the token is sealed like a client secret and is only
   ever sent to the server it was given for. Owner: `scim` on `OidcClient`, `setScim` in
   `server/store/clients.ts`.
 - **App account:** which account in an app is which user's, with what the app last accepted for
@@ -297,8 +297,9 @@ Owner: `server/store/audit.ts`.
 - **Pairing (setup URL):** a one-time link an admin hands an app so it registers itself as a
   client, with the groups the admin chose. Owner: `server/store/pairings.ts`,
   `server/oidc/pairing.ts`.
-- **Offer:** what a paired app offers to set up besides its sign-in: its API, and a device
-  client. Owner: `server/oidc/pairing-offers.ts`.
+- **Offer:** what a paired app offers to set up besides its sign-in: its API, a device client,
+  and its SCIM settings, which wait on the pairing until it is finished or gone. Owner:
+  `server/oidc/pairing-offers.ts`, `scimOfferOf` in `server/store/pairings.ts`.
 
 ### Forward auth
 
