@@ -258,6 +258,23 @@ const scimSchema = z.object({
 });
 export type ScimInput = z.input<typeof scimSchema>;
 
+/**
+ * Checks where an app takes its users over SCIM, by the rules a client's SCIM settings are held to.
+ *
+ * @param input - The app's SCIM base URL and token.
+ * @param allowsHttp - Whether plain http is allowed on any host, not only loopback.
+ * @returns The base URL without a trailing slash, and the token, undefined when it is blank or left out.
+ * @throws BAD_USER_INPUT when either is refused.
+ */
+export function parseScim(input: ScimInput, allowsHttp: boolean): z.output<typeof scimSchema> {
+  const scim = parseInput(scimSchema, input);
+  const urlProblem = redirectUriProblem(scim.baseUrl, { allowsHttp, isPublic: false });
+  if (urlProblem !== null) {
+    throw badInput(`baseUrl: ${urlProblem}.`);
+  }
+  return scim;
+}
+
 /** The clients. A change is made in memory at once and resolves when it is saved. */
 export interface ClientStore {
   list: () => OidcClient[];
@@ -478,12 +495,7 @@ export function createClientStore(document: DataDocument<OidcClient[]>, options:
     },
     setScim: async (clientId, input) => {
       const current = load(clientId);
-      const { baseUrl, token: newToken } = parseInput(scimSchema, input);
-      const allowsHttp = allowsHttpRedirects();
-      const urlProblem = redirectUriProblem(baseUrl, { allowsHttp, isPublic: false });
-      if (urlProblem !== null) {
-        throw badInput(`baseUrl: ${urlProblem}.`);
-      }
+      const { baseUrl, token: newToken } = parseScim(input, allowsHttpRedirects());
       // The kept token only ever goes to the server it was given for.
       const isSameServer = current.scim !== null && new URL(current.scim.baseUrl).origin === new URL(baseUrl).origin;
       const token = newToken ?? (isSameServer ? current.scim?.token : undefined);

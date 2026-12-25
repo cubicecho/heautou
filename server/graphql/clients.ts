@@ -202,6 +202,20 @@ interface ClientRow {
 export const clientById = (clientId: string) => ({ clientId: { eq: clientId } });
 
 /**
+ * Turns SCIM on for a client, or changes it, and records that the admin did.
+ *
+ * @param ctx - Request context.
+ * @param clientId - The client.
+ * @param input - The app's SCIM base URL and token.
+ * @returns The changed client.
+ */
+export async function setScimAsAdmin(ctx: Context, clientId: string, input: ScimInput): Promise<OidcClient> {
+  const client = await ctx.clients.setScim(clientId, input);
+  recordAdminChange(ctx, AuditType.ClientScimSet, clientTarget(client), { baseUrl: client.scim?.baseUrl ?? '' });
+  return client;
+}
+
+/**
  * Finds the app a client belongs to. A client paired since pairings were recorded on clients has its pairing. One
  * paired before has nothing recorded, so it is placed by the APIs it is allowed on, when they are all on one origin:
  * an app's sign-in and device clients are both allowed on its own API. A client the operator added has no app.
@@ -422,9 +436,7 @@ export const clientResolvers = {
       info: GraphQLResolveInfo,
     ) => {
       const { baseUrl, token } = args.input;
-      const input: ScimInput = { baseUrl, token: token ?? '' };
-      const client = await ctx.clients.setScim(args.clientId, input);
-      recordAdminChange(ctx, AuditType.ClientScimSet, clientTarget(client), { baseUrl: client.scim?.baseUrl ?? '' });
+      const client = await setScimAsAdmin(ctx, args.clientId, { baseUrl, token: token ?? '' });
       return requiredRow(ctx, info, GeneratedTable.Clients, clientById(client.clientId));
     },
     /**
