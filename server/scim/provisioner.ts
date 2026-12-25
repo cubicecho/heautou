@@ -201,7 +201,8 @@ export function createProvisioner(deps: ProvisionerDeps, overrides: Partial<Scim
    */
   const stateOf = (clientId: string, scim: ClientScim): AppState => {
     const known = states.get(clientId);
-    return known !== undefined && isSameScim(known.scim, scim) ? known : newState(scim);
+    const isCurrent = known !== undefined && isSameScim(known.scim, scim);
+    return isCurrent ? known : newState(scim);
   };
 
   /**
@@ -323,15 +324,16 @@ export function createProvisioner(deps: ProvisionerDeps, overrides: Partial<Scim
    * @param pass - The pass.
    * @param clientId - The app's client.
    * @param user - The user.
-   */
    *
    * @remarks
    * The app account is saved before the app is sent anything, so one whose answer is lost is found again.
+   */
   const connect = async ({ state, app }: Pass, clientId: string, user: PublicUser): Promise<void> => {
     const { baseUrl } = state.scim;
     const wanted = provisionedUserOf(user);
     const found = await findAccount(app, user, accounts.find(clientId, user.id));
-    if (found === null && user.disabled) {
+    const isUnknownAndDisabled = found === null && user.disabled;
+    if (isUnknownAndDisabled) {
       await accounts.forget(clientId, user.id);
       state.absent.set(user.id, user.username);
       return;
@@ -388,12 +390,12 @@ export function createProvisioner(deps: ProvisionerDeps, overrides: Partial<Scim
    *
    * @param pass - The pass.
    * @param account - The app account.
-   */
-  const remove = async ({ state, app }: Pass, account: AppAccount): Promise<void> => {
    *
    * @remarks
    * When the app doesn't know it by its id, it is looked for by username, which fails when the app has no users at all,
    * and removed only when it carries the user's id.
+   */
+  const remove = async ({ state, app }: Pass, account: AppAccount): Promise<void> => {
     const isAtThisAddress = account.baseUrl === state.scim.baseUrl;
     const isRemoved = isAtThisAddress && account.remoteId !== null && (await app.remove(account.remoteId));
     if (!isRemoved) {
@@ -416,13 +418,17 @@ export function createProvisioner(deps: ProvisionerDeps, overrides: Partial<Scim
     const user = users.find(userId);
     const account = accounts.find(client.clientId, userId);
     const due = dueFor(client, pass.state, userId, user, account);
-    if (due === null || isRefusedFor(pass.state, due)) {
+    const isNothingToDo = due === null || isRefusedFor(pass.state, due);
+    if (isNothingToDo) {
       return;
     }
-    if (due.step === Step.Remove && account !== null) {
+    const remoteId = account?.remoteId ?? null;
+    const mustRemove = due.step === Step.Remove && account !== null;
+    const mustUpdate = due.step === Step.Update && user !== null && account !== null && remoteId !== null;
+    if (mustRemove) {
       await remove(pass, account);
-    } else if (due.step === Step.Update && user !== null && account !== null && account.remoteId !== null) {
-      await update(pass, user, account, account.remoteId);
+    } else if (mustUpdate) {
+      await update(pass, user, account, remoteId);
     } else if (user !== null) {
       await connect(pass, client.clientId, user);
     }
@@ -463,7 +469,8 @@ export function createProvisioner(deps: ProvisionerDeps, overrides: Partial<Scim
     for (const each of due) {
       pass.signal.throwIfAborted();
       const client = clients.find(clientId);
-      if (client === null || !isSameScim(client.scim, pass.state.scim)) {
+      const hasOtherSettings = client === null || !isSameScim(client.scim, pass.state.scim);
+      if (hasOtherSettings) {
         return;
       }
       try {
@@ -489,6 +496,9 @@ export function createProvisioner(deps: ProvisionerDeps, overrides: Partial<Scim
    * @param state - The app's state.
    * @param due - The users to send.
    * @param signal - Stops it.
+   *
+   * @remarks
+   * It never rejects.
    */
   const runPass = async (
     client: OidcClient,
@@ -496,9 +506,6 @@ export function createProvisioner(deps: ProvisionerDeps, overrides: Partial<Scim
     due: readonly DueUser[],
     signal: AbortSignal,
   ): Promise<void> => {
-   *
-   * @remarks
-   * It never rejects.
     const app = createScimClient({ scim: state.scim, fetch: deps.fetch, settings, signal, now });
     const newlyRefused: string[] = [];
     try {
@@ -523,19 +530,22 @@ export function createProvisioner(deps: ProvisionerDeps, overrides: Partial<Scim
     if (firstRefused !== undefined) {
       const named = newlyRefused.slice(0, settings.loggedUsers).join(', ');
       const more = newlyRefused.length - settings.loggedUsers;
+      const hasMore = more > 0;
       const problem = [...state.refused.values()].find((refused) => refused.username === firstRefused)?.problem ?? '';
-      report(client, { users: more > 0 ? `${named} and ${more} more` : named, error: problem });
+      report(client, { users: hasMore ? `${named} and ${more} more` : named, error: problem });
     }
   };
 
   /** Resolves everyone waiting in `settled`, when nothing is being sent or about to be. */
   const tellIfSettled = (): void => {
-    if (passes.size === 0 && settleTimer === null) {
-      const told = waiters;
-      waiters = [];
-      for (const tell of told) {
-        tell();
-      }
+    const isIdle = passes.size === 0 && settleTimer === null;
+    if (!isIdle) {
+      return;
+    }
+    const told = waiters;
+    waiters = [];
+    for (const tell of told) {
+      tell();
     }
   };
 
@@ -562,7 +572,8 @@ export function createProvisioner(deps: ProvisionerDeps, overrides: Partial<Scim
         // While the app itself fails, its users wait for it.
         state.failure === null ? [...state.refused.values()].map((each) => each.retryAt) : [state.failure.retryAt],
       );
-    if (dueTimes.length > 0) {
+    const hasRetry = dueTimes.length > 0;
+    if (hasRetry) {
       retryTimer = setTimeout(sweep, Math.max(1, Math.min(...dueTimes) - now()));
       retryTimer.unref();
     }
@@ -599,7 +610,8 @@ export function createProvisioner(deps: ProvisionerDeps, overrides: Partial<Scim
         }
       }
       const due = all.filter((each) => !isRefusedFor(state, each));
-      if (due.length === 0) {
+      const isNothingDue = due.length === 0;
+      if (isNothingDue) {
         state.failure = null;
         continue;
       }
@@ -616,7 +628,8 @@ export function createProvisioner(deps: ProvisionerDeps, overrides: Partial<Scim
   }
 
   const wake = (): void => {
-    if (running === null || settleTimer !== null) {
+    const isStoppedOrAwake = running === null || settleTimer !== null;
+    if (isStoppedOrAwake) {
       return;
     }
     settleTimer = setTimeout(() => {
@@ -687,7 +700,8 @@ export function createProvisioner(deps: ProvisionerDeps, overrides: Partial<Scim
       const due = allDue(client, state);
       const refusedUsers = due.flatMap(({ userId, wanted }) => {
         const refused = state.refused.get(userId);
-        return refused?.wanted === wanted ? [{ userId, username: refused.username, problem: refused.problem }] : [];
+        const isStillRefused = refused?.wanted === wanted;
+        return isStillRefused ? [{ userId, username: refused.username, problem: refused.problem }] : [];
       });
       const isHere = (account: AppAccount): boolean => account.remoteId !== null && account.baseUrl === scim.baseUrl;
       return {

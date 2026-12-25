@@ -167,7 +167,8 @@ export function restoreWarnings(files: Record<string, string>, current: Record<s
     );
   }
   const apps = provisionedAppsIn(files[CLIENTS_FILE]);
-  if (apps.length > 0) {
+  const hasProvisionedApps = apps.length > 0;
+  if (hasProvisionedApps) {
     warnings.push(
       `The archive has SCIM on for ${apps.join(', ')}. Once restored, their users are changed to match the archive's, and accounts made there since the archive are left as they are. Remove those in the app.`,
     );
@@ -456,10 +457,10 @@ export function readBackup(
  *
  * @param text - The app accounts' file.
  * @returns The file to put back.
- */
  *
  * @remarks
  * Apps were sent changes after the archive was made, so every account has to be sent again.
+ */
 function withNothingSent(text: string): string {
   const document: unknown = JSON.parse(text);
   const accounts: unknown[] = Array.isArray(document) ? document : [];

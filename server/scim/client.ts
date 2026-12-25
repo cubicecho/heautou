@@ -159,7 +159,8 @@ function accountOf(value: unknown): ScimAccount | null {
  * @returns The wait in milliseconds, or null when it says nothing usable.
  */
 function retryAfterMsOf(header: string | null, nowMs: number): number | null {
-  if (header === null || header.trim() === '') {
+  const isMissing = header === null || header.trim() === '';
+  if (isMissing) {
     return null;
   }
   const seconds = Number(header);
@@ -259,7 +260,8 @@ export function createScimClient(options: ScimClientOptions): ScimClient {
       }
       throw unreachable(error);
     }
-    if (response.status === HttpStatus.NotFound) {
+    const isNotFound = response.status === HttpStatus.NotFound;
+    if (isNotFound) {
       return null;
     }
     const isSuccess = response.status >= STATUS_CLASS.success && response.status < STATUS_CLASS.redirect;
@@ -315,7 +317,8 @@ export function createScimClient(options: ScimClientOptions): ScimClient {
         startIndex += Resources.length;
         const isLastPage = Resources.length === 0 || startIndex > totalResults;
         if (isLastPage) {
-          if (matches.length > 1) {
+          const isAmbiguous = matches.length > 1;
+          if (isAmbiguous) {
             throw new ScimError('The app has several accounts with this username in different case', false);
           }
           return matches[0] ?? null;

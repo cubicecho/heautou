@@ -276,12 +276,14 @@ export const clientResolvers = {
      */
     scim: (row: ClientRow, _args: unknown, ctx: Context): ClientScimView | null => {
       const client = clientOfRow(ctx, row);
+      const { scim } = client;
       const status = ctx.provisioner.statusOf(client);
-      if (client.scim === null || status === null) {
+      const isOff = scim === null || status === null;
+      if (isOff) {
         return null;
       }
       const retryAt = status.retryAt === null ? null : new Date(status.retryAt).toISOString();
-      return { ...status, baseUrl: client.scim.baseUrl, retryAt };
+      return { ...status, baseUrl: scim.baseUrl, retryAt };
     },
     /**
      * Resolves `Client.refusedRedirectUris`.

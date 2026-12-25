@@ -31,7 +31,8 @@ export function hasScimFailure({ scim }: ClientFieldsFragment): boolean {
  * @returns The line.
  */
 function waitingText(scim: ClientScimFieldsFragment): string {
-  if (scim.waitingUsers > 0) {
+  const hasWaiting = scim.waitingUsers > 0;
+  if (hasWaiting) {
     return `${formatCount(scim.waitingUsers, 'user')} still to be sent, changed or removed.`;
   }
   return scim.isSending ? 'Checking for changes…' : 'Nothing waiting to be sent.';
@@ -41,6 +42,7 @@ function waitingText(scim: ClientScimFieldsFragment): string {
 function ScimFailures({ client, scim }: { client: ClientFieldsFragment; scim: ClientScimFieldsFragment }) {
   const problem = scim.problem ?? null;
   const more = scim.refusedUsers.length - shownRefusals;
+  const hasMore = more > 0;
   if (problem !== null) {
     const retryAt = scim.retryAt ?? null;
     return (
@@ -51,7 +53,8 @@ function ScimFailures({ client, scim }: { client: ClientFieldsFragment; scim: Cl
       />
     );
   }
-  if (scim.refusedUsers.length === 0) {
+  const isNobodyRefused = scim.refusedUsers.length === 0;
+  if (isNobodyRefused) {
     return null;
   }
   return (
@@ -65,7 +68,7 @@ function ScimFailures({ client, scim }: { client: ClientFieldsFragment; scim: Cl
               {user.username}: {user.problem}
             </li>
           ))}
-          {more > 0 && <li>And {formatCount(more, 'other')}.</li>}
+          {hasMore && <li>And {formatCount(more, 'other')}.</li>}
         </ul>
       }
     />
