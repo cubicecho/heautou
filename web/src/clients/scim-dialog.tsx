@@ -85,7 +85,13 @@ export function ScimDialog({ client, open, onOpenChange }: ScimDialogProps) {
             description={
               isOn ? 'Needed again when the URL is on another server.' : 'The bearer token the app gave you.'
             }
-            validators={{ onChange: ({ value }) => (isOn || value.trim() ? undefined : "Give the app's token.") }}
+            validators={{
+              onChange: ({ value }) => {
+                const isGiven = value.trim() !== '';
+                const isAnswered = isOn || isGiven;
+                return isAnswered ? undefined : "Give the app's token.";
+              },
+            }}
           />
           <SaveFailure error={save.error} />
         </div>

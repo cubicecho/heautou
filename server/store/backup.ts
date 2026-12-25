@@ -133,10 +133,12 @@ function provisionedAppsIn(text: string | undefined): string[] {
   const document: unknown = text === undefined ? [] : JSON.parse(text);
   const clients: unknown[] = Array.isArray(document) ? document : [];
   return clients.flatMap((entry) => {
-    const fields: Record<string, unknown> = typeof entry === 'object' && entry !== null ? { ...entry } : {};
+    const isObject = typeof entry === 'object' && entry !== null;
+    const fields: Record<string, unknown> = isObject ? { ...entry } : {};
     const { name, scim } = fields;
     const isOn = typeof scim === 'object' && scim !== null;
-    return isOn && typeof name === 'string' ? [name] : [];
+    const isNamedAndOn = isOn && typeof name === 'string';
+    return isNamedAndOn ? [name] : [];
   });
 }
 
@@ -465,7 +467,10 @@ function withNothingSent(text: string): string {
   const document: unknown = JSON.parse(text);
   const accounts: unknown[] = Array.isArray(document) ? document : [];
   return JSON.stringify(
-    accounts.map((account) => (typeof account === 'object' && account !== null ? { ...account, sent: null } : account)),
+    accounts.map((account) => {
+      const isObject = typeof account === 'object' && account !== null;
+      return isObject ? { ...account, sent: null } : account;
+    }),
   );
 }
 

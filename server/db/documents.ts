@@ -271,33 +271,36 @@ export const CLIENTS_DOCUMENT: DocumentMapping<
     })),
   ],
   fromRows: ([rows]) =>
-    oldestFirst(rows, (row) => row.clientId).map((row) => ({
-      clientId: row.clientId,
-      name: row.name,
-      clientSecret: row.clientSecret,
-      authMethod: row.authMethod,
-      redirectUris: row.redirectUris,
-      postLogoutRedirectUris: row.postLogoutRedirectUris,
-      allowedGroups: row.allowedGroups,
-      groupsClaim: row.groupsClaim,
-      allowClientCredentials: row.allowClientCredentials,
-      allowDeviceFlow: row.allowDeviceFlow,
-      source: row.source,
-      logoUri: row.logoUri,
-      tokenLifetimes: {
-        accessTokenSeconds: row.accessTokenSeconds,
-        idTokenSeconds: row.idTokenSeconds,
-        refreshTokenSeconds: row.refreshTokenSeconds,
-      },
-      backchannelLogoutUri: row.backchannelLogoutUri,
-      backchannelLogoutSessionRequired: row.backchannelLogoutSessionRequired,
-      preset: row.preset,
-      pairingId: row.pairingId,
-      clientUri: row.clientUri,
-      scim:
-        row.scimBaseUrl === null || row.scimToken === null ? null : { baseUrl: row.scimBaseUrl, token: row.scimToken },
-      createdAt: toIso(row.createdAt),
-    })),
+    oldestFirst(rows, (row) => row.clientId).map((row) => {
+      const { scimBaseUrl, scimToken } = row;
+      const hasNoScim = scimBaseUrl === null || scimToken === null;
+      return {
+        clientId: row.clientId,
+        name: row.name,
+        clientSecret: row.clientSecret,
+        authMethod: row.authMethod,
+        redirectUris: row.redirectUris,
+        postLogoutRedirectUris: row.postLogoutRedirectUris,
+        allowedGroups: row.allowedGroups,
+        groupsClaim: row.groupsClaim,
+        allowClientCredentials: row.allowClientCredentials,
+        allowDeviceFlow: row.allowDeviceFlow,
+        source: row.source,
+        logoUri: row.logoUri,
+        tokenLifetimes: {
+          accessTokenSeconds: row.accessTokenSeconds,
+          idTokenSeconds: row.idTokenSeconds,
+          refreshTokenSeconds: row.refreshTokenSeconds,
+        },
+        backchannelLogoutUri: row.backchannelLogoutUri,
+        backchannelLogoutSessionRequired: row.backchannelLogoutSessionRequired,
+        preset: row.preset,
+        pairingId: row.pairingId,
+        clientUri: row.clientUri,
+        scim: hasNoScim ? null : { baseUrl: scimBaseUrl, token: scimToken },
+        createdAt: toIso(row.createdAt),
+      };
+    }),
 };
 
 export const APP_ACCOUNTS_DOCUMENT: DocumentMapping<AppAccount[], readonly [typeof appAccounts]> = {

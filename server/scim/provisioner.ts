@@ -311,7 +311,8 @@ export function createProvisioner(deps: ProvisionerDeps, overrides: Partial<Scim
     const wasSentAsAnother = account !== null && account.username !== user.username;
     if (wasSentAsAnother) {
       const earlier = await app.findByUsername(account.username);
-      if (earlier?.externalId === user.id) {
+      const isTheirs = earlier?.externalId === user.id;
+      if (isTheirs) {
         return earlier;
       }
     }
@@ -338,12 +339,12 @@ export function createProvisioner(deps: ProvisionerDeps, overrides: Partial<Scim
       state.absent.set(user.id, user.username);
       return;
     }
-    const isAnothers = accounts
-      .listFor(clientId)
-      .filter((other) => other.userId !== user.id && found !== null)
-      .some(
-        (other) => other.userId === found?.externalId || (other.baseUrl === baseUrl && other.remoteId === found?.id),
-      );
+    const isAnothers = accounts.listFor(clientId).some((other) => {
+      const isAnotherUsers = other.userId !== user.id;
+      const isNamedByFound = other.userId === found?.externalId;
+      const isTiedToFound = other.baseUrl === baseUrl && other.remoteId === found?.id;
+      return isAnotherUsers && (isNamedByFound || isTiedToFound);
+    });
     if (isAnothers) {
       throw new ScimError("The app's account with this username is already another user's", false);
     }
@@ -400,7 +401,8 @@ export function createProvisioner(deps: ProvisionerDeps, overrides: Partial<Scim
     const isRemoved = isAtThisAddress && account.remoteId !== null && (await app.remove(account.remoteId));
     if (!isRemoved) {
       const found = await app.findByUsername(account.username);
-      if (found?.externalId === account.userId) {
+      const isTheirs = found?.externalId === account.userId;
+      if (isTheirs) {
         await app.remove(found.id);
       }
     }
@@ -599,7 +601,8 @@ export function createProvisioner(deps: ProvisionerDeps, overrides: Partial<Scim
       const { clientId } = client;
       const mustWait = state.failure !== null && state.failure.retryAt > now();
       const hasNoSlot = passes.has(clientId) || passes.size >= settings.concurrentApps;
-      if (mustWait || hasNoSlot) {
+      const mustSkip = mustWait || hasNoSlot;
+      if (mustSkip) {
         continue;
       }
       const all = allDue(client, state);

@@ -193,10 +193,13 @@ export function createScimClient(options: ScimClientOptions): ScimClient {
    * @returns The error to report.
    */
   const unreachable = (error: unknown): ScimError => {
-    const cause = error instanceof Error && error.cause !== undefined ? error.cause : error;
+    const hasCause = error instanceof Error && error.cause !== undefined;
+    const cause = hasCause ? error.cause : error;
     // A host with several addresses fails with an error that has a code and no message.
-    const code = typeof cause === 'object' && cause !== null && 'code' in cause ? String(cause.code) : '';
-    const reason = errorMessage(cause) || code;
+    const hasCode = typeof cause === 'object' && cause !== null && 'code' in cause;
+    const code = hasCode ? String(cause.code) : '';
+    const message = errorMessage(cause);
+    const reason = message === '' ? code : message;
     return new ScimError(`The app could not be reached: ${cleaned(reason)}`, true);
   };
 
@@ -289,7 +292,8 @@ export function createScimClient(options: ScimClientOptions): ScimClient {
    */
   const pageOf = async (username: string, startIndex: number): Promise<z.infer<typeof listSchema>> => {
     const filter = encodeURIComponent(`userName eq ${JSON.stringify(username)}`);
-    const from = startIndex === 1 ? '' : `&startIndex=${startIndex}`;
+    const isFirstPage = startIndex === 1;
+    const from = isFirstPage ? '' : `&startIndex=${startIndex}`;
     const text = await send('GET', `${USERS_PATH}?filter=${filter}${from}`);
     if (text === null) {
       throw noUsersHere();

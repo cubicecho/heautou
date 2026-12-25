@@ -44,7 +44,8 @@ export function isInStep(sent: ProvisionedUser | null, wanted: ProvisionedUser):
  * @returns It, or an empty object when it is something else.
  */
 function objectOf(value: unknown): Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value) ? { ...value } : {};
+  const isObject = typeof value === 'object' && value !== null && !Array.isArray(value);
+  return isObject ? { ...value } : {};
 }
 
 /**
@@ -63,7 +64,11 @@ function mergedEmails(existing: unknown, email: string, previous: string): Recor
   }
   const replaced = entries.find(wasSent) ?? entries.find((entry) => entry.primary === true);
   const others = entries
-    .filter((entry) => entry !== replaced && entry.value !== email)
+    .filter((entry) => {
+      const isReplaced = entry === replaced;
+      const hasSameAddress = entry.value === email;
+      return !isReplaced && !hasSameAddress;
+    })
     .map((entry) => ({ ...entry, primary: false }));
   return [{ type: replaced?.type ?? EMAIL_TYPE, value: email, primary: true }, ...others];
 }
