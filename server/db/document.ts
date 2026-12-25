@@ -28,8 +28,11 @@ export interface DataDocument<T> {
    *
    * @param change - Builds the next document from the current one.
    * @returns Once the tables hold it: the next document.
-   * @throws When the write fails, with the database's reason. The document is then as the tables hold it, and changes made
-   * after this one, before it failed, are dropped with it.
+   * @throws When the write fails, with the database's reason.
+   *
+   * @remarks
+   * After a failure the document is as the tables hold it, and changes made after this one, before it failed, are
+   * dropped with it.
    */
   update: (change: (current: T) => T) => Promise<T>;
   /** Reads the tables again, after something other than `update` replaced them, such as a restore. */

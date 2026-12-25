@@ -198,7 +198,8 @@ async function offeredApiOf(ctx: Context, pairing: Pairing): Promise<OfferedApi 
 function offeredScimOf(ctx: Context, pairing: Pairing): ClientScim | null {
   const offer = ctx.pairings.scimOfferOf(pairing.id);
   const client = pairing.clientId === null ? null : ctx.clients.find(pairing.clientId);
-  if (offer === null || client === null) {
+  const hasNothingToOffer = offer === null || client === null;
+  if (hasNothingToOffer) {
     return null;
   }
   const { redirectUris } = client;
@@ -250,8 +251,10 @@ async function setUpOffers(ctx: Context, pairing: Pairing, input: FinishPairingI
     done.api = api.identifier;
   }
   const scim = input.scim ? offeredScimOf(ctx, pairing) : null;
-  if (scim !== null && pairing.clientId !== null) {
-    await setScimAsAdmin(ctx, pairing.clientId, scim);
+  const { clientId } = pairing;
+  const turnsScimOn = scim !== null && clientId !== null;
+  if (turnsScimOn) {
+    await setScimAsAdmin(ctx, clientId, scim);
     done.scim = scim.baseUrl;
   }
   return done;

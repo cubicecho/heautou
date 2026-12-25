@@ -52,15 +52,14 @@ function isOnRedirectHost(uri: string, redirectUris: readonly string[]): boolean
  * @returns The offer, or null when either is missing or unusable.
  */
 export function scimOfferFrom(baseUrl: unknown, token: unknown, rule: ScimOfferRule): ClientScim | null {
-  if (typeof baseUrl !== 'string' || typeof token !== 'string') {
+  const isMissing = typeof baseUrl !== 'string' || typeof token !== 'string';
+  if (isMissing) {
     return null;
   }
   try {
-    const scim = parseScim({ baseUrl, token }, rule.allowsHttp);
-    if (scim.token === undefined || !isOnRedirectHost(scim.baseUrl, rule.redirectUris)) {
-      return null;
-    }
-    return { baseUrl: scim.baseUrl, token: scim.token };
+    const { baseUrl: offeredUrl, token: offeredToken } = parseScim({ baseUrl, token }, rule.allowsHttp);
+    const isUnusable = offeredToken === undefined || !isOnRedirectHost(offeredUrl, rule.redirectUris);
+    return isUnusable ? null : { baseUrl: offeredUrl, token: offeredToken };
   } catch {
     return null;
   }
