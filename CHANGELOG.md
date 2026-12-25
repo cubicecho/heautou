@@ -1,3 +1,21 @@
+# [1.25.0](https://github.com/cubicecho/heautou/compare/v1.24.1...v1.25.0) (2026-12-25)
+
+### Bug Fixes
+
+* **docs:** give sssd the schema heautou's groups use ([118cd23](https://github.com/cubicecho/heautou/commit/118cd2381c926367316150c6faa4a651ff56d9c9))
+* **server:** keep to one account when a rename after a lost create fails ([1500568](https://github.com/cubicecho/heautou/commit/15005683aa6b4d477852559f68d674ec63ed251b))
+* **server:** look for an account before taking a 404 as its removal ([053f339](https://github.com/cubicecho/heautou/commit/053f33912e7ff2af87b85af26fc0cdcd68b8df72))
+* **web:** keep a host's authselect features when setting up sssd ([97d4311](https://github.com/cubicecho/heautou/commit/97d4311a455b69f51cb58f37562584da70b2873c))
+
+### Features
+
+* **server:** keep an app's users in step over SCIM ([fd3552a](https://github.com/cubicecho/heautou/commit/fd3552ac1281d781530550b453ac93f71937585c))
+* **server:** let an admin set an app's SCIM address and token on a client ([851de2d](https://github.com/cubicecho/heautou/commit/851de2d3c43e411f2a0fe1749047eeb65480788e))
+* **server:** show how provisioning to an app stands, and retry on request ([d9c62f4](https://github.com/cubicecho/heautou/commit/d9c62f49a98b3cf96f56490c7ce78eabf00e88f5))
+* **web:** build a linux host's setup command under Settings, LDAP ([28add45](https://github.com/cubicecho/heautou/commit/28add457c076e6745afcc2fdaa50c1d50b80d705))
+* **web:** set up and follow user provisioning on the Clients page ([e37c250](https://github.com/cubicecho/heautou/commit/e37c25068f5d0de290256eb575147e009fd995ac))
+* **web:** write the command that sets a linux host up with sssd ([30e3468](https://github.com/cubicecho/heautou/commit/30e34681f067a99e3b0fc48ac895e310933fcb24))
+
 ## [1.24.1](https://github.com/cubicecho/heautou/compare/v1.24.0...v1.24.1) (2026-12-24)
 
 ### Bug Fixes
