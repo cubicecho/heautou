@@ -37,10 +37,17 @@ describe('the generated schema', () => {
     expect(fieldsOf(schema, 'UpstreamFilters')).not.toContain('clientSecret');
     expect(fieldsOf(schema, 'ClientFilters')).not.toContain('clientSecret');
     expect(fieldsOf(schema, 'ClientOrderBy')).not.toContain('clientSecret');
-    for (const type of ['Client', 'ClientFilters', 'ClientOrderBy']) {
-      expect(fieldsOf(schema, type)).not.toContain('scimToken');
-    }
-    expect(fieldsOf(schema, 'ClientScim')).not.toContain('token');
+  });
+
+  it.each([
+    ['Client', 'scimToken'],
+    ['ClientFilters', 'scimToken'],
+    ['ClientOrderBy', 'scimToken'],
+    ['ClientScim', 'token'],
+  ])('has no SCIM token on %s', (type, field) => {
+    const fields = fieldsOf(schema, type);
+    expect(fields).not.toEqual([]);
+    expect(fields).not.toContain(field);
   });
 
   it('reads none of the tables only the server reads', () => {

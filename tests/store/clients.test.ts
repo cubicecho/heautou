@@ -208,15 +208,23 @@ describe('client store', () => {
       expect(store.find('grafana')?.scim).toEqual({ baseUrl: BASE_URL, token: 'first' });
     });
 
-    it('keeps the token for another path on the same server, and asks for it for another server', async () => {
+    it('asks for a token the first time', async () => {
       await expect(store.setScim('grafana', { baseUrl: BASE_URL })).rejects.toThrow(/^token: /);
+    });
+
+    it('keeps the token for another path on the same server', async () => {
       await store.setScim('grafana', { baseUrl: BASE_URL, token: 'first' });
       await store.setScim('grafana', { baseUrl: 'https://grafana.example/api/scim', token: '' });
       expect(store.find('grafana')?.scim).toEqual({ baseUrl: 'https://grafana.example/api/scim', token: 'first' });
-      for (const baseUrl of ['https://evil.example/scim/v2', 'https://grafana.example:8443/scim/v2']) {
-        await expect(store.setScim('grafana', { baseUrl })).rejects.toThrow(/^token: /);
-      }
     });
+
+    it.each(['https://evil.example/scim/v2', 'https://grafana.example:8443/scim/v2'])(
+      'asks for the token again for %s, another server',
+      async (baseUrl) => {
+        await store.setScim('grafana', { baseUrl: BASE_URL, token: 'first' });
+        await expect(store.setScim('grafana', { baseUrl })).rejects.toThrow(/^token: /);
+      },
+    );
 
     it.each([
       ['http://grafana.example/scim', 'plain http'],
