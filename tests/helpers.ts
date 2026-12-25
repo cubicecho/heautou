@@ -55,10 +55,12 @@ export function newSecretKeys(previous: Buffer | null = null): SecretKeys {
 }
 
 /**
- * Makes an empty directory under the OS temp directory. It is removed once the test file is done, so any database in
- * it must be closed by then.
+ * Makes an empty directory under the OS temp directory.
  *
  * @returns Its path.
+ *
+ * @remarks
+ * It is removed once the test file is done, so any database in it must be closed by then.
  */
 export function tempDir(): string {
   const directory = mkdtempSync(path.join(tmpdir(), 'heautou-test-'));
