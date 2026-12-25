@@ -130,9 +130,12 @@ export function useSetClientScim() {
 }
 
 /**
- * Turns SCIM off for a client. The app keeps the users it has.
+ * Turns SCIM off for a client.
  *
  * @returns The mutation.
+ *
+ * @remarks
+ * The app keeps the users it has.
  */
 export function useRemoveClientScim() {
   const queryClient = useQueryClient();

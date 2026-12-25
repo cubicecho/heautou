@@ -37,11 +37,7 @@ function waitingText(scim: ClientScimFieldsFragment): string {
   return scim.isSending ? 'Checking for changes…' : 'Nothing waiting to be sent.';
 }
 
-/**
- * Why an app is missing users, or nothing while it isn't.
- *
- * @param props - The client and how its provisioning stands.
- */
+/** Why an app is missing users, or nothing while it isn't. */
 function ScimFailures({ client, scim }: { client: ClientFieldsFragment; scim: ClientScimFieldsFragment }) {
   const problem = scim.problem ?? null;
   const more = scim.refusedUsers.length - shownRefusals;
@@ -76,11 +72,7 @@ function ScimFailures({ client, scim }: { client: ClientFieldsFragment; scim: Cl
   );
 }
 
-/**
- * Provisioning the app's users over SCIM: setting it up, how it stands, and turning it off.
- *
- * @param props - The client.
- */
+/** Provisioning the app's users over SCIM: setting it up, how it stands, and turning it off. */
 export function ScimSection({ client }: { client: ClientFieldsFragment }) {
   const [isEditing, setEditing] = useState(false);
   const remove = useRemoveClientScim();

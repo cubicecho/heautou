@@ -14,11 +14,7 @@ interface ScimDialogProps {
   onOpenChange: (open: boolean) => void;
 }
 
-/**
- * Sets up or changes where an app takes its users over SCIM, saying first what that does to the accounts it has.
- *
- * @param props - The client and the dialog's open state.
- */
+/** Sets up or changes where an app takes its users over SCIM, saying first what that does to the accounts it has. */
 export function ScimDialog({ client, open, onOpenChange }: ScimDialogProps) {
   const save = useSetClientScim();
   const scim = client.scim ?? null;

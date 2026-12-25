@@ -129,9 +129,9 @@ export const appAccounts = pgTable(
     userId: text('user_id').notNull(),
     /** The SCIM base URL the account was reached at. */
     baseUrl: text('base_url').notNull(),
-    /** The app's id for the account. Null until the app has answered with one. */
+    /** The app's id for the account. Null until the app has shown that it has one for this user. */
     remoteId: text('remote_id'),
-    /** The username it was last looked for or sent under. */
+    /** The username the app has it by, or was last asked to make it under. */
     username: text('username').notNull(),
     /** What the app last accepted. Null until it has accepted anything. */
     sent: jsonb('sent').$type<ProvisionedUser>(),

@@ -452,12 +452,14 @@ export function readBackup(
 }
 
 /**
- * Forgets what each app last accepted for its users. Apps were sent changes after the archive was made, so every
- * account has to be sent again.
+ * Forgets what each app last accepted for its users.
  *
  * @param text - The app accounts' file.
  * @returns The file to put back.
  */
+ *
+ * @remarks
+ * Apps were sent changes after the archive was made, so every account has to be sent again.
 function withNothingSent(text: string): string {
   const document: unknown = JSON.parse(text);
   const accounts: unknown[] = Array.isArray(document) ? document : [];

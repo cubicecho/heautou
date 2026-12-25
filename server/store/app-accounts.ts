@@ -34,6 +34,13 @@ export interface AppAccountStore {
    * @returns Its accounts.
    */
   listFor: (clientId: string) => AppAccount[];
+  /**
+   * Finds a user's account in one app.
+   *
+   * @param clientId - The app's client.
+   * @param userId - The user.
+   * @returns The account, or null when none is known.
+   */
   find: (clientId: string, userId: string) => AppAccount | null;
   /**
    * Adds an account, or replaces the one its user has in that app.
@@ -43,11 +50,14 @@ export interface AppAccountStore {
    */
   save: (account: AppAccount) => Promise<void>;
   /**
-   * Forgets one user's account in an app. The account in the app is not touched.
+   * Forgets one user's account in an app.
    *
    * @param clientId - The app's client.
    * @param userId - The user.
    * @returns Once saved.
+   *
+   * @remarks
+   * The account in the app is not touched.
    */
   forget: (clientId: string, userId: string) => Promise<void>;
   /**

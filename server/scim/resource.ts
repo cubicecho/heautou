@@ -69,14 +69,17 @@ function mergedEmails(existing: unknown, email: string, previous: string): Recor
 }
 
 /**
- * Writes a user onto an app's account, changing only what Heautou sends. SCIM's PUT replaces the whole resource, so
- * what the app keeps on it goes back as it came. A user with no name goes by their username.
+ * Writes a user onto an app's account, changing only what Heautou sends.
  *
  * @param existing - The account as the app has it, or empty for a new one.
  * @param userId - The user's id, sent as `externalId`.
  * @param wanted - What the app should have.
  * @param previous - What the app last accepted, or null.
  * @returns The resource to send.
+ *
+ * @remarks
+ * SCIM's PUT replaces the whole resource, so what the app keeps on it goes back as it came. A user with no name goes by
+ * their username.
  */
 export function resourceFor(
   existing: UserResource,

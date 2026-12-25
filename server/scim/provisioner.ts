@@ -105,9 +105,12 @@ export interface Provisioner {
   /** Looks for differences soon, after a change to the users or clients. */
   wake: () => void;
   /**
-   * Waits until everything that can be sent now has been. Retries that are due later are not waited for.
+   * Waits until everything that can be sent now has been.
    *
    * @returns Once nothing is being sent.
+   *
+   * @remarks
+   * Retries that are due later are not waited for.
    */
   settled: () => Promise<void>;
   /**
@@ -169,11 +172,14 @@ function newState(scim: ClientScim): AppState {
 }
 
 /**
- * Builds the provisioner. It is stopped until `start`.
+ * Builds the provisioner.
  *
  * @param deps - The stores, the log, how to fetch and the clock.
  * @param [overrides] - Settings that differ from `SCIM_DEFAULTS`.
  * @returns The provisioner.
+ *
+ * @remarks
+ * It is stopped until `start`.
  */
 export function createProvisioner(deps: ProvisionerDeps, overrides: Partial<ScimSettings> = {}): Provisioner {
   const { users, clients, accounts, audit, now } = deps;
@@ -312,13 +318,15 @@ export function createProvisioner(deps: ProvisionerDeps, overrides: Partial<Scim
   };
 
   /**
-   * Finds or makes a user's account in an app. The app account is saved before the app is sent anything, so one whose
-   * answer is lost is found again.
+   * Finds or makes a user's account in an app.
    *
    * @param pass - The pass.
    * @param clientId - The app's client.
    * @param user - The user.
    */
+   *
+   * @remarks
+   * The app account is saved before the app is sent anything, so one whose answer is lost is found again.
   const connect = async ({ state, app }: Pass, clientId: string, user: PublicUser): Promise<void> => {
     const { baseUrl } = state.scim;
     const wanted = provisionedUserOf(user);
@@ -376,13 +384,16 @@ export function createProvisioner(deps: ProvisionerDeps, overrides: Partial<Scim
   };
 
   /**
-   * Removes a user's account from an app. When the app doesn't know it by its id, it is looked for by username, which
-   * fails when the app has no users at all, and removed only when it carries the user's id.
+   * Removes a user's account from an app.
    *
    * @param pass - The pass.
    * @param account - The app account.
    */
   const remove = async ({ state, app }: Pass, account: AppAccount): Promise<void> => {
+   *
+   * @remarks
+   * When the app doesn't know it by its id, it is looked for by username, which fails when the app has no users at all,
+   * and removed only when it carries the user's id.
     const isAtThisAddress = account.baseUrl === state.scim.baseUrl;
     const isRemoved = isAtThisAddress && account.remoteId !== null && (await app.remove(account.remoteId));
     if (!isRemoved) {
@@ -472,7 +483,7 @@ export function createProvisioner(deps: ProvisionerDeps, overrides: Partial<Scim
   };
 
   /**
-   * Runs one pass over one app and remembers how it went. It never rejects.
+   * Runs one pass over one app and remembers how it went.
    *
    * @param client - The app's client.
    * @param state - The app's state.
@@ -485,6 +496,9 @@ export function createProvisioner(deps: ProvisionerDeps, overrides: Partial<Scim
     due: readonly DueUser[],
     signal: AbortSignal,
   ): Promise<void> => {
+   *
+   * @remarks
+   * It never rejects.
     const app = createScimClient({ scim: state.scim, fetch: deps.fetch, settings, signal, now });
     const newlyRefused: string[] = [];
     try {
