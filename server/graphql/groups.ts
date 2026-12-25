@@ -3,7 +3,7 @@ import type { Context } from '../core/context.ts';
 import { notFound } from '../core/errors.ts';
 import { AuditType, groupTarget, recordAdminChange } from '../store/audit.ts';
 import { createGroup, deleteGroup, findGroup, type Group, listGroups, renameGroup } from '../store/groups.ts';
-import { isPosixName } from '../store/posix-ids.ts';
+import { isPosixName } from '../store/posix-names.ts';
 import { isPrivilegedGroupName } from '../store/privileged-groups.ts';
 import { type GeneratedRow, GeneratedTable, rowsWhere } from './rows.ts';
 

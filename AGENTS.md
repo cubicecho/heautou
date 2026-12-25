@@ -14,7 +14,7 @@ This is the project guide; `CLAUDE.md` only points here.
 - [Map](_agents/map.md): where things are, folder by folder and module by module, and where it runs.
 - [Decisions](_agents/decisions/): why things are the way they are.
 - [Conventions](_agents/conventions.md): how this project does things. These override the shared coding standards.
-- [Traps](_agents/traps.md): read before changing a GraphQL query, a page or API path, or a form in a dialog.
+- [Traps](_agents/traps.md): read before changing a GraphQL query, a page or API path, a form in a dialog, or the host setup command.
 
 ## Run
 

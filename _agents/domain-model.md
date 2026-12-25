@@ -254,7 +254,7 @@ Owner: `server/store/audit.ts`.
   users in from the LDAP directory; from ranges that don't overlap (`POSIX_DEFAULTS`), given
   out in order and never reused, when a user or a group name is first saved or a group is created (never on a read). A group's gid follows
   a rename. Only POSIX names
-  (`isPosixName`) get a POSIX account or group. Owner: `server/store/posix-ids.ts`
+  (`isPosixName` in `server/store/posix-names.ts`) get a POSIX account or group. Owner: `server/store/posix-ids.ts`
   (the `posix-ids` document), `assignPosixIds` in `server/store/groups.ts`.
 - **Private group (user group):** each POSIX user's own group, named after them, whose gid is
   their uid, under `ou=user-groups`. It has no record; it is derived from the user. Owner:
@@ -336,6 +336,12 @@ Owner: `server/store/audit.ts`.
   that may connect; each must start with a PROXY protocol header naming the client's address,
   which every per-address limit, the throttle and the audit log then use. Owner: `server/ldap/server.ts`, `server/ldap/proxy-protocol.ts`,
   `server/core/address-list.ts` (the list, shared with forward auth's trusted proxies).
+
+- **Host setup command:** the command an admin copies from Settings and pastes on a Linux host, so the host takes its
+  users, groups and SSH keys from the LDAP directory. It lets in only the members of the exposed groups the admin
+  chose. It is built in the browser and saved nowhere. Owner: `web/src/ldap/sssd-setup.ts`.
+- **Service account:** a user that hosts and apps bind as to search the LDAP directory, needed while anonymous search
+  is off. It is an ordinary user in an exposed group. Owner: no code of its own.
 
 ### Operating it
 
