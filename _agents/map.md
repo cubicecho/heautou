@@ -175,6 +175,8 @@ drizzle-orm and drizzle-kit are pinned to the same `1.0.0-rc.x`. Why the stores 
 - `server/core/services.ts`: opens the stores, sealing their secrets, and builds the provider.
 - `server/core/ssh-public-key.ts`: `parseSshPublicKey`: the types allowed, the blob checked against its own type, RSA
   of `SSH_KEY_DEFAULTS.minRsaBits`, the SHA256 fingerprint as `ssh-keygen -lf` prints it.
+- `server/core/text.ts`: `nonEmpty`, which reads empty text as missing so a default follows it with `??`; the web app
+  uses it too.
 - `server/core/totp.ts`: RFC 6238 codes and base32.
 - `server/core/validation.ts`: `parseInput`.
 - `server/core/webauthn.ts`: the passkey relying party: the issuer's host, available on https or loopback only.

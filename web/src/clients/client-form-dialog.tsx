@@ -1,3 +1,4 @@
+import { nonEmpty } from '@server/core/text.ts';
 import { useState } from 'react';
 import { ClientAuthMethod, type ClientFieldsFragment, type TokenLifetimeDefaultsQuery } from '@/__generated__/graphql';
 import { AUTH_METHOD_OPTIONS, AUTH_METHODS, authMethodOf } from '@/clients/auth-methods';
@@ -179,7 +180,7 @@ export function ClientFormDialog({ client, open, onOpenChange, onSaved }: Client
         redirectUris: linesOf(value.redirectUris),
         postLogoutRedirectUris: linesOf(value.postLogoutRedirectUris),
         allowedGroups: value.allowedGroups,
-        groupsClaim: value.groupsClaim.trim() || DEFAULT_GROUPS_CLAIM,
+        groupsClaim: nonEmpty(value.groupsClaim.trim()) ?? DEFAULT_GROUPS_CLAIM,
         allowClientCredentials: value.allowClientCredentials,
         allowDeviceFlow: value.allowDeviceFlow,
         tokenLifetimes: {
@@ -195,7 +196,7 @@ export function ClientFormDialog({ client, open, onOpenChange, onSaved }: Client
         ? await update.mutateAsync({ clientId: client.clientId, input })
         : await create.mutateAsync({
             ...input,
-            clientId: value.clientId.trim() || null,
+            clientId: nonEmpty(value.clientId.trim()),
             preset: presetById(value.preset)?.id ?? null,
           });
       onSaved(saved);

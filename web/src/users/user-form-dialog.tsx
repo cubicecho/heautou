@@ -1,3 +1,4 @@
+import { nonEmpty } from '@server/core/text.ts';
 import type { UserFieldsFragment } from '@/__generated__/graphql';
 import { ComboboxField, InputField, TextareaField, useAppForm } from '@/components/app-form';
 import { DialogLayout } from '@/components/dialog-layout';
@@ -71,7 +72,7 @@ export function UserFormDialog({ user, open, onOpenChange, onInvited }: UserForm
         onOpenChange(false);
         return;
       }
-      const created = await create.mutateAsync({ ...input, password: value.password || null });
+      const created = await create.mutateAsync({ ...input, password: nonEmpty(value.password) });
       onOpenChange(false);
       if (!created.hasPassword) {
         onInvited(created);

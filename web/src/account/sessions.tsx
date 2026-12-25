@@ -1,3 +1,4 @@
+import { nonEmpty } from '@server/core/text.ts';
 import { useState } from 'react';
 import { RemoveSshKeysCheckbox } from '@/account/remove-ssh-keys-checkbox';
 import { ConfirmButton } from '@/components/confirm-button';
@@ -50,7 +51,7 @@ export function SessionsSection({ sessions }: { sessions: AccountSession[] }) {
               contentSlot={sessions.map((session) => (
                 <ListItem
                   key={session.id}
-                  title={session.clientNames.join(', ') || 'No applications yet'}
+                  title={nonEmpty(session.clientNames.join(', ')) ?? 'No applications yet'}
                   description={joinStats(
                     session.signedInAt && `Signed in ${formatAgo(session.signedInAt)}`,
                     session.expiresAt && `ends ${formatDateTime(session.expiresAt)}`,

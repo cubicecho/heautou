@@ -1,3 +1,4 @@
+import { nonEmpty } from '@server/core/text.ts';
 import { createFileRoute } from '@tanstack/react-router';
 import { useState } from 'react';
 import type { UserFieldsFragment } from '@/__generated__/graphql';
@@ -70,7 +71,7 @@ interface Confirming {
  */
 function summaryOf(user: UserFieldsFragment): string {
   const groups = user.groups.length === 0 ? '' : `Groups: ${user.groups.join(', ')}`;
-  return [user.name, user.email, groups].filter((part) => part !== '').join(' · ') || 'No details yet';
+  return nonEmpty([user.name, user.email, groups].filter((part) => part !== '').join(' · ')) ?? 'No details yet';
 }
 
 /**

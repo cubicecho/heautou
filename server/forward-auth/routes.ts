@@ -5,6 +5,7 @@ import { adminUrls, WEB_APP_PAGE } from '../admin/admin-client.ts';
 import { FORWARD_AUTH_DEFAULTS } from '../core/defaults.ts';
 import { errorMessage } from '../core/errors.ts';
 import { createExpiringMap } from '../core/expiring-map.ts';
+import { nonEmpty } from '../core/text.ts';
 import { HttpStatus, MS_PER_SECOND } from '../core/wire.ts';
 import { readCookie, signValue, verifyValue } from '../http/cookies.ts';
 import { pkceChallenge, redeemCode } from '../oidc/code-exchange.ts';
@@ -223,7 +224,7 @@ export function createForwardAuthRouter(deps: ForwardAuthDeps): Router {
       if (untrustedLogged.get(key) === null) {
         untrustedLogged.set(key, true);
         console.warn(
-          `${LOG_TAG} refused a verify call from ${key || 'an unknown address'}: not a trusted proxy. Set FORWARD_AUTH_TRUSTED_PROXIES or TRUST_PROXY to include it.`,
+          `${LOG_TAG} refused a verify call from ${nonEmpty(key) ?? 'an unknown address'}: not a trusted proxy. Set FORWARD_AUTH_TRUSTED_PROXIES or TRUST_PROXY to include it.`,
         );
       }
       return { kind: 'refuse', status: HttpStatus.Forbidden, message: 'This address is not a trusted proxy.' };

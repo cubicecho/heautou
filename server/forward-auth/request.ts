@@ -1,3 +1,4 @@
+import { nonEmpty } from '../core/text.ts';
 import { FORWARD_AUTH_PATH } from './client.ts';
 
 /** The headers a reverse proxy describes the original request with. */
@@ -54,7 +55,7 @@ function refused(problem: string): OriginalRequestResult {
 export function originalRequestOf(header: (name: string) => string | undefined): OriginalRequestResult {
   const host = header(FORWARDED_HEADER.host)?.trim();
   const uri = header(FORWARDED_HEADER.uri)?.trim();
-  const proto = (header(FORWARDED_HEADER.proto)?.trim() || DEFAULT_PROTO).toLowerCase();
+  const proto = (nonEmpty(header(FORWARDED_HEADER.proto)?.trim()) ?? DEFAULT_PROTO).toLowerCase();
   const originalUrl = header(FORWARDED_HEADER.originalUrl)?.trim();
   const method = (header(FORWARDED_HEADER.method) ?? header(FORWARDED_HEADER.originalMethod) ?? DEFAULT_METHOD)
     .trim()
