@@ -6,6 +6,7 @@ import { ClientFormDialog } from '@/clients/client-form-dialog';
 import { PairDialog } from '@/clients/pair-dialog';
 import { PresetPanel } from '@/clients/preset-panel';
 import { presetById } from '@/clients/presets';
+import { hasScimFailure, ScimSection } from '@/clients/scim-section';
 import { maskSecret, SecretToggle } from '@/clients/secret';
 import { CollapsibleRow } from '@/components/collapsible-row';
 import { ConfirmButton } from '@/components/confirm-button';
@@ -356,6 +357,7 @@ function ClientDetail({ client }: { client: ClientFieldsFragment }) {
       ) : (
         <GenericSetup client={client} credentialRows={credentialRows} />
       )}
+      <ScimSection client={client} />
       <Section
         title="Details"
         contentSlot={<PropertyList contentSlot={[...presetCredentialRows, ...detailRows(client)]} />}
@@ -386,6 +388,7 @@ function clientBadges(client: ClientFieldsFragment) {
       {isPaired && <Badge variant="secondary">Paired</Badge>}
       {showsPreset && <Badge variant="secondary">{presetName}</Badge>}
       {hasOwnGroupsClaim && <Badge variant="outline">groups as {client.groupsClaim}</Badge>}
+      {hasScimFailure(client) && <Badge variant="destructive">Provisioning failing</Badge>}
       {hasRefusedUris && <Badge variant="warning">http redirect</Badge>}
     </>
   );

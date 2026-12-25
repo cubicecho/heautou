@@ -23,10 +23,27 @@ fragment ClientFields on Client {
     id
     uri
   }
+  scim {
+    ...ClientScimFields
+  }
   # A client is on a few APIs. A page of 50 keeps the clients list within the server's cost limit.
   apis(limit: 50) {
     identifier
     name
+  }
+}
+
+fragment ClientScimFields on ClientScim {
+  baseUrl
+  isSending
+  provisionedUsers
+  waitingUsers
+  problem
+  retryAt
+  refusedUsers {
+    userId
+    username
+    problem
   }
 }
 
@@ -128,6 +145,24 @@ mutation UpdateClient($clientId: ID!, $input: ClientInput!) {
 
 mutation RotateClientSecret($clientId: ID!) {
   rotateClientSecret(clientId: $clientId) {
+    ...ClientFields
+  }
+}
+
+mutation SetClientScim($clientId: ID!, $input: ClientScimInput!) {
+  setClientScim(clientId: $clientId, input: $input) {
+    ...ClientFields
+  }
+}
+
+mutation RemoveClientScim($clientId: ID!) {
+  removeClientScim(clientId: $clientId) {
+    ...ClientFields
+  }
+}
+
+mutation RetryClientScim($clientId: ID!) {
+  retryClientScim(clientId: $clientId) {
     ...ClientFields
   }
 }

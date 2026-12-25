@@ -89,6 +89,8 @@ export type TestAppSettings = Pick<
   | 'fetchRange'
   | 'fetchUpstream'
   | 'fetchPairing'
+  | 'fetchScim'
+  | 'provisioning'
   | 'mailServer'
   | 'mailTransport'
   | 'objectStorage'
@@ -124,7 +126,9 @@ export async function startTestApp(settings: TestAppSettings = {}): Promise<Test
     ...serviceSettings,
   });
   server.on('request', createApp(services));
+  services.provisioner.start();
   const close = async (): Promise<void> => {
+    await services.provisioner.stop();
     server.closeAllConnections();
     await new Promise<void>((resolve) => server.close(() => resolve()));
     await services.settled();

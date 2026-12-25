@@ -39,10 +39,21 @@ describe('the generated schema', () => {
     expect(fieldsOf(schema, 'ClientOrderBy')).not.toContain('clientSecret');
   });
 
+  it.each([
+    ['Client', 'scimToken'],
+    ['ClientFilters', 'scimToken'],
+    ['ClientOrderBy', 'scimToken'],
+    ['ClientScim', 'token'],
+  ])('has no SCIM token on %s', (type, field) => {
+    const fields = fieldsOf(schema, type);
+    expect(fields).not.toEqual([]);
+    expect(fields).not.toContain(field);
+  });
+
   it('reads none of the tables only the server reads', () => {
     const queries = fieldsOf(schema, 'Query');
     const serverOnly = ['pairings', 'passkeys', 'totpFactors', 'recoveryCodes', 'webSessions', 'proxySessions'];
-    const more = ['passwordLinks', 'oidcModels', 'documents', 'apiClients'];
+    const more = ['passwordLinks', 'oidcModels', 'documents', 'apiClients', 'appAccounts'];
     expect(queries.filter((field) => [...serverOnly, ...more].includes(field))).toEqual([]);
   });
 

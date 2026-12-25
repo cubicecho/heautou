@@ -6,6 +6,7 @@ import type { AdapterPayload } from 'oidc-provider';
 import type { AdminPasswordResetDocument } from '../admin/password-reset.ts';
 import type { ModelDocument } from '../oidc/adapter.ts';
 import type { Api } from '../store/apis.ts';
+import type { AppAccount } from '../store/app-accounts.ts';
 import type { Branding } from '../store/branding.ts';
 import { DEFAULT_GROUPS_CLAIM } from '../store/claims.ts';
 import { CLIENT_SOURCE_ADMIN, type OidcClient } from '../store/clients.ts';
@@ -33,6 +34,7 @@ import { type DocumentMapping, type LooseMapping, loosen } from './document.ts';
 import {
   apiClients,
   apis,
+  appAccounts,
   clients,
   documents,
   oidcModels,
@@ -77,6 +79,7 @@ export const DOCUMENT_NAMES = {
   posixHighWater: 'posix-high-water',
   sshKeys: 'ssh-keys',
   storedGroups: 'stored-groups',
+  appAccounts: 'app-accounts',
 } as const;
 
 /** The directory oidc-provider's models were kept in, one file per model. */
@@ -234,6 +237,7 @@ export const CLIENTS_DOCUMENT: DocumentMapping<
     | 'preset'
     | 'pairingId'
     | 'clientUri'
+    | 'scim'
   >[]
 > = {
   name: DOCUMENT_NAMES.clients,
@@ -261,35 +265,59 @@ export const CLIENTS_DOCUMENT: DocumentMapping<
       preset: client.preset ?? null,
       pairingId: client.pairingId ?? null,
       clientUri: client.clientUri ?? null,
+      scimBaseUrl: client.scim?.baseUrl ?? null,
+      scimToken: client.scim?.token ?? null,
       createdAt: toDate(client.createdAt),
     })),
   ],
   fromRows: ([rows]) =>
-    oldestFirst(rows, (row) => row.clientId).map((row) => ({
-      clientId: row.clientId,
-      name: row.name,
-      clientSecret: row.clientSecret,
-      authMethod: row.authMethod,
-      redirectUris: row.redirectUris,
-      postLogoutRedirectUris: row.postLogoutRedirectUris,
-      allowedGroups: row.allowedGroups,
-      groupsClaim: row.groupsClaim,
-      allowClientCredentials: row.allowClientCredentials,
-      allowDeviceFlow: row.allowDeviceFlow,
-      source: row.source,
-      logoUri: row.logoUri,
-      tokenLifetimes: {
-        accessTokenSeconds: row.accessTokenSeconds,
-        idTokenSeconds: row.idTokenSeconds,
-        refreshTokenSeconds: row.refreshTokenSeconds,
-      },
-      backchannelLogoutUri: row.backchannelLogoutUri,
-      backchannelLogoutSessionRequired: row.backchannelLogoutSessionRequired,
-      preset: row.preset,
-      pairingId: row.pairingId,
-      clientUri: row.clientUri,
-      createdAt: toIso(row.createdAt),
+    oldestFirst(rows, (row) => row.clientId).map((row) => {
+      const { scimBaseUrl, scimToken } = row;
+      const hasNoScim = scimBaseUrl === null || scimToken === null;
+      return {
+        clientId: row.clientId,
+        name: row.name,
+        clientSecret: row.clientSecret,
+        authMethod: row.authMethod,
+        redirectUris: row.redirectUris,
+        postLogoutRedirectUris: row.postLogoutRedirectUris,
+        allowedGroups: row.allowedGroups,
+        groupsClaim: row.groupsClaim,
+        allowClientCredentials: row.allowClientCredentials,
+        allowDeviceFlow: row.allowDeviceFlow,
+        source: row.source,
+        logoUri: row.logoUri,
+        tokenLifetimes: {
+          accessTokenSeconds: row.accessTokenSeconds,
+          idTokenSeconds: row.idTokenSeconds,
+          refreshTokenSeconds: row.refreshTokenSeconds,
+        },
+        backchannelLogoutUri: row.backchannelLogoutUri,
+        backchannelLogoutSessionRequired: row.backchannelLogoutSessionRequired,
+        preset: row.preset,
+        pairingId: row.pairingId,
+        clientUri: row.clientUri,
+        scim: hasNoScim ? null : { baseUrl: scimBaseUrl, token: scimToken },
+        createdAt: toIso(row.createdAt),
+      };
+    }),
+};
+
+export const APP_ACCOUNTS_DOCUMENT: DocumentMapping<AppAccount[], readonly [typeof appAccounts]> = {
+  name: DOCUMENT_NAMES.appAccounts,
+  fallback: [],
+  tables: [{ table: appAccounts, keys: ['clientId', 'userId'] }],
+  toRows: (list) => [
+    list.map(({ clientId, userId, baseUrl, remoteId, username, sent }) => ({
+      clientId,
+      userId,
+      baseUrl,
+      remoteId,
+      username,
+      sent,
     })),
+  ],
+  fromRows: ([rows]) => rows.map((row) => ({ ...row })),
 };
 
 export const APIS_DOCUMENT: DocumentMapping<
@@ -785,4 +813,5 @@ export const DOCUMENT_MAPPINGS: readonly LooseMapping[] = [
   loosen(POSIX_IDS_DOCUMENT),
   loosen(SSH_KEYS_DOCUMENT),
   loosen(STORED_GROUPS_DOCUMENT),
+  loosen(APP_ACCOUNTS_DOCUMENT),
 ];

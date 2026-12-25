@@ -699,3 +699,37 @@ export const SSH_KEY_DEFAULTS: Readonly<SshKeySettings> = /* @__PURE__ */ Object
   changesPerIp: 90,
   changeWindowSeconds: 3600,
 });
+
+/** How users are sent to the apps that take them over SCIM. */
+export interface ScimSettings {
+  /** How long after a change its users are sent, so changes made together go out together, in milliseconds. */
+  settleMs: number;
+  /** How long an app has to answer one request, in milliseconds. */
+  timeoutMs: number;
+  /** The wait before the first retry of an app or a user that failed, in milliseconds. It doubles each time. */
+  firstRetryMs: number;
+  /** The longest wait between two retries, in milliseconds. A longer `Retry-After` is cut to it. */
+  maxRetryMs: number;
+  /** How many apps are sent users at the same time. Each app gets one request at a time. */
+  concurrentApps: number;
+  /** Largest answer read from an app, in bytes. */
+  maxResponseBytes: number;
+  /** How many pages of users are searched for one, in an app that ignores the filter it is sent. */
+  maxLookupPages: number;
+  /** How much of an app's own error text is kept, in characters. */
+  maxProblemLength: number;
+  /** How many refused users one activity log entry names. */
+  loggedUsers: number;
+}
+
+export const SCIM_DEFAULTS: Readonly<ScimSettings> = /* @__PURE__ */ Object.freeze({
+  settleMs: 1000,
+  timeoutMs: 10_000,
+  firstRetryMs: 30_000,
+  maxRetryMs: 900_000,
+  concurrentApps: 4,
+  maxResponseBytes: 4_194_304,
+  maxLookupPages: 50,
+  maxProblemLength: 200,
+  loggedUsers: 10,
+});

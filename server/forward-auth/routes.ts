@@ -13,6 +13,7 @@ import type { ProviderHost } from '../oidc/host.ts';
 import { PAGE_PARAM, pageUrl, WEB_PAGE } from '../oidc/pages.ts';
 import { AuthLevel } from '../oidc/provider.ts';
 import { type AuditLog, AuditType, actorOf, siteTarget } from '../store/audit.ts';
+import { isInAllowedGroups } from '../store/claims.ts';
 import type { FactorStore } from '../store/factors.ts';
 import type { KeyStore } from '../store/keys.ts';
 import type { ProtectedSite, ProtectedSiteStore } from '../store/protected-sites.ts';
@@ -110,17 +111,6 @@ function headerValue(value: string): string {
     return code >= FIRST_PRINTABLE_CODE && code !== DELETE_CODE;
   });
   return Buffer.from(printable.join(''), 'utf8').toString('latin1');
-}
-
-/**
- * Says whether a user may reach a site by its groups.
- *
- * @param user - The user.
- * @param site - The site.
- * @returns True when the site lets every user in, or the user is in one of its groups.
- */
-function isInSiteGroups(user: PublicUser, site: ProtectedSite): boolean {
-  return site.allowedGroups.length === 0 || user.groups.some((group) => site.allowedGroups.includes(group));
 }
 
 /**
@@ -246,7 +236,7 @@ export function createForwardAuthRouter(deps: ForwardAuthDeps): Router {
       return { kind: 'sign-in', signInUrl: signInUrlFor(request.url.href, false), method: request.method };
     }
     const { session, user } = live;
-    if (!isInSiteGroups(user, site)) {
+    if (!isInAllowedGroups(user, site.allowedGroups)) {
       recordRefusal(req, user, site, RefusalReason.groups);
       return { kind: 'refuse', status: HttpStatus.Forbidden, message: `${user.username} may not reach ${site.name}.` };
     }

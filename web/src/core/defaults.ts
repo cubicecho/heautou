@@ -11,6 +11,19 @@ export const PAIR_DIALOG_DEFAULTS: Readonly<PairDialogSettings> = Object.freeze(
   offerPolls: 10,
 });
 
+/** How the Clients page follows the users being sent to apps. */
+export interface ProvisioningViewSettings {
+  /** How long it waits between two reads while users are still to be sent, in seconds. */
+  pollSeconds: number;
+  /** How many of the users an app refused it lists. */
+  shownRefusals: number;
+}
+
+export const PROVISIONING_VIEW_DEFAULTS: Readonly<ProvisioningViewSettings> = Object.freeze({
+  pollSeconds: 3,
+  shownRefusals: 5,
+});
+
 /** How a GraphQL subscription keeps its stream open. */
 export interface SubscriptionSettings {
   /** How long a dropped stream waits before it opens again, in seconds. */

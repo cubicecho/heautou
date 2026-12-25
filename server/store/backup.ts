@@ -80,6 +80,10 @@ const POSIX_IDS_FILE = archivePathOf(DOCUMENT_NAMES.posixIds);
 const SSH_KEYS_FILE = archivePathOf(DOCUMENT_NAMES.sshKeys);
 /** The users' file, for the owners of the keys a restore brings back. */
 const USERS_FILE = archivePathOf(DOCUMENT_NAMES.users);
+/** The clients' file, for the apps a restore starts sending users to. */
+const CLIENTS_FILE = archivePathOf(DOCUMENT_NAMES.clients);
+/** The app accounts' file. */
+const APP_ACCOUNTS_FILE = archivePathOf(DOCUMENT_NAMES.appAccounts);
 /** The files of the data there is now that a restore's warnings compare the archive with. */
 export const COMPARED_FILES: readonly string[] = Object.freeze([SSH_KEYS_FILE]);
 
@@ -120,9 +124,28 @@ function usernamesIn(text: string | undefined): Map<string, string> {
 }
 
 /**
+ * Reads the names of the clients with SCIM on from a clients file.
+ *
+ * @param text - The file's text, or undefined when there is none.
+ * @returns The names.
+ */
+function provisionedAppsIn(text: string | undefined): string[] {
+  const document: unknown = text === undefined ? [] : JSON.parse(text);
+  const clients: unknown[] = Array.isArray(document) ? document : [];
+  return clients.flatMap((entry) => {
+    const isObject = typeof entry === 'object' && entry !== null;
+    const fields: Record<string, unknown> = isObject ? { ...entry } : {};
+    const { name, scim } = fields;
+    const isOn = typeof scim === 'object' && scim !== null;
+    const isNamedAndOn = isOn && typeof name === 'string';
+    return isNamedAndOn ? [name] : [];
+  });
+}
+
+/**
  * Says what an operator should know before a restore puts an archive's files back: that it has no POSIX ids, so
- * everyone gets new ones, and which SSH keys it brings back that no account has now, as a key removed since the
- * archive was made would be.
+ * everyone gets new ones, which SSH keys it brings back that no account has now, as a key removed since the archive was
+ * made would be, and which apps it sends the archive's users to.
  *
  * @param files - The files the restore puts back, checked.
  * @param current - The data there is now, as `COMPARED_FILES`.
@@ -143,6 +166,13 @@ export function restoreWarnings(files: Record<string, string>, current: Record<s
     const listed = returning.map((key) => `${key.fingerprint} (${usernames.get(key.userId) ?? 'an unknown user'})`);
     warnings.push(
       `The archive brings back ${returning.length} SSH ${returning.length === 1 ? 'key' : 'keys'} no account has now, which hosts will take again: ${listed.join(', ')}. Remove any that were taken off on purpose once it is restored.`,
+    );
+  }
+  const apps = provisionedAppsIn(files[CLIENTS_FILE]);
+  const hasProvisionedApps = apps.length > 0;
+  if (hasProvisionedApps) {
+    warnings.push(
+      `The archive has SCIM on for ${apps.join(', ')}. Once restored, their users are changed to match the archive's, and accounts made there since the archive are left as they are. Remove those in the app.`,
     );
   }
   return warnings;
@@ -425,6 +455,26 @@ export function readBackup(
 }
 
 /**
+ * Forgets what each app last accepted for its users.
+ *
+ * @param text - The app accounts' file.
+ * @returns The file to put back.
+ *
+ * @remarks
+ * Apps were sent changes after the archive was made, so every account has to be sent again.
+ */
+function withNothingSent(text: string): string {
+  const document: unknown = JSON.parse(text);
+  const accounts: unknown[] = Array.isArray(document) ? document : [];
+  return JSON.stringify(
+    accounts.map((account) => {
+      const isObject = typeof account === 'object' && account !== null;
+      return isObject ? { ...account, sent: null } : account;
+    }),
+  );
+}
+
+/**
  * Picks the files a restore puts back: all but the skipped ones, which it empties.
  *
  * @param layout - Which files are skipped.
@@ -438,6 +488,10 @@ export function filesToRestore(
   const files = Object.fromEntries(
     Object.entries(backup.files).filter(([relative]) => !layout.skipped.includes(relative)),
   );
+  const appAccounts = files[APP_ACCOUNTS_FILE];
+  if (appAccounts !== undefined) {
+    files[APP_ACCOUNTS_FILE] = withNothingSent(appAccounts);
+  }
   const summary = {
     files: Object.keys(files).length,
     createdAt: backup.createdAt,
